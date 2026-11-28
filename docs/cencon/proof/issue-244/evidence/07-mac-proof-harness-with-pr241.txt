@@ -1,0 +1,398 @@
+Issue #244 - the same run with PR #241 (issue #238) applied, so nothing unrelated is red.
+-----------------------------------------------------------------------------------------
+run-mac-proof.sh fails the whole script when the macOS suite is not green, and on main that suite
+is red for issue #238 - a fixture the macOS ffmpeg-argument sweep had fallen behind, nothing to do
+with #244. PR #241 fixes it and is not merged yet. So this run is this branch with ONE file taken
+from PR #241 at 73266e9 (tests/AgentEyes.Tests.Mac/MacForeignFfmpegOptionTests.cs) and nothing else
+changed; the file was restored immediately afterwards. It is here so the 80/80 is readable next to a
+green gate and a zero exit code, and 06-mac-proof-harness.txt is the run of THIS branch alone.
+
+
+######## 0. the machine ########
+date:    2026-11-28 17:38:24 -0500
+uname:   Darwin 25.5.0 arm64
+sw_vers: macOS 26.5.2 (25F84)
+dotnet:  10.0.403
+commit:  611284b70877bb59bb2b75209f068f2f8472a8f7
+branch:  issue-244-folder-identity-symlinks
+
+######## 1. the macOS gate: build AgentEyes.Core (net8.0) and run tests/AgentEyes.Tests.Mac ########
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  AgentEyes.Core -> /Users/<user>/ReposFred/agenteyes-244/src/AgentEyes.Core/bin/Release/net8.0/agenteyes.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:00.12
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  AgentEyes.Core -> /Users/<user>/ReposFred/agenteyes-244/src/AgentEyes.Core/bin/Release/net8.0/agenteyes.dll
+/Users/<user>/ReposFred/agenteyes-244/tests/Shared/CaptureWatchdogWiringTests.cs(292,33): warning xUnit1031: Test methods should not use blocking task operations, as they can cause deadlocks. Use an async test method and await instead. (https://xunit.net/xunit.analyzers/rules/xUnit1031) [/Users/<user>/ReposFred/agenteyes-244/tests/AgentEyes.Tests.Mac/AgentEyes.Tests.Mac.csproj]
+/Users/<user>/ReposFred/agenteyes-244/tests/Shared/CaptureWatchdogWiringTests.cs(395,33): warning xUnit1031: Test methods should not use blocking task operations, as they can cause deadlocks. Use an async test method and await instead. (https://xunit.net/xunit.analyzers/rules/xUnit1031) [/Users/<user>/ReposFred/agenteyes-244/tests/AgentEyes.Tests.Mac/AgentEyes.Tests.Mac.csproj]
+  AgentEyes.Tests.Mac -> /Users/<user>/ReposFred/agenteyes-244/tests/AgentEyes.Tests.Mac/bin/Release/net8.0/AgentEyes.Tests.Mac.dll
+Test run for /Users/<user>/ReposFred/agenteyes-244/tests/AgentEyes.Tests.Mac/bin/Release/net8.0/AgentEyes.Tests.Mac.dll (.NETCoreApp,Version=v8.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.12]     AgentEyes.Tests.OwnedFfmpegTests.KillOwned_FailurePath_KillsTheStuckRunAndLeavesUnrelatedFfmpegRunning [SKIP]
+  Skipped AgentEyes.Tests.OwnedFfmpegTests.KillOwned_FailurePath_KillsTheStuckRunAndLeavesUnrelatedFfmpegRunning [1 ms]
+[xUnit.net 00:00:02.67]     AgentEyes.Tests.ProcessIdentityTests.PackageCli_SandboxedProberLiveWriter_DeclinesUndeterminedAndKeepsTheClaim [SKIP]
+  Skipped AgentEyes.Tests.ProcessIdentityTests.PackageCli_SandboxedProberLiveWriter_DeclinesUndeterminedAndKeepsTheClaim [1 ms]
+
+Passed!  - Failed:     0, Passed:   456, Skipped:     2, Total:   458, Duration: 2 s - AgentEyes.Tests.Mac.dll (net8.0)
+
+######## 2. the harness ########
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:00.42
+
+######## 3. where macOS puts things (path resolution only - nothing is read or written) ########
+isMacOS                        = True
+AppDataPaths.LocalAppData      = /Users/<user>/Library/Application Support
+AppDataPaths.Videos            = /Users/<user>/Movies
+AppDataPaths.RecordingsRoot    = /Users/<user>/Movies/AgentEyes
+AppDataPaths.Pictures          = /Users/<user>/Pictures
+CaptureService.DefaultSaveFolder() = /Users/<user>/Pictures/AgentEyes
+ResolveSaveFolder(null)        = /Users/<user>/Pictures/AgentEyes
+ResolveSaveFolder("  ")        = /Users/<user>/Pictures/AgentEyes
+ResolveSaveFolder("/tmp/shots") = /tmp/shots
+
+######## 4. the 80 checks, in a redirected scratch library ########
+[harness] issue #235 macOS verification, 2026-11-28 17:38:29 -05:00
+[harness] pid=2708 os=Unix 26.5.2 arch=Arm64
+[harness] runtime=.NET 8.0.34
+[harness] isMacOS=True
+[harness] redirected: LocalAppData root = /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/LocalAppData/AgentEyes
+[harness] redirected: recordings root   = /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Videos/AgentEyes
+[harness] redirected: Pictures          = /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures
+[harness] redirected: capture default   = /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes
+
+==== M1: the settings a macOS host gets with nothing configured ====
+Enabled=True ReportOnly=False KeepVideoDays=7 PreservedOriginalDays=7 DeleteRecordingDays=365 CaptureFolders=0 ProtectedCaptureFolders=0
+[OK]   M1 Enabled is true
+[OK]   M1 ReportOnly is false - real deletion is the default
+[OK]   M1 large-file age is 7
+[OK]   M1 preserved-original age is 7 (the 30-day clamp is gone)
+[OK]   M1 whole-recording age is 365
+[OK]   M1 no capture folder is configured on macOS
+RepairService as HeadlessHost wires it: ReportOnly=False KeepVideoDays=7 DeleteRecordingDays=365
+[OK]   M1 the headless wiring deletes for real
+[OK]   M1 the headless wiring uses 7 days
+[OK]   M1 the headless wiring uses 365 days
+
+==== M2: ValidateAges ====
+  (7, 365) -> accepted
+[OK]   M2 (7, 365) is accepted
+  (7, 7) -> accepted
+[OK]   M2 (7, 7) is accepted
+  (7, 0) -> accepted
+[OK]   M2 (7, 0) is accepted
+  (0, 0) -> accepted
+[OK]   M2 (0, 0) is accepted
+  (7, 5) -> The whole recording cannot be deleted after 5 day(s) while its large files are kept for 7. Use 7 or more, or 0 for never.
+[OK]   M2 (7, 5) is refused
+  (-1, 365) -> The days before video, audio and screenshots are deleted cannot be negative (use 0 for never).
+[OK]   M2 (-1, 365) is refused
+  (7, -1) -> The days before the whole recording is deleted cannot be negative (use 0 for never).
+[OK]   M2 (7, -1) is refused
+[OK]   M2 the refusal names both ages
+
+==== M3-M7: a fabricated library under the redirected recordings root ====
+this volume is case-INsensitive (Directory.Exists on an upper-cased spelling of /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes = True)
+CaptureFolders      = /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes | /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes | /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/LinkToSharedShots | /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/NeverCreated
+ProtectedCaptureFolders = /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/SharedShots
+
+==== M8: the report-only pass (what the Storage tab's Preview button runs) ====
+trigger=mac-harness-preview reportOnly=True examined=8 yielded=False
+  8 recording(s), 17 action(s), would reclaim 197 MB
+  r364-video (364 d)
+      planned DeleteLog raw.mp4.ffmpeg.log  41,000 B  ffmpeg progress output, 364 days old; logs go with the large files after 7 days
+      planned DeletePreservedOriginal recording.original.mp4  12,600,000 B  preserved original, 364 days old; the comparison window is 7 days
+      planned DeletePreservedOriginal system.original.wv  12,800,000 B  preserved original, 364 days old; the comparison window is 7 days
+      planned ExpireRecording recording.mp4  15,400,000 B  364 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days; 2 extracted frame(s) go with it
+  r366-video (366 d)
+      planned DeleteRecording (the whole recording)  40,873,771 B  366 days old; the whole recording, transcript included, is deleted after 365 days
+  r008-audio (8 d)
+      planned ExpireRecording audio.wav  2,300,000 B  8 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days
+  r007-video (7 d)
+      planned DeleteLog raw.mp4.ffmpeg.log  41,000 B  ffmpeg progress output, 7 days old; logs go with the large files after 7 days
+      planned DeletePreservedOriginal recording.original.mp4  12,600,000 B  preserved original, 7 days old; the comparison window is 7 days
+      planned DeletePreservedOriginal system.original.wv  12,800,000 B  preserved original, 7 days old; the comparison window is 7 days
+      planned ExpireRecording recording.mp4  15,400,000 B  7 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days; 2 extracted frame(s) go with it
+  r365-video (365 d)
+      planned DeleteRecording (the whole recording)  40,873,771 B  365 days old; the whole recording, transcript included, is deleted after 365 days
+  r400-keep (400 d)  skipped: pinned: manifest Keep is true
+  r008-video (8 d)
+      planned DeleteLog raw.mp4.ffmpeg.log  41,000 B  ffmpeg progress output, 8 days old; logs go with the large files after 7 days
+      planned DeletePreservedOriginal recording.original.mp4  12,600,000 B  preserved original, 8 days old; the comparison window is 7 days
+      planned DeletePreservedOriginal system.original.wv  12,800,000 B  preserved original, 8 days old; the comparison window is 7 days
+      planned ExpireRecording recording.mp4  15,400,000 B  8 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days; 2 extracted frame(s) go with it
+  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes
+      planned DeleteCapture AgentEyes_2026-11-20_173830_1920x1080.png  250,000 B  an AgentEyes capture taken 8 days ago; captures go with the large files after 7 days
+      planned DeleteCapture AgentEyes_2026-11-21_173830_1600x900.png  200,000 B  an AgentEyes capture taken 7 days ago; captures go with the large files after 7 days
+  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/LinkToSharedShots  skipped: this is the Windows Screenshots folder, which other tools share; AgentEyes never cleans it
+  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/NeverCreated  skipped: the folder does not exist yet
+
+[OK]   M8 the preview ran
+[OK]   M8 the preview is marked report-only
+[OK]   M8 the preview changed no recording
+[OK]   M8 the preview changed no capture
+[OK]   M8 the preview changed nothing in the protected folder
+[OK]   M8 the preview planned the 8-day video expiry
+[OK]   M8 the preview planned the 366-day whole-recording delete
+[OK]   M8 the preview planned the 8-day capture
+[OK]   M8 the preview would reclaim more than 0 bytes
+
+==== M3-M7, M9-M11: the real pass, on the settings a macOS host actually has ====
+trigger=mac-harness-apply reportOnly=False examined=8 yielded=False
+  8 recording(s), 17 action(s), reclaimed 197 MB
+  r364-video (364 d)
+      done DeleteLog raw.mp4.ffmpeg.log  41,000 B  ffmpeg progress output, 364 days old; logs go with the large files after 7 days
+      done DeletePreservedOriginal recording.original.mp4  12,600,000 B  preserved original, 364 days old; the comparison window is 7 days
+      done DeletePreservedOriginal system.original.wv  12,800,000 B  preserved original, 364 days old; the comparison window is 7 days
+      done ExpireRecording recording.mp4  15,400,000 B  364 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days; 2 extracted frame(s) go with it
+  r366-video (366 d)
+      done DeleteRecording (the whole recording)  40,873,771 B  366 days old; the whole recording, transcript included, is deleted after 365 days
+  r008-audio (8 d)
+      done ExpireRecording audio.wav  2,300,000 B  8 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days
+  r007-video (7 d)
+      done DeleteLog raw.mp4.ffmpeg.log  41,000 B  ffmpeg progress output, 7 days old; logs go with the large files after 7 days
+      done DeletePreservedOriginal recording.original.mp4  12,600,000 B  preserved original, 7 days old; the comparison window is 7 days
+      done DeletePreservedOriginal system.original.wv  12,800,000 B  preserved original, 7 days old; the comparison window is 7 days
+      done ExpireRecording recording.mp4  15,400,000 B  7 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days; 2 extracted frame(s) go with it
+  r365-video (365 d)
+      done DeleteRecording (the whole recording)  40,873,771 B  365 days old; the whole recording, transcript included, is deleted after 365 days
+  r400-keep (400 d)  skipped: pinned: manifest Keep is true
+  r008-video (8 d)
+      done DeleteLog raw.mp4.ffmpeg.log  41,000 B  ffmpeg progress output, 8 days old; logs go with the large files after 7 days
+      done DeletePreservedOriginal recording.original.mp4  12,600,000 B  preserved original, 8 days old; the comparison window is 7 days
+      done DeletePreservedOriginal system.original.wv  12,800,000 B  preserved original, 8 days old; the comparison window is 7 days
+      done ExpireRecording recording.mp4  15,400,000 B  8 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days; 2 extracted frame(s) go with it
+  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes
+      done DeleteCapture AgentEyes_2026-11-20_173830_1920x1080.png  250,000 B  an AgentEyes capture taken 8 days ago; captures go with the large files after 7 days
+      done DeleteCapture AgentEyes_2026-11-21_173830_1600x900.png  200,000 B  an AgentEyes capture taken 7 days ago; captures go with the large files after 7 days
+  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/LinkToSharedShots  skipped: this is the Windows Screenshots folder, which other tools share; AgentEyes never cleans it
+  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/NeverCreated  skipped: the folder does not exist yet
+
+[OK]   M3 the pass ran
+[OK]   M3 the pass is not marked report-only
+[OK]   M3 the pass reclaimed more than 0 bytes
+reclaimed 197.4 MB
+[OK]   M3 r008-video lost recording.mp4
+[OK]   M3 r008-video lost recording.original.mp4
+[OK]   M3 r008-video lost system.original.wv
+[OK]   M3 r008-video lost raw.mp4.ffmpeg.log
+[OK]   M3 r008-video lost shots/frame_001.png
+[OK]   M3 r008-video lost shots/frame_002.png
+[OK]   M3 r008-video kept transcript.txt
+[OK]   M3 r008-video kept transcript.json
+[OK]   M3 r008-video kept transcript.en.vtt
+[OK]   M3 r008-video kept manifest.json
+[OK]   M3 r008-video kept thumb.jpg
+[OK]   M3 r008-video kept walkthrough.html
+r008-video manifest after: Title='Fabricated video r008-video' VideoFile=null Transcript=transcript.txt
+[OK]   M3 r008-video kept its title
+Library row for r008-video: mode=video title=Fabricated video r008-video hasVideo=False hasTranscript=True
+[OK]   M3 r008-video is still listed in the Library
+[OK]   M3 the Library row knows its video is gone
+[OK]   M3 the Library row still has its transcript
+[OK]   M3 the 8-day AUDIO recording lost audio.wav
+[OK]   M3 the 8-day AUDIO recording kept transcript.txt
+[OK]   M4 r007-video (exactly 7 days) lost its video
+[OK]   M4 r007-video kept its transcript
+[OK]   M5 r006-video (6 days) is byte-for-byte untouched
+[OK]   M6 r366-video is gone entirely
+[OK]   M6 r365-video (exactly 365 days) is gone entirely
+[OK]   M6 r364-video still exists
+[OK]   M6 r364-video kept its transcript
+[OK]   M6 r364-video lost its video
+[OK]   M6 no half-deleted folder is left behind
+[OK]   M7 r400-keep is byte-for-byte untouched
+r400-keep report: skipped=pinned: manifest Keep is true steps=0
+[OK]   M7 r400-keep is reported as pinned, not silently missed
+[OK]   M9 the 8-day AgentEyes capture is deleted
+[OK]   M9 the 7-day AgentEyes capture is deleted (the boundary)
+[OK]   M9 the 6-day AgentEyes capture is kept
+[OK]   M9 a renamed AgentEyes capture is kept
+[OK]   M9 a wrong-case prefix is kept
+[OK]   M9 a .jpg with the capture stamp is kept
+[OK]   M9 another tool's screenshot is kept
+[OK]   M9 a capture inside a subfolder is kept
+[OK]   M10 the 40-day capture in the protected folder survives
+[OK]   M10 the protected folder is unchanged
+the symlinked alias: skipped=this is the Windows Screenshots folder, which other tools share; AgentEyes never cleans it steps=0
+[OK]   M10 the symlinked alias is refused as the protected folder
+[OK]   M10 the symlinked alias deleted nothing
+[OK]   M11 SameFolder is case-insensitive on macOS
+[OK]   M9 a capture folder that does not exist is reported, not skipped silently
+[OK]   M9 the same folder listed twice is cleaned once
+
+==== M11: the protected folder named in a different case ====
+capture folder  = /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/CaseShots
+protected as    = /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/CASESHOTS
+trigger=mac-harness-case reportOnly=False examined=6 yielded=False
+  6 recording(s), 0 action(s), reclaimed 0 MB
+  r400-keep (400 d)  skipped: pinned: manifest Keep is true
+  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/CaseShots  skipped: this is the Windows Screenshots folder, which other tools share; AgentEyes never cleans it
+
+[OK]   M11 the folder is refused although the protected list spells it differently
+[OK]   M11 the 30-day capture in it survives
+
+==== M12: running it again changes nothing more ====
+trigger=mac-harness-apply-2 reportOnly=False examined=6 yielded=False
+  6 recording(s), 0 action(s), reclaimed 0 MB
+  r400-keep (400 d)  skipped: pinned: manifest Keep is true
+  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes
+  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/LinkToSharedShots  skipped: this is the Windows Screenshots folder, which other tools share; AgentEyes never cleans it
+  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/NeverCreated  skipped: the folder does not exist yet
+
+[OK]   M12 the second pass reclaimed nothing
+[OK]   M12 the second pass changed no recording
+[OK]   M12 the second pass changed no capture
+
+==== M13: Enabled = false does nothing at all ====
+trigger=mac-harness-off reportOnly=False examined=0 yielded=False
+  did NOT run: housekeeping is turned off in settings
+  housekeeping did not run: housekeeping is turned off in settings
+
+[OK]   M13 a disabled pass says why it did not run
+[OK]   M13 a disabled pass changed nothing
+
+[harness] scratch root kept for inspection: /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness
+
+[harness] RESULT: all 80 check(s) PASS
+
+######## 5. the shipped CLI: agenteyes housekeep on macOS ########
+fabricated 4 recording(s) in /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/cli-root
+=== report only (no --apply), default ages ===
+  root: /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T//agenteyes-235-mac/cli-root
+  mode: report only - nothing will be changed
+  preserved originals are deleted after 7 day(s)
+  the recording video or audio expires after 7 day(s) - the transcript survives
+  the whole recording is never deleted
+  preserved audio -> wavpack (bit-exact)
+  frames -> JPEG quality 88 once a recording is 7 day(s) old
+
+  r366-video  (366d)
+      planned  DeleteLog                raw.mp4.ffmpeg.log (0.0 MB) -> reclaimed 0.0 MB
+      planned  DeletePreservedOriginal  recording.original.mp4 (12.0 MB) -> reclaimed 12.0 MB
+      planned  DeletePreservedOriginal  system.original.wv (12.2 MB) -> reclaimed 12.2 MB
+      planned  ExpireRecording          recording.mp4 (14.7 MB) -> reclaimed 14.7 MB
+  r400-keep  (400d)
+      skipped: pinned: manifest Keep is true
+  r008-video  (8d)
+      planned  DeleteLog                raw.mp4.ffmpeg.log (0.0 MB) -> reclaimed 0.0 MB
+      planned  DeletePreservedOriginal  recording.original.mp4 (12.0 MB) -> reclaimed 12.0 MB
+      planned  DeletePreservedOriginal  system.original.wv (12.2 MB) -> reclaimed 12.2 MB
+      planned  ExpireRecording          recording.mp4 (14.7 MB) -> reclaimed 14.7 MB
+
+[ok] 4 recording(s), 8 action(s), would reclaim 78 MB
+[ok] nothing was changed. Re-run with --apply to carry this out.
+
+=== refused: --days 7 --delete-days 5 --apply ===
+[error] The whole recording cannot be deleted after 5 day(s) while its large files are kept for 7. Use 7 or more, or 0 for never.
+exit code: 1
+
+=== applied: --delete-days 365 --apply ===
+  root: /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T//agenteyes-235-mac/cli-root
+  mode: APPLY - this changes files on disk
+  preserved originals are deleted after 7 day(s)
+  the recording video or audio expires after 7 day(s) - the transcript survives
+  the whole recording, transcript included, is deleted after 365 day(s)
+  preserved audio -> wavpack (bit-exact)
+  frames -> JPEG quality 88 once a recording is 7 day(s) old
+
+  r366-video  (366d)
+      done     DeleteRecording           (39.0 MB) -> reclaimed 39.0 MB
+  r400-keep  (400d)
+      skipped: pinned: manifest Keep is true
+  r008-video  (8d)
+      done     DeleteLog                raw.mp4.ffmpeg.log (0.0 MB) -> reclaimed 0.0 MB
+      done     DeletePreservedOriginal  recording.original.mp4 (12.0 MB) -> reclaimed 12.0 MB
+      done     DeletePreservedOriginal  system.original.wv (12.2 MB) -> reclaimed 12.2 MB
+      done     ExpireRecording          recording.mp4 (14.7 MB) -> reclaimed 14.7 MB
+
+[ok] 4 recording(s), 5 action(s), reclaimed 78 MB
+exit code: 0
+
+######## 6. PROBE: FolderIdentity on macOS, under a canonical base and under the ordinary temp base ########
+=== a canonical base: /private/tmp ===
+base directory              : /private/tmp/agenteyes-235-identity
+the folder itself           : /private/tmp/agenteyes-235-identity/SharedShots
+  FolderIdentity.Resolve -> : /private/tmp/agenteyes-235-identity/SharedShots
+a symbolic link to it       : /private/tmp/agenteyes-235-identity/LinkToSharedShots
+  FolderIdentity.Resolve -> : /private/tmp/agenteyes-235-identity/SharedShots
+SameFolder(the two)         : True
+  -> the protected-folder check WOULD catch the alias here
+
+=== the ordinary macOS temp base: $TMPDIR, which lives under the /var symlink ===
+base directory              : /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/identity
+the folder itself           : /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/identity/SharedShots
+  FolderIdentity.Resolve -> : /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/identity/SharedShots
+a symbolic link to it       : /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/identity/LinkToSharedShots
+  FolderIdentity.Resolve -> : /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/identity/SharedShots
+SameFolder(the two)         : True
+  -> the protected-folder check WOULD catch the alias here
+
+=== the two symlinks every Mac has ===
+lrwxr-xr-x@ 1 root  wheel  11 Jun 24 22:29 /tmp -> private/tmp
+lrwxr-xr-x@ 1 root  wheel  11 Jun 24 22:29 /var -> private/var
+
+######## 7. PROBE: what the large-file tier does to a recording with no transcript ########
+BEFORE:
+u008-audio/audio.wav  2,300,000
+u008-audio/manifest.json  459
+u008-audio/thumb.jpg  10,000
+u008-video/audio_16k.wav  1,200,000
+u008-video/manifest.json  529
+u008-video/recording.mp4  14,800,000
+u008-video/recording.original.mp4  12,600,000
+u008-video/thumb.jpg  10,000
+
+trigger=mac-probe-untranscribed reportOnly=False examined=2 yielded=False
+  2 recording(s), 3 action(s), reclaimed 28 MB
+  u008-audio (8 d)
+      done ExpireRecording audio.wav  2,300,000 B  8 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days
+  u008-video (8 d)
+      done DeletePreservedOriginal recording.original.mp4  12,600,000 B  preserved original, 8 days old; the comparison window is 7 days
+      done ExpireRecording recording.mp4  14,800,000 B  8 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days
+
+AFTER:
+u008-audio/manifest.json  592
+u008-audio/thumb.jpg  10,000
+u008-video/audio_16k.wav  1,200,000
+u008-video/manifest.json  797
+u008-video/thumb.jpg  10,000
+
+u008-video: Transcript=null files left = audio_16k.wav, manifest.json, thumb.jpg
+u008-audio: Transcript=null files left = manifest.json, thumb.jpg
+
+######## 8. SURVEY (read-only): this machine's own library and its running service ########
+--- the installed recorder service ---
+57124 07-20:09:46 /Users/<user>/Library/Application Support/AgentEyes/bin/agenteyes serve
+
+--- what its housekeeping pass is doing today (its own log, read only) ---
+17:38:30.490 [pid 2727] [INFO] [Housekeeper] Run: trigger=cli, reportOnly=True, root=/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T//agenteyes-235-mac/cli-root
+17:38:30.540 [pid 2727] [INFO] [Housekeeper] Run: trigger=cli done - 4 recording(s), 8 action(s), would reclaim 78 MB
+17:38:30.612 [pid 2731] [INFO] [Housekeeper] Run: trigger=cli --apply, reportOnly=False, root=/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T//agenteyes-235-mac/cli-root
+17:38:30.733 [pid 2731] [INFO] [Housekeeper] Run: trigger=cli --apply done - 4 recording(s), 5 action(s), reclaimed 78 MB
+recordings root                              : /Users/<user>/Movies/AgentEyes
+recordings with a manifest                   : 94
+pinned (manifest Keep - never cleaned)       : 0
+unpinned and >= 7 days old (large-file tier) : 94
+  of those with NO transcript on disk        : 94
+  of those with no audio_16k.wav either      : 41
+unpinned and >= 365 days old (whole-recording tier): 0
+bytes the large-file tier would delete       : 12,213,447,923
+
+the five oldest in the large-file set:
+  2026-11-12_152556_video  age=16d  manifest names a transcript: False
+  2026-11-12_145851_video  age=16d  manifest names a transcript: False
+  2026-11-12_115328_video  age=16d  manifest names a transcript: False
+  2026-11-12_115259_audio  age=16d  manifest names a transcript: False
+  2026-11-12_115210_video  age=16d  manifest names a transcript: False
+
+######## result ########
+[OK] the macOS gate and every harness check passed. Evidence in /Users/<user>/ReposFred/agenteyes-244/docs/cencon/proof/issue-235/mac/evidence
