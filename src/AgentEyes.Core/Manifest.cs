@@ -33,6 +33,13 @@ namespace AgentEyes
         /// </summary>
         public string? ImportedSource { get; set; }
 
+        /// <summary>
+        /// Issue #235: for an imported recording, when the import made this library entry (UTC, round-
+        /// trip format). Housekeeping ages an import from this, not from <see cref="CreatedUtc"/> (the
+        /// source file's date). Null for native recordings and for imports made before it existed.
+        /// </summary>
+        public string? ImportedUtc { get; set; }
+
         public string Label { get; set; } = "";
         /// <summary>User-given name (Rename in the recent list); null = show the derived title.</summary>
         public string? DisplayName { get; set; }

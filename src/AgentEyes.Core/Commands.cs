@@ -675,7 +675,10 @@ namespace AgentEyes
         {
             bool apply = opts.Has("apply");
 
-            var settings = new Housekeeping.HousekeepingSettings { ReportOnly = !apply };
+            // The CLI never deleted a whole recording before issue #235, so it does so only when
+            // --delete-days is given (Review Gate on PR #236): a script written against the old CLI
+            // gains no new destructive step.
+            var settings = new Housekeeping.HousekeepingSettings { ReportOnly = !apply, DeleteRecordingDays = 0 };
             // Issue #235: --days is the large-file age - the preserved originals and the video/audio
             // expiry together, as the app's Storage tab sets them. --keep-video-days still tunes the
             // video expiry alone; the clamp that forced it up to the preserved-original window is

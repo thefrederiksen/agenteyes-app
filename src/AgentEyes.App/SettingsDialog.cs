@@ -92,6 +92,17 @@ namespace AgentEyes.App
 
             // ---- Storage tab (issue #235): how long recordings keep their large files ----
             var storage = new StackPanel();
+            if (cfg.LoadError is not null || cfg.HousekeepingUpgradeNote is not null)
+            {
+                var notice = new TextBlock
+                {
+                    Text = cfg.LoadError ?? cfg.HousekeepingUpgradeNote,
+                    Foreground = cfg.LoadError is not null ? Brushes.IndianRed : Res<Brush>("DkDim"),
+                    FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10),
+                };
+                AutomationProperties.SetAutomationId(notice, "StorageNotice");
+                storage.Children.Add(notice);
+            }
             _hkEnabled = new CheckBox
             {
                 Content = "Automatically clean up old recordings",
@@ -111,6 +122,16 @@ namespace AgentEyes.App
                 + "recording keeps its transcript, title, summary and thumbnail.", topMargin: 4);
             AutomationProperties.SetAutomationId(keepLine, "StorageKeepNote");
             storage.Children.Add(keepLine);
+
+            // Which capture folders the large-file age sweeps (Review Gate on PR #236): only
+            // AgentEyes_*.png captures, and never the Windows Screenshots folder.
+            string folders;
+            try { folders = string.Join("; ", cfg.CaptureCleanupFolders()); }
+            catch (Exception ex) { folders = "(could not be resolved: " + ex.Message + ")"; Log.Error("[SettingsDialog] CaptureCleanupFolders", ex); }
+            var capLine = Note("AgentEyes_*.png captures older than the first age are also deleted from: " + folders
+                + ". The Windows Screenshots folder is never touched.", topMargin: 4);
+            AutomationProperties.SetAutomationId(capLine, "StorageCaptureFolders");
+            storage.Children.Add(capLine);
 
             _diskUse = new TextBlock { Text = "Disk use: measuring...", Foreground = Res<Brush>("DkText"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 2) };
             AutomationProperties.SetAutomationId(_diskUse, "StorageDiskUse");
@@ -297,7 +318,8 @@ namespace AgentEyes.App
             return invalid is null;
         }
 
-        /// <summary>The settings a Preview or Clean up now runs with: the config, with the ages on screen.</summary>
+        /// <summary>The settings a Preview or Clean up now runs with: the config, with the ages on screen.
+        /// Resolves the known folders (a shell call), so it runs off the UI thread.</summary>
         private HousekeepingSettings OnDemandSettings(int largeDays, int deleteDays, bool reportOnly)
         {
             var settings = _cfg.HousekeepingSettings();
@@ -366,7 +388,7 @@ namespace AgentEyes.App
             SetStorageBusy(true);
             _hkResult.Text = reportOnly ? "Working out what would be deleted..." : "Cleaning up...";
 
-            var settings = OnDemandSettings(largeDays, deleteDays, reportOnly);
+            var settings = await Task.Run(() => OnDemandSettings(largeDays, deleteDays, reportOnly));
             var report = await _repair.RunHousekeepingNowAsync(reportOnly ? "settings-preview" : "settings-cleanup", settings);
 
             _hkResult.Text = FormatReport(report);

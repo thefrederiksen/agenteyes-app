@@ -133,6 +133,21 @@ namespace AgentEyes.App
         public int HousekeepingDeleteRecordingDays { get; set; } = DefaultDeleteRecordingDays;
 
         /// <summary>
+        /// Before issue #235: the separate preserved-original window (#83). Read only so the upgrade
+        /// can SAY what happened to it - the large-file age now governs originals - and never written
+        /// again (null once migrated, and a null is left out of config.json).
+        /// </summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public int? HousekeepingPreservedOriginalDays { get; set; }
+
+        /// <summary>
+        /// What the issue #235 upgrade changed, in words, for the Storage tab to show. Null when it
+        /// changed nothing; left out of config.json when null.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public string? HousekeepingUpgradeNote { get; set; }
+
+        /// <summary>
         /// Which housekeeping defaults this config has been brought up to (issue #235). 0 = written
         /// before #235 (or never stamped); <see cref="CurrentHousekeepingDefaults"/> = up to date.
         /// See <see cref="MigrateHousekeepingDefaults"/>.
@@ -277,10 +292,20 @@ namespace AgentEyes.App
             Writer.Start();
             var cfg = LoadFrom(FilePath);
             // Issue #235: write the one-time housekeeping upgrade - or the fail-closed config that
-            // replaced an unreadable one - back at once, so it is on disk and not redone every start.
-            if (cfg.HousekeepingUpgradedOnLoad || cfg.LoadError is not null) cfg.SaveWithoutBlockingTheUiThread();
+            // replaced an unparseable one whose copy aside succeeded - back at once. A config whose
+            // saves are blocked (a transient read failure, or a copy aside that failed) is never written.
+            if ((cfg.HousekeepingUpgradedOnLoad || cfg.LoadError is not null) && !cfg.SavesBlocked)
+                cfg.SaveWithoutBlockingTheUiThread();
             return cfg;
         }
+
+        /// <summary>
+        /// True when this config must never be written over config.json (Review Gate on PR #236): it
+        /// stands in for a file that could not be read and was not safely copied aside, so writing it
+        /// would erase the user's real settings. Every save is refused and logged.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        internal bool SavesBlocked { get; private set; }
 
         /// <summary>
         /// Why the config file on disk could not be read, when it could not; null otherwise. Not saved.
@@ -306,22 +331,46 @@ namespace AgentEyes.App
             if (!File.Exists(path))
                 return new Config { HousekeepingDefaultsVersion = CurrentHousekeepingDefaults };
 
+            string text;
             try
             {
-                return FromJson(File.ReadAllText(path));
+                text = File.ReadAllText(path);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                // Locked by a scanner, a backup agent or another process mid-write: the file is very
+                // likely fine. Keep clean-up OFF in memory, write NOTHING, and read it again next start.
+                string transient = $"{path} could not be opened ({ex.GetType().Name}: {ex.Message}). It was left untouched; "
+                                 + "automatic clean-up is OFF and no setting is saved until AgentEyes is restarted.";
+                Log.Error("[Config] LoadFrom FAILED (transient): " + transient, ex);
+                return new Config
+                {
+                    HousekeepingEnabled = false,
+                    HousekeepingDefaultsVersion = CurrentHousekeepingDefaults,
+                    LoadError = transient,
+                    SavesBlocked = true,
+                };
+            }
+
+            try
+            {
+                return FromJson(text);
             }
             catch (Exception ex)
             {
                 string aside = path + ".unreadable-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
                 string kept;
+                bool copied;
                 try
                 {
                     File.Copy(path, aside, overwrite: false);
                     kept = "the unreadable file was kept as " + aside;
+                    copied = true;
                 }
-                catch (Exception copyEx)
+                catch (Exception copyEx) when (copyEx is IOException || copyEx is UnauthorizedAccessException)
                 {
-                    kept = "the unreadable file could NOT be copied aside (" + copyEx.Message + ")";
+                    kept = "the unreadable file could NOT be copied aside (" + copyEx.Message + "), so it is left untouched and no setting is saved";
+                    copied = false;
                 }
                 string why = $"{path} could not be read ({ex.GetType().Name}: {ex.Message}); {kept}. "
                            + "Automatic clean-up is OFF until it is turned back on in Settings, Storage.";
@@ -331,6 +380,7 @@ namespace AgentEyes.App
                     HousekeepingEnabled = false,
                     HousekeepingDefaultsVersion = CurrentHousekeepingDefaults,
                     LoadError = why,
+                    SavesBlocked = !copied,
                 };
             }
         }
@@ -342,6 +392,15 @@ namespace AgentEyes.App
             cfg.MigrateAlwaysOnKeepSettings();
             cfg.HousekeepingUpgradedOnLoad = cfg.HousekeepingDefaultsVersion < CurrentHousekeepingDefaults;
             cfg.MigrateHousekeepingDefaults();
+            // A hand-edited pair the Storage tab would refuse (whole age below the large-file age)
+            // must not delete transcripts early: clean-up goes OFF and the reason is shown.
+            string? invalid = AgentEyes.Housekeeping.HousekeepingSettings.ValidateAges(cfg.HousekeepingKeepVideoDays, cfg.HousekeepingDeleteRecordingDays);
+            if (invalid is not null && cfg.HousekeepingEnabled)
+            {
+                cfg.HousekeepingEnabled = false;
+                cfg.LoadError = "The storage ages in config.json are not valid (" + invalid + "); automatic clean-up was turned OFF.";
+                Log.Error("[Config] FromJson: " + cfg.LoadError);
+            }
             return cfg;
         }
 
@@ -400,7 +459,15 @@ namespace AgentEyes.App
                 HousekeepingReportOnly = false;
                 changes.Add("report-only true -> false (real deletion)");
             }
+            if (HousekeepingPreservedOriginalDays is int legacy)
+            {
+                if (legacy != HousekeepingKeepVideoDays)
+                    changes.Add($"preserved-original days {legacy} dropped - the large-file age ({HousekeepingKeepVideoDays}) now governs originals");
+                HousekeepingPreservedOriginalDays = null;
+            }
             HousekeepingDefaultsVersion = CurrentHousekeepingDefaults;
+            if (changes.Count > 0)
+                HousekeepingUpgradeNote = "Updated by this version: " + string.Join("; ", changes) + ".";
 
             Log.Info(changes.Count > 0
                 ? $"[Config] MigrateHousekeepingDefaults: upgraded to the issue #235 defaults: {string.Join(", ", changes)}; "
@@ -436,6 +503,7 @@ namespace AgentEyes.App
         /// </summary>
         public void Save()
         {
+            if (SavesBlocked) { Log.Error("[Config] Save REFUSED: " + LoadError); return; }
             if (!Writer.WriteNow(Serialize(), BlockingSaveBudgetMs))
                 Log.Warn($"[Config] Save: {FilePath} had not reached the disk within "
                          + $"{BlockingSaveBudgetMs}ms. The change is held by the writer and is "
@@ -451,7 +519,11 @@ namespace AgentEyes.App
         /// this is called from the recording HUD's click handlers, and the same dispatcher serves the
         /// Stop button.
         /// </summary>
-        public void SaveWithoutBlockingTheUiThread() => Writer.Queue(Serialize());
+        public void SaveWithoutBlockingTheUiThread()
+        {
+            if (SavesBlocked) { Log.Error("[Config] SaveWithoutBlockingTheUiThread REFUSED: " + LoadError); return; }
+            Writer.Queue(Serialize());
+        }
 
         /// <summary>Wait, bounded, for a queued background save to reach the disk. Called at
         /// application exit. Returns false when it did not land, which is reported rather than waited

@@ -65,8 +65,10 @@ namespace AgentEyes.Housekeeping
             var loaded = new List<LoadedRecording>();
             if (Directory.Exists(root))
             {
+                FinishInterruptedDeletes(root, settings, report);
                 foreach (string dir in Directory.GetDirectories(root))
                 {
+                    if (dir.EndsWith(DeletingSuffix, StringComparison.Ordinal)) continue;
                     var one = Load(dir, nowUtc);
                     if (one is not null) loaded.Add(one);
                 }
@@ -273,6 +275,48 @@ namespace AgentEyes.Housekeeping
         }
 
         /// <summary>
+        /// The suffix a recording folder is renamed to just before it is deleted (issue #235). A folder
+        /// under the recordings root with this suffix is positively a deletion this code started.
+        /// </summary>
+        internal const string DeletingSuffix = ".agenteyes-deleting";
+
+        /// <summary>
+        /// Finish whole-recording deletes an earlier pass started but could not complete: folders this
+        /// code renamed to <see cref="DeletingSuffix"/>. Nothing else is matched.
+        /// </summary>
+        private static void FinishInterruptedDeletes(string root, HousekeepingSettings settings, HousekeepingReport report)
+        {
+            foreach (string dir in Directory.GetDirectories(root, "*" + DeletingSuffix))
+            {
+                if (!Path.GetFileName(dir).EndsWith(DeletingSuffix, StringComparison.Ordinal)) continue;
+                var r = new HousekeepingRecordingReport { Recording = Path.GetFileName(dir) };
+                var step = new HousekeepingStepReport
+                {
+                    Kind = nameof(HousekeepingKind.DeleteRecording),
+                    Reason = "finishing a whole-recording delete an earlier pass started",
+                    Outcome = settings.ReportOnly ? "planned" : "",
+                };
+                if (!settings.ReportOnly)
+                {
+                    try
+                    {
+                        Directory.Delete(dir, recursive: true);
+                        step.Outcome = "done";
+                        Log.Info($"[Housekeeper] finished the interrupted delete of {dir}");
+                    }
+                    catch (Exception ex)
+                    {
+                        step.Outcome = "failed";
+                        step.Error = ex.Message;
+                        Log.Warn($"[Housekeeper] could not finish the interrupted delete of {dir}: {ex.Message}");
+                    }
+                }
+                r.Steps.Add(step);
+                report.Recordings.Add(r);
+            }
+        }
+
+        /// <summary>
         /// TEST SEAM (issue #235, Review Gate on PR #236): runs between the plan and the final
         /// validation of a whole-recording delete, with the directory, so a test can change a safety
         /// signal (Keep, a pending mux, a live capture) in exactly the window the review named.
@@ -330,20 +374,30 @@ namespace AgentEyes.Housekeeping
                 var now = Manifest.Load(dir);
                 if (now.Keep) { Refuse("it was marked Keep after this pass planned it"); return; }
                 if (now.PendingMux is not null) { Refuse("a deferred mux is pending on it"); return; }
-                if (!DateTime.TryParse(now.CreatedUtc, CultureInfo.InvariantCulture,
-                        DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out DateTime created))
-                {
-                    Refuse($"CreatedUtc '{now.CreatedUtc}' is no longer a date");
-                    return;
-                }
-                int age = Math.Max(0, (int)(nowUtc - created).TotalDays);
+                DateTime? basis = AgeBasisUtc(dir, now, out string ageWhy);
+                if (basis is null) { Refuse(ageWhy); return; }
+                int age = Math.Max(0, (int)(nowUtc - basis.Value).TotalDays);
                 if (settings.DeleteRecordingDays <= 0 || age < settings.DeleteRecordingDays)
                 {
                     Refuse($"it is {age} days old, short of the {settings.DeleteRecordingDays}-day whole-recording age");
                     return;
                 }
 
-                Directory.Delete(dir, recursive: true);
+                // All or nothing (Review Gate on PR #236): RENAME the folder first. On Windows the rename
+                // fails at once while any file inside is open, leaving the recording exactly as it was -
+                // never a half-deleted folder with its manifest gone. Only the renamed folder is deleted;
+                // if that is interrupted, the next pass finishes it by its unique suffix.
+                string doomed = dir + DeletingSuffix;
+                try
+                {
+                    Directory.Move(dir, doomed);
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    Refuse("a file in it is in use, so nothing was deleted (" + ex.Message + ")");
+                    return;
+                }
+                Directory.Delete(doomed, recursive: true);
             }
             finally
             {
@@ -364,24 +418,27 @@ namespace AgentEyes.Housekeeping
         /// </summary>
         private static void ApplyDeleteScreenshots(string dir, HousekeepingStepReport result)
         {
+            // Re-identified from the CURRENT manifest and disk, not the plan's snapshot.
+            var manifest = Manifest.Load(dir);
+            var onDisk = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
             string shots = Path.Combine(dir, HousekeepingPlan.FramesDirectory);
-            var doomed = new List<(string Path, string Relative, long Bytes)>();
             if (Directory.Exists(shots))
             {
                 foreach (string file in Directory.EnumerateFiles(shots, "*", SearchOption.TopDirectoryOnly))
                 {
-                    string rel = Path.GetRelativePath(dir, file).Replace('\\', '/');
-                    if (!HousekeepingPlan.IsHandShotFile(rel)) continue;
-                    try { doomed.Add((file, rel, new FileInfo(file).Length)); }
+                    try { onDisk[Path.GetRelativePath(dir, file).Replace('\\', '/')] = new FileInfo(file).Length; }
                     catch (IOException) { /* a file that vanishes mid-enumeration is not one to delete */ }
                 }
             }
+            var names = HousekeepingPlan.MarkerScreenshotsOf(manifest, onDisk);
+            var set = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
+            var doomed = names.Select(n => (Path: Path.Combine(dir, n), Relative: n, Bytes: onDisk[n])).ToList();
 
             string page = Path.Combine(dir, FrameConversion.WalkthroughFile);
             if (doomed.Count > 0 && File.Exists(page))
             {
                 string html = File.ReadAllText(page);
-                string retired = WalkthroughRetirement.RetireHandShots(html, DateTime.UtcNow);
+                string retired = WalkthroughRetirement.RetireScreenshots(html, set, DateTime.UtcNow);
                 if (retired != html)
                 {
                     string temp = page + ".housekeeping.tmp";
@@ -392,8 +449,8 @@ namespace AgentEyes.Housekeeping
 
             ManifestStore.Update(dir, m =>
             {
-                m.Shots.RemoveAll(s => HousekeepingPlan.IsHandShotFile(s.File));
-                m.Files.RemoveAll(f => HousekeepingPlan.IsHandShotFile(f));
+                m.Shots.RemoveAll(s => set.Contains((s.File ?? "").Trim().Replace('\\', '/')));
+                m.Files.RemoveAll(f => set.Contains(f.Trim().Replace('\\', '/')));
             });
 
             long reclaimed = 0;
@@ -438,6 +495,7 @@ namespace AgentEyes.Housekeeping
                 if (!Directory.Exists(folder))
                 {
                     Log.Info($"[Housekeeper] CleanCaptures: {folder} does not exist; nothing to clean");
+                    report.Captures.Add(new HousekeepingRecordingReport { Recording = folder, Skipped = "the folder does not exist yet" });
                     continue;
                 }
 
@@ -501,7 +559,9 @@ namespace AgentEyes.Housekeeping
 
                 Log.Info($"[Housekeeper] CleanCaptures: {folder} - {folderReport.Steps.Count} capture(s) "
                        + (settings.ReportOnly ? "planned" : "handled") + (skip is null ? "" : $"; skipped: {skip}"));
-                if (folderReport.Steps.Count > 0 || skip is not null) report.Captures.Add(folderReport);
+                // Every swept folder is reported, even with nothing to delete, so a Preview shows the
+                // reader exactly which folders the clean-up covers (Review Gate on PR #236).
+                report.Captures.Add(folderReport);
                 if (report.YieldedToCapture) break;
             }
         }
@@ -791,6 +851,46 @@ namespace AgentEyes.Housekeeping
             }
         }
 
+        /// <summary>
+        /// When a recording's age starts (issues #235, Review Gate on PR #236).
+        ///
+        /// A captured recording: <see cref="Manifest.CreatedUtc"/>, when it was recorded.
+        ///
+        /// An IMPORTED one: when it entered the library, NOT when the source file was made. Its
+        /// CreatedUtc is the source file's date, so a talk recorded two years ago and imported today
+        /// would otherwise be deleted on the next pass. <see cref="Manifest.ImportedUtc"/> when the
+        /// import recorded it; for an import made before that field existed, the creation time of its
+        /// manifest.json on disk - the moment the import wrote it. A copy of the folder only makes that
+        /// time later, the direction that keeps.
+        ///
+        /// Null, with the reason, when no trustworthy date exists: no tier is applied to it.
+        /// </summary>
+        internal static DateTime? AgeBasisUtc(string dir, Manifest manifest, out string why)
+        {
+            why = "";
+            const DateTimeStyles Utc = DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal;
+            if (manifest.Imported)
+            {
+                if (!string.IsNullOrEmpty(manifest.ImportedUtc))
+                {
+                    if (DateTime.TryParse(manifest.ImportedUtc, CultureInfo.InvariantCulture, Utc, out DateTime imported)) return imported;
+                    why = $"ImportedUtc is '{manifest.ImportedUtc}', which is not a date";
+                    return null;
+                }
+                string file = Path.Combine(dir, ManifestStore.FileName);
+                if (!File.Exists(file))
+                {
+                    why = "an imported recording with no ImportedUtc and no manifest.json to date it by";
+                    return null;
+                }
+                return File.GetCreationTimeUtc(file);
+            }
+
+            if (DateTime.TryParse(manifest.CreatedUtc, CultureInfo.InvariantCulture, Utc, out DateTime created)) return created;
+            why = $"CreatedUtc is '{manifest.CreatedUtc}', which is not a date";
+            return null;
+        }
+
         /// <summary>One recording, read once.</summary>
         private sealed class LoadedRecording
         {
@@ -825,13 +925,13 @@ namespace AgentEyes.Housekeeping
                 return null;
             }
 
-            if (!DateTime.TryParse(manifest.CreatedUtc, CultureInfo.InvariantCulture,
-                    DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out DateTime created))
+            DateTime? basis = AgeBasisUtc(dir, manifest, out string why);
+            if (basis is null)
             {
-                Log.Warn($"[Housekeeper] skipping {name}: CreatedUtc is '{manifest.CreatedUtc}', "
-                       + "which is not a date, so this recording has no age to apply a tier to");
+                Log.Warn($"[Housekeeper] skipping {name}: {why}, so this recording has no age to apply a tier to");
                 return null;
             }
+            DateTime created = basis.Value;
 
             var files = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
             foreach (string path in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))

@@ -1,5 +1,5 @@
-Pictures (redirected) = C:\Users\soren\AppData\Local\Temp\claude\3939d49be59cdbd0\1907f098-223e-49e3-a174-f2638fc206c8\scratchpad\qa-probe\Pictures
-AC8 capture saved: C:\Users\soren\AppData\Local\Temp\claude\3939d49be59cdbd0\1907f098-223e-49e3-a174-f2638fc206c8\scratchpad\qa-probe\Pictures\AgentEyes\AgentEyes_2026-11-28_094448_2x2.png
+Pictures (redirected) = C:\Users\<user>\AppData\Local\Temp\claude\3939d49be59cdbd0\1907f098-223e-49e3-a174-f2638fc206c8\scratchpad\qa-probe\Pictures
+AC8 capture saved: C:\Users\<user>\AppData\Local\Temp\claude\3939d49be59cdbd0\1907f098-223e-49e3-a174-f2638fc206c8\scratchpad\qa-probe\Pictures\AgentEyes\AgentEyes_2026-11-28_094448_2x2.png
 [PASS] AC8 capture file exists
 [PASS] AC8 capture landed in Pictures\AgentEyes
 [PASS] AC8 the cleanup recognises the name the writer wrote

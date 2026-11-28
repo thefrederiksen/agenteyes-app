@@ -159,25 +159,40 @@ namespace AgentEyes.Housekeeping
                     || name.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase));
         }
 
-        // The exact names AgentEyes writes for a screenshot taken DURING a recording
-        // (RecordingService and the CLI): shots/region_WxH.png, shots/region_XxY_WxH.png and
-        // shots/monitorN_full.png. Anchored; nothing else in shots/ matches.
-        private static readonly System.Text.RegularExpressions.Regex HandShotName = new(
-            @"^(region_\d+x\d+(_\d+x\d+)?|monitor\d+_full)\.png$",
+        // The exact name AgentEyes writes for a marker screenshot taken DURING a recording:
+        // shots/MMmSSs.png (Timecodes.FileName, from RecordingService.MarkerShot and the CLI). Anchored;
+        // nothing else in shots/ matches. (The one-shot command's region_* / monitorN_full files live in
+        // Mode "shot" folders, where the screenshot IS the recording - never touched by this tier.)
+        private static readonly System.Text.RegularExpressions.Regex MarkerShotName = new(
+            @"^\d{2,}m\d{2}s\.png$",
             System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
-        /// <summary>
-        /// True for a screenshot AgentEyes itself took during a recording (issue #235): the large-file
-        /// age deletes these. Exact name shapes only, under shots/ - an image of any other name is
-        /// never matched.
-        /// </summary>
-        public static bool IsHandShotFile(string relativePath)
+        /// <summary>True when the path has the shape of a marker screenshot: shots/MMmSSs.png.</summary>
+        public static bool IsMarkerScreenshotFile(string relativePath)
         {
             if (string.IsNullOrEmpty(relativePath)) return false;
-            string p = relativePath.Replace('\\', '/');
+            string p = relativePath.Trim().Replace('\\', '/');
             if (!p.StartsWith(FramesDirectory + "/", StringComparison.OrdinalIgnoreCase)) return false;
             string name = p.Substring(FramesDirectory.Length + 1);
-            return HandShotName.IsMatch(name);
+            return MarkerShotName.IsMatch(name);
+        }
+
+        /// <summary>
+        /// The marker screenshots the large-file age deletes (issue #235, Review Gate on PR #236): the
+        /// entries of <see cref="Manifest.Shots"/> that have the marker shape AND are on disk. Both
+        /// conditions are positive identification - the recording says it took this screenshot, and the
+        /// name is the one AgentEyes writes. Empty for a Mode "shot" folder, whose screenshot is the
+        /// whole recording and goes only with the whole-recording age.
+        /// </summary>
+        public static IReadOnlyList<string> MarkerScreenshotsOf(Manifest manifest, IReadOnlyDictionary<string, long> filesOnDisk)
+        {
+            if (string.Equals(manifest.Mode, "shot", StringComparison.OrdinalIgnoreCase)) return Array.Empty<string>();
+            return manifest.Shots
+                .Select(s => (s.File ?? "").Trim().Replace('\\', '/'))
+                .Where(IsMarkerScreenshotFile)
+                .Where(filesOnDisk.ContainsKey)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
         }
 
         /// <summary>
@@ -357,19 +372,19 @@ namespace AgentEyes.Housekeeping
                 });
             }
 
-            // ---- The hand-taken screenshots (issue #235, Review Gate on PR #236) -------------------
+            // ---- The marker screenshots (issue #235, Review Gate on PR #236) -----------------------
             // "Delete video, audio and screenshots after N days": past the large-file age the
             // screenshots taken during a recording go too, not only the extracted frames. ONE step
-            // for the set. Only AgentEyes' own exact name shapes (IsHandShotFile); any other image in
-            // shots/ is left alone by construction.
+            // for the set. Only MarkerScreenshotsOf - named in the manifest's Shots AND of the marker
+            // shape; any other image in shots/ is left alone by construction, and a Mode "shot" folder
+            // is never touched by this tier.
             if (largeFilesDue)
             {
                 long shotBytes = 0;
                 int shotCount = 0;
-                foreach (var entry in filesOnDisk)
+                foreach (string shot in MarkerScreenshotsOf(manifest, filesOnDisk))
                 {
-                    if (!IsHandShotFile(entry.Key)) continue;
-                    shotBytes += entry.Value;
+                    shotBytes += filesOnDisk[shot];
                     shotCount++;
                 }
 

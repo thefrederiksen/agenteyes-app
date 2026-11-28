@@ -140,6 +140,9 @@ namespace AgentEyes.App
                     {
                         var preview = _cfg!.HousekeepingSettings();
                         preview.ReportOnly = true;
+                        // An explicit request, like the Storage tab's Preview: it runs even with the
+                        // automatic clean-up off, so the two previews agree (Review Gate on PR #236).
+                        preview.Enabled = true;
                         return _repair!.RunHousekeepingNowAsync("api-preview", preview);
                     };
                 }

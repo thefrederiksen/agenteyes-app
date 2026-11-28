@@ -431,31 +431,110 @@ namespace AgentEyes.Tests
         // ---- the screenshots taken during a recording (Review Gate on PR #236) -----------------
 
         [Theory]
-        [InlineData("shots/region_200x100.png", true)]
-        [InlineData("shots/region_10x20_200x100.png", true)]
-        [InlineData("shots/monitor1_full.png", true)]
-        [InlineData("shots/monitor12_full.png", true)]
+        [InlineData("shots/00m12s.png", true)]
+        [InlineData("shots/01m05s.png", true)]
+        [InlineData("shots/125m00s.png", true)]
+        [InlineData("shots/region_200x100.png", false)]
+        [InlineData("shots/monitor1_full.png", false)]
         [InlineData("shots/frame_001.png", false)]
         [InlineData("shots/holiday.png", false)]
-        [InlineData("shots/region_200x100.jpg", false)]
-        [InlineData("region_200x100.png", false)]
-        [InlineData("shots/sub/region_200x100.png", false)]
-        public void IsHandShotFile_OnlyAgentEyesOwnNames(string path, bool expected)
+        [InlineData("shots/00m12s.jpg", false)]
+        [InlineData("00m12s.png", false)]
+        [InlineData("shots/sub/00m12s.png", false)]
+        public void IsMarkerScreenshotFile_OnlyTheTimecodeName(string path, bool expected)
         {
-            Assert.Equal(expected, HousekeepingPlan.IsHandShotFile(path));
+            Assert.Equal(expected, HousekeepingPlan.IsMarkerScreenshotFile(path));
+        }
+
+        private static Manifest WithMarkers(Manifest m, params string[] files)
+        {
+            foreach (string f in files) m.Shots.Add(new Manifest.ShotEntry { File = f, OffsetSeconds = 12 });
+            return m;
         }
 
         [Fact]
-        public void Plan_PastTheLargeFileAge_PlansTheHandTakenScreenshots()
+        public void Plan_PastTheLargeFileAge_PlansTheMarkerScreenshotsNamedInShots()
         {
             var disk = VideoDisk();
-            disk["shots/region_200x100.png"] = 70_000;
-            disk["shots/monitor1_full.png"] = 900_000;
+            disk["shots/00m12s.png"] = 70_000;
+            disk["shots/01m30s.png"] = 900_000;
+            disk["shots/02m00s.png"] = 4_000;      // marker-shaped but NOT in Shots: not positively ours
             disk["shots/holiday.png"] = 5_000;
+            var m = WithMarkers(VideoManifest(), "shots/00m12s.png", "shots/01m30s.png", "shots/holiday.png");
 
-            var step = Assert.Single(Plan(VideoManifest(), disk, 8), s => s.Kind == HousekeepingKind.DeleteScreenshots);
+            var step = Assert.Single(Plan(m, disk, 8), s => s.Kind == HousekeepingKind.DeleteScreenshots);
             Assert.Equal(970_000, step.Bytes);
-            Assert.Empty(Plan(VideoManifest(), disk, 6).Where(s => s.Kind == HousekeepingKind.DeleteScreenshots));
+            Assert.Empty(Plan(m, disk, 6).Where(s => s.Kind == HousekeepingKind.DeleteScreenshots));
+        }
+
+        [Fact]
+        public void Plan_ShotModeFolder_IsNeverTouchedByTheLargeFileAge()
+        {
+            // A one-shot screenshot folder: the PNG IS the recording. Only the whole-recording age removes it.
+            var m = new Manifest { Mode = "shot", CreatedUtc = Now.ToString("o"), Files = new List<string> { "region_200x100.png" } };
+            var disk = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase) { ["manifest.json"] = 500, ["region_200x100.png"] = 80_000 };
+
+            Assert.Empty(HousekeepingPlan.For(m, disk, 30, new HousekeepingSettings(), out _));
+            Assert.Equal(HousekeepingKind.DeleteRecording, Assert.Single(HousekeepingPlan.For(m, disk, 366, new HousekeepingSettings(), out _)).Kind);
+        }
+
+        // ---- imports age from when they entered the library (Review Gate on PR #236) ------------
+
+        [Fact]
+        public void AgeBasis_ImportWithImportedUtc_IsTheImportTime()
+        {
+            var m = new Manifest { Imported = true, CreatedUtc = Now.AddDays(-730).ToString("o"), ImportedUtc = Now.AddDays(-1).ToString("o") };
+
+            var basis = Housekeeper.AgeBasisUtc(_temp, m, out _);
+
+            Assert.Equal(Now.AddDays(-1), basis!.Value, TimeSpan.FromSeconds(1));
+        }
+
+        [Fact]
+        public void Run_OldSourceImportedToday_IsNotTouched()
+        {
+            string root = Path.Combine(_temp, "Videos-AgentEyes");
+            string dir = Fabricate(root, "import", 730);
+            ManifestStore.Update(dir, m => m.Imported = true);   // a pre-#235 import: no ImportedUtc
+            var before = FilesIn(dir);
+
+            var report = Housekeeper.Run(root, new HousekeepingSettings(), "test", () => false, DateTime.UtcNow);
+
+            // Its manifest.json was created just now, so the import is 0 days old whatever the source date.
+            Assert.Equal(before, FilesIn(dir));
+            Assert.Empty(report.Recordings.SelectMany(r => r.Steps));
+        }
+
+        // ---- the whole delete is all or nothing (Review Gate on PR #236) ------------------------
+
+        [Fact]
+        public void Run_DeleteRecording_FileInUse_RemovesNothing()
+        {
+            string dir = FabricateOld(out string root);
+            var before = FilesIn(dir);
+            using (new FileStream(Path.Combine(dir, "recording.mp4"), FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                var report = Housekeeper.Run(root, new HousekeepingSettings(), "test", () => false, Now);
+
+                Assert.Contains(report.Recordings.Single().Steps, s => s.Outcome == "refused" && s.Error!.Contains("in use"));
+            }
+            Assert.Equal(before, FilesIn(dir));
+        }
+
+        [Fact]
+        public void Run_InterruptedDelete_IsFinishedAndNothingElseMatches()
+        {
+            string root = Path.Combine(_temp, "Videos-AgentEyes");
+            string leftover = Path.Combine(root, "r400" + Housekeeper.DeletingSuffix);
+            string lookalike = Path.Combine(root, "r400.deleting");
+            Directory.CreateDirectory(leftover);
+            Directory.CreateDirectory(lookalike);
+            File.WriteAllBytes(Path.Combine(leftover, "recording.mp4"), new byte[10]);
+
+            Housekeeper.Run(root, new HousekeepingSettings(), "test", () => false, Now);
+
+            Assert.False(Directory.Exists(leftover));
+            Assert.True(Directory.Exists(lookalike));
         }
 
         // ---- the whole-recording delete re-validates at execution (Review Gate on PR #236) ------
@@ -637,6 +716,45 @@ namespace AgentEyes.Tests
         }
 
         [Fact]
+        public void LoadFrom_LockedConfig_IsLeftByteIdenticalAndSavesAreBlocked()
+        {
+            string path = Path.Combine(_temp, "config.json");
+            File.WriteAllText(path, "{ \"HousekeepingEnabled\": false }");
+            byte[] before = File.ReadAllBytes(path);
+            AgentEyes.App.Config c;
+            using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                c = AgentEyes.App.Config.LoadFrom(path);
+            }
+
+            Assert.False(c.HousekeepingEnabled);
+            Assert.True(c.SavesBlocked);
+            Assert.NotNull(c.LoadError);
+            Assert.Empty(Directory.GetFiles(_temp, "config.json.unreadable-*"));
+            Assert.Equal(before, File.ReadAllBytes(path));
+        }
+
+        [Fact]
+        public void FromJson_WholeAgeBelowLargeFileAge_TurnsCleanupOff()
+        {
+            var c = AgentEyes.App.Config.FromJson("{ \"HousekeepingDefaultsVersion\": 1, \"HousekeepingKeepVideoDays\": 30, \"HousekeepingDeleteRecordingDays\": 10 }");
+
+            Assert.False(c.HousekeepingEnabled);
+            Assert.Contains("not valid", c.LoadError);
+        }
+
+        [Fact]
+        public void FromJson_LegacyPreservedOriginalDays_IsDroppedWithANote()
+        {
+            var c = AgentEyes.App.Config.FromJson("{ \"HousekeepingReportOnly\": false, \"HousekeepingPreservedOriginalDays\": 90, \"HousekeepingKeepVideoDays\": 45 }");
+
+            Assert.Null(c.HousekeepingPreservedOriginalDays);
+            Assert.Equal(45, c.HousekeepingKeepVideoDays);
+            Assert.Contains("preserved-original days 90 dropped", c.HousekeepingUpgradeNote);
+            Assert.DoesNotContain("HousekeepingPreservedOriginalDays", System.Text.Json.JsonSerializer.Serialize(c));
+        }
+
+        [Fact]
         public void LoadFrom_NoFile_IsTheFreshDefaults()
         {
             var c = AgentEyes.App.Config.LoadFrom(Path.Combine(_temp, "absent.json"));
@@ -678,13 +796,16 @@ namespace AgentEyes.Tests
             Write("system.original.wv", 70_000);
             Write("raw.mp4.ffmpeg.log", 2_000);
             Write("shots/frame_001.png", 10_000);
-            Write("shots/region_200x100.png", 1_000);
-            File.WriteAllText(Path.Combine(dir, "walkthrough.html"), "<html><img src=\"shots/frame_001.png\"/></html>");
+            Write("shots/00m12s.png", 1_000);
+            Write("shots/holiday.png", 1_000);
+            File.WriteAllText(Path.Combine(dir, "walkthrough.html"),
+                "<html><img src=\"shots/frame_001.png\"/><img src=\"shots/00m12s.png\"/><img src=\"shots/holiday.png\"/></html>");
             ManifestStore.Replace(dir, new Manifest
             {
                 Mode = "video", Label = name, CreatedUtc = Now.AddDays(-ageDays).ToString("o"),
                 Transcript = "transcript.txt", Title = "A video", VideoFile = "recording.mp4", Keep = keep,
                 Walkthrough = "walkthrough.html",
+                Shots = new List<Manifest.ShotEntry> { new() { File = "shots/00m12s.png", OffsetSeconds = 12 } },
                 Files = new List<string> { "recording.mp4", "recording.original.mp4", "system.original.wv" },
                 OriginalFiles = new List<string> { "recording.original.mp4", "system.original.wv" },
             });
@@ -721,8 +842,14 @@ namespace AgentEyes.Tests
                 Assert.DoesNotContain(gone, after8);
             foreach (string kept in new[] { "transcript.txt", "transcript.json", "thumb.jpg", "manifest.json", "walkthrough.html" })
                 Assert.Contains(kept, after8);
-            // Review Gate on PR #236: the screenshot taken during the recording goes at the large-file age.
-            Assert.DoesNotContain("shots/region_200x100.png", after8);
+            // Review Gate on PR #236: the marker screenshot taken during the recording goes at the
+            // large-file age, the page and manifest stop naming it, and an unknown image stays.
+            Assert.DoesNotContain("shots/00m12s.png", after8);
+            Assert.Contains("shots/holiday.png", after8);
+            string page8 = File.ReadAllText(Path.Combine(d8, "walkthrough.html"));
+            Assert.DoesNotContain("shots/00m12s.png", page8);
+            Assert.Contains("shots/holiday.png", page8);
+            Assert.DoesNotContain(Manifest.Load(d8).Shots, x => x.File == "shots/00m12s.png");
             var m8 = Manifest.Load(d8);
             Assert.Null(m8.VideoFile);
             Assert.Equal("A video", m8.Title);

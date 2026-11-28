@@ -148,30 +148,29 @@ namespace AgentEyes.Tests
             Assert.False(File.Exists(Path.Combine(dir, "camera.mp4")), "the composition input survived expiry");
             Assert.False(File.Exists(Path.Combine(dir, "shots", "frame_001.png")), "the extracted frame survived expiry");
 
-            // What stays: the transcript, the page, the manifest.
+            // What stays: the transcript, the page, the manifest, the owner's own shot.
             Assert.True(File.Exists(Path.Combine(dir, "transcript.json")));
             Assert.True(File.Exists(Path.Combine(dir, "walkthrough.html")));
             Assert.True(File.Exists(Path.Combine(dir, "manifest.json")));
-            // Issue #235 supersedes #59 here: "delete video, audio and screenshots after N days" - the
-            // screenshot taken during the recording goes at the large-file age too (Review Gate, PR #236).
-            Assert.False(File.Exists(Path.Combine(dir, "shots", "region_640x480.png")),
-                "the screenshot taken during the recording survived the large-file age");
+            Assert.True(File.Exists(Path.Combine(dir, "shots", "region_640x480.png")),
+                "a hand-taken shot the video cannot recreate was deleted");
 
-            // The page is honest: both images became notes, and the text stayed.
+            // The page is honest: the frame image became a note, the owner's own image stayed.
             string html = File.ReadAllText(Path.Combine(dir, "walkthrough.html"));
             Assert.DoesNotContain("shots/frame_001", html);
             Assert.Contains("expired on", html);
-            Assert.DoesNotContain("src=\"shots/region_640x480.png\"", html);
-            Assert.Contains("this screenshot was deleted on", html);
+            Assert.Contains("src=\"shots/region_640x480.png\"", html);
             Assert.Contains("something said", html);
 
-            // The manifest names nothing that is gone.
+            // The manifest names nothing that is gone - and still names what stayed: the hand-taken
+            // shot survives the expiry and keeps its entry.
             var manifest = Manifest.Load(dir);
             Assert.Null(manifest.VideoFile);
             Assert.Null(manifest.CameraFile);
-            Assert.Empty(manifest.Files);
+            Assert.Equal(new[] { "shots/region_640x480.png" },
+                manifest.Files.OrderBy(f => f).ToArray());
             Assert.DoesNotContain(manifest.Shots, s => s.File.Contains("frame_"));
-            Assert.DoesNotContain(manifest.Shots, s => s.File == "shots/region_640x480.png");
+            Assert.Contains(manifest.Shots, s => s.File == "shots/region_640x480.png");
 
             // And the record proves it happened and what it reclaimed.
             var record = Assert.Single(manifest.Housekeeping.Where(h => h.Kind == nameof(HousekeepingKind.ExpireRecording)));

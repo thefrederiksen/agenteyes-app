@@ -43,17 +43,17 @@ namespace AgentEyes.Housekeeping
         }
 
         /// <summary>
-        /// Issue #235: replace every image that shows a screenshot taken during the recording
-        /// (<see cref="HousekeepingPlan.IsHandShotFile"/>) with an honest note, once the large-file age
-        /// has deleted it. Every other image is returned unchanged.
+        /// Issue #235: replace every image whose source is one of <paramref name="files"/> (the marker
+        /// screenshots the large-file age is deleting) with an honest note. Every other image is
+        /// returned unchanged.
         /// </summary>
-        public static string RetireHandShots(string html, DateTime whenUtc)
+        public static string RetireScreenshots(string html, System.Collections.Generic.ISet<string> files, DateTime whenUtc)
         {
             string date = whenUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
             return ImgTag.Replace(html, m =>
             {
-                if (!HousekeepingPlan.IsHandShotFile(m.Groups["src"].Value.Trim())) return m.Value;
+                if (!files.Contains(m.Groups["src"].Value.Trim().Replace('\\', '/'))) return m.Value;
                 return "<span class=\"retired-frame\" style=\"display:block;margin:1.4em 0;"
                      + "text-align:center;font-family:'Courier New',monospace;font-size:.78em;"
                      + $"color:#4A5568;\">this screenshot was deleted on {date} with the recording's large files</span>";

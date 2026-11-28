@@ -184,3 +184,43 @@ the ceiling test fails without its fix.
 
 Gate after these fixes: build 0 errors; AgentEyes.Tests 2672 passed, 16 skipped, 0 failed; DesktopApp 23
 passed; harness 52/52 PASS.
+
+## Review Gate round 2 - fixes
+
+1. **Screenshots (blocker 1).** The large-file tier deletes MARKER screenshots: entries of manifest
+   `Shots` named `shots/MMmSSs.png` (`Timecodes.FileName`) that are on disk.
+   - The `region_*`/`monitorN_full` match is gone, and a Mode "shot" folder is never touched by the
+     large-file tier (only the 365-day tier removes it), so no husk.
+   - Page and manifest are retired before the files are deleted. An unknown image is kept, and so is a
+     marker-shaped file that is not in `Shots`.
+   - `DecayEndToEndTests` is back to main's version.
+2. **Imports (blocker 2).** New `Manifest.ImportedUtc`, set by `agenteyes import`. `Housekeeper.AgeBasisUtc`
+   ages an import from it, or for an older import from its manifest.json's creation time, never from the
+   source file's date.
+3. **Evidence identity (blocker 3).** The QA evidence was scrubbed, so `check-proof-identity.py` reports no
+   hit in tracked files. The macOS job's `MacForeignFfmpegOptionTests` failure is on main and not touched
+   here.
+4. **Config (should-fix 4).**
+   - A locked or unreadable config.json is left byte-identical. Clean-up is OFF in memory and every save
+     is refused until restart.
+   - A parse failure is persisted as clean-up OFF only when the copy aside succeeded.
+   - The error is shown at the top of the Storage tab.
+5. **Atomic delete (should-fix 5).** The folder is renamed to `<name>.agenteyes-deleting` before it is
+   deleted.
+   - A file in use refuses with nothing removed.
+   - An interrupted delete is finished on the next pass, matching only that exact suffix.
+6. **Capture folders (should-fix 6).**
+   - The Storage tab lists the swept folders.
+   - The Capture tab says a custom folder is swept.
+   - Every capture folder appears in the report, even when there is nothing to delete.
+7. **Legacy preserved-original days (should-fix 7).** The upgrade drops the value, logs it and shows a note
+   in the Storage tab.
+8. **Nits 8-11.**
+   - The CLI deletes whole recordings only with `--delete-days`.
+   - The API preview runs even with clean-up off, like the dialog's.
+   - The on-demand settings are resolved off the UI thread.
+   - An invalid age pair in config.json turns clean-up OFF on load.
+9. **Nit 12** (a WAV kept when transcription never succeeds) is out of scope and left for its own issue.
+
+Gate: build 0 errors; AgentEyes.Tests 2681 passed, 16 skipped, 0 failed; DesktopApp 23 passed; harness
+all PASS.

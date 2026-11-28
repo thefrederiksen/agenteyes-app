@@ -458,8 +458,11 @@ namespace AgentEyes.App
             try { resolved = await Task.Run(() => CaptureService.ResolveSaveFolder(configured)); }
             catch (Exception ex) { Log.Error("resolve capture folder", ex); resolved = configured ?? ""; }
             CaptureSaveFolderText.Text = resolved;
-            CaptureSaveFolderDefaultHint.Visibility = string.IsNullOrWhiteSpace(configured)
-                ? Visibility.Visible : Visibility.Collapsed;
+            // Issue #235 (Review Gate on PR #236): a custom folder is swept too, so say so where it is chosen.
+            CaptureSaveFolderDefaultHint.Text = string.IsNullOrWhiteSpace(configured)
+                ? "Default - the AgentEyes folder in Pictures. Captures there are cleaned up with the large files (Settings, Storage)."
+                : "Custom folder. AgentEyes_*.png captures here are cleaned up with the large files (Settings, Storage); other files are never touched.";
+            CaptureSaveFolderDefaultHint.Visibility = Visibility.Visible;
         }
 
         /// <summary>Browse for a new save folder (AC10). The choice persists to config immediately and
