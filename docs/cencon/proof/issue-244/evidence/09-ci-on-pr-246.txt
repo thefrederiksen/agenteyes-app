@@ -1,0 +1,31 @@
+Issue #244 - GitHub Actions on PR #246, head b923e3a. The runs that answer what this Mac could not.
+----------------------------------------------------------------------------------------------------
+Workflow run 46197995299 (and its duplicate 46197945584, same commit, same results).
+
+  evidence-identity  PASS   24s
+  linux              PASS   1m24s   <- a real Linux runner, which this Mac is not
+  windows            PASS   3m36s   <- the Windows gate, which this Mac cannot run at all
+  macos              FAIL   26s     <- ONE failing test, issue #238, red on main already
+
+The summary lines, verbatim from the job logs:
+
+--- linux job 141143491258 ---
+  linux	Build AgentEyes.Core (net8.0)	2026-11-28T22:42:50.9334968Z Build succeeded.
+  linux	Test the Linux build	2026-11-28T22:43:10.5997573Z Passed!  - Failed:     0, Passed:   500, Skipped:     2, Total:   502, Duration: 3 s - AgentEyes.Tests.Linux.dll (net8.0)
+  linux	Build the desktop app (Linux)	2026-11-28T22:43:11.8145913Z Build succeeded.
+  linux	Test the Linux build with the ffmpeg-backed tests (AGENTEYES_FFMPEG_TESTS=1)	2026-11-28T22:43:32.0122443Z Passed!  - Failed:     0, Passed:   501, Skipped:     1, Total:   502, Duration: 3 s - AgentEyes.Tests.Linux.dll (net8.0)
+  linux	Build the macOS configuration (compile check)	2026-11-28T22:43:52.7038141Z Build succeeded.
+
+--- windows job 141143491477 ---
+  windows	Build AgentEyes.sln	2026-11-28T22:44:10.3712202Z Build succeeded.
+  windows	Test AgentEyes.sln	2026-11-28T22:44:17.1662493Z Passed!  - Failed:     0, Passed:    23, Skipped:     0, Total:    23, Duration: 388 ms - AgentEyes.Tests.DesktopApp.dll (net8.0)
+  windows	Test AgentEyes.sln	2026-11-28T22:45:05.7829657Z Passed!  - Failed:     0, Passed:  2681, Skipped:    16, Total:  2697, Duration: 48 s - AgentEyes.Tests.dll (net8.0)
+  windows	Test AgentEyes.sln with the ffmpeg-backed tests (AGENTEYES_FFMPEG_TESTS=1)	2026-11-28T22:45:10.6483676Z Passed!  - Failed:     0, Passed:    23, Skipped:     0, Total:    23, Duration: 333 ms - AgentEyes.Tests.DesktopApp.dll (net8.0)
+  windows	Test AgentEyes.sln with the ffmpeg-backed tests (AGENTEYES_FFMPEG_TESTS=1)	2026-11-28T22:46:03.5913706Z Passed!  - Failed:     0, Passed:  2700, Skipped:     1, Total:  2701, Duration: 52 s - AgentEyes.Tests.dll (net8.0)
+
+--- macos job 141143491526: the whole failure ---
+  macos	Test the macOS build	2026-11-28T22:42:50.7347510Z [xUnit.net 00:00:00.44]     AgentEyes.Tests.Mac.MacForeignFfmpegOptionTests.NoForeignFfmpegOptionInAnyAvfoundationArgumentList [FAIL]
+  macos	Test the macOS build	2026-11-28T22:42:50.7433510Z   Failed AgentEyes.Tests.Mac.MacForeignFfmpegOptionTests.NoForeignFfmpegOptionInAnyAvfoundationArgumentList [10 ms]
+  macos	Test the macOS build	2026-11-28T22:42:50.7468870Z   Error Message:
+  macos	Test the macOS build	2026-11-28T22:42:50.7535940Z   FfmpegArgs.CameraCapture: no fixture for parameter 'mode' of type CameraMode
+  macos	Test the macOS build	2026-11-28T22:42:54.5364190Z Failed!  - Failed:     1, Passed:   456, Skipped:     1, Total:   458, Duration: 4 s - AgentEyes.Tests.Mac.dll (net8.0)

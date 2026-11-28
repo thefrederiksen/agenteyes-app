@@ -138,8 +138,10 @@ Total: 502`. The eight shared tests are in that count, and they are the reason i
 
 The shared tests depend on no `/var`, no `/tmp` and no operating-system convention: the fixture
 creates its own two symbolic links with `Directory.CreateSymbolicLink`, which is the "explicit
-symlinked ancestor" the issue asks for. **But this run was on a Mac, not on Linux.** See "What this
-does not prove".
+symlinked ancestor" the issue asks for. That run was on a Mac - but **GitHub Actions then ran the same
+suite on a real Linux runner and it passed**: `Passed! - Failed: 0, Passed: 500, Skipped: 2,
+Total: 502`, and `501/1/502` with the ffmpeg opt-in on. `evidence/09-ci-on-pr-246.txt`. AC2 is
+satisfied on the platform, not only in substance.
 
 ### AC3 - the Mac and Linux test projects and the Windows test suite pass
 
@@ -154,6 +156,16 @@ does not prove".
 | `dotnet test tests/AgentEyes.Tests.Linux -c Release` | Passed 499, Failed 0, Skipped 3, Total 502 | `evidence/04-linux-tests.txt` |
 | Core compiles for `net8.0-windows10.0.19041.0` | `Build succeeded. 0 Error(s)` | `evidence/05-core-windows-target-build.txt` |
 | `scripts/check-proof-identity.py` (issue #173) | `[OK]` - 1797 files scanned | run in this worktree |
+
+And the three CI gates on PR #246 at `b923e3a`, which is where the Windows suite actually got run
+(`evidence/09-ci-on-pr-246.txt`, workflow run 46197995299):
+
+| CI job | Result |
+|---|---|
+| `linux` | **PASS** - `AgentEyes.sln`-free Linux gate: 500 passed, 0 failed, 2 skipped, 502 total; 501/1/502 with `AGENTEYES_FFMPEG_TESTS=1` |
+| `windows` | **PASS** - `AgentEyes.sln` built, `AgentEyes.Tests` 2681 passed / 16 skipped / 2697 total, `AgentEyes.Tests.DesktopApp` 23/23; 2700/1/2701 with the ffmpeg opt-in |
+| `macos` | **FAIL, one test** - `MacForeignFfmpegOptionTests` for #238: 456 passed, 1 failed, 1 skipped, 458 total |
+| `evidence-identity` | **PASS** |
 
 `main`'s macOS suite is 447 tests - 444 passed, 1 failed for #238, 2 opt-in skips (445 passed with
 PR #241 applied, which is PR #242's `evidence/02b-mac-tests-with-pr241.txt`). This branch's is 458,
@@ -190,16 +202,16 @@ and passes before and after by design - it is what makes the two protection test
 
 Stated here rather than left to be found.
 
-* **No Linux machine ran the Linux suite.** `tests/AgentEyes.Tests.Linux` pins Core to its Linux
-  configuration and so tests the Linux engine, and the new tests are pure filesystem logic with no
-  Linux-only dependency - but they ran on APFS on a Mac, not on ext4 under a Linux kernel. AC2 is
-  satisfied in substance and not on the platform. CI's Linux job runs that suite and will settle it;
-  so would a run on devlinux.
-* **The Windows suite was not run.** There is no Windows here. What was measured is that
-  `AgentEyes.Core` still compiles for `net8.0-windows10.0.19041.0`
-  (`-p:EnableWindowsTargeting=true`), so the `#if WINDOWS` branch is not broken. The Windows gate
-  (`dotnet build AgentEyes.sln -c Release` and `dotnet test AgentEyes.sln -c Release`) is run by the
-  Implementation Lead on SOREN_NORTH.
+* **No run on this machine touched Linux or Windows.** The Linux suite ran here on APFS on a Mac, and
+  the Windows gate cannot be run on a Mac at all - only that Core still compiles for
+  `net8.0-windows10.0.19041.0` (`-p:EnableWindowsTargeting=true`). Both were then run by CI on PR
+  #246 and both passed (the table above), which is what closes AC2 on the platform and AC3's Windows
+  arm. What CI does NOT cover: `scripts\gui-smoke.ps1`, the WPF Storage tab and the REST
+  `/housekeeping` surface - all Windows-only, none of them touched by this change, and #235 put the
+  first two out of scope for Mac anyway.
+* **No Linux machine ran the macOS harness.** `run-mac-proof.sh` is macOS-only by construction, and
+  there is no Linux equivalent of it. On Linux the protected-folder behaviour rests on the eight unit
+  tests, not on a harness.
 * **The link ceiling is tested on `FollowEveryLink`, not through `Resolve`.** A path that leads
   through itself never reaches the walk: the operating system refuses to resolve it, so
   `Directory.Exists` is false and `Resolve` returns before the walk begins. The ceiling exists for
