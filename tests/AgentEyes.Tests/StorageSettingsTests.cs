@@ -778,7 +778,8 @@ namespace AgentEyes.Tests
             }
 
             Write("transcript.txt", 300);
-            Write("transcript.json", 400);
+            // The shape Package.WriteTranscript writes; a usable transcript needs a segment with text (#243).
+            File.WriteAllText(Path.Combine(dir, "transcript.json"), "[{\"StartSeconds\":0,\"EndSeconds\":2.5,\"Text\":\"hello from the recording\"}]");
             Write("thumb.jpg", 500);
             if (audio)
             {
@@ -786,7 +787,7 @@ namespace AgentEyes.Tests
                 ManifestStore.Replace(dir, new Manifest
                 {
                     Mode = "audio", Label = name, CreatedUtc = Now.AddDays(-ageDays).ToString("o"),
-                    Transcript = "transcript.txt", Title = "An audio note", AudioFile = "audio.wav", Keep = keep,
+                    Transcript = "transcript.json", Title = "An audio note", AudioFile = "audio.wav", Keep = keep,
                 });
                 return dir;
             }
@@ -803,7 +804,7 @@ namespace AgentEyes.Tests
             ManifestStore.Replace(dir, new Manifest
             {
                 Mode = "video", Label = name, CreatedUtc = Now.AddDays(-ageDays).ToString("o"),
-                Transcript = "transcript.txt", Title = "A video", VideoFile = "recording.mp4", Keep = keep,
+                Transcript = "transcript.json", Title = "A video", VideoFile = "recording.mp4", Keep = keep,
                 Walkthrough = "walkthrough.html",
                 Shots = new List<Manifest.ShotEntry> { new() { File = "shots/00m12s.png", OffsetSeconds = 12 } },
                 Files = new List<string> { "recording.mp4", "recording.original.mp4", "system.original.wv" },
@@ -853,7 +854,7 @@ namespace AgentEyes.Tests
             var m8 = Manifest.Load(d8);
             Assert.Null(m8.VideoFile);
             Assert.Equal("A video", m8.Title);
-            Assert.Equal("transcript.txt", m8.Transcript);
+            Assert.Equal("transcript.json", m8.Transcript);
             Assert.Empty(m8.OriginalFiles);
 
             // An eight-day-old AUDIO recording loses its audio and keeps its text.

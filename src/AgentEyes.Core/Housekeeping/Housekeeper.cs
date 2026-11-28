@@ -897,8 +897,9 @@ namespace AgentEyes.Housekeeping
 
         /// <summary>
         /// Read the manifest-named transcript and say whether its text is usable (issue #243). False
-        /// when the manifest names none, the file is not on disk, or it is empty or whitespace. A read
-        /// that fails is logged and answers false - the direction that KEEPS the recording's large
+        /// when the manifest names none, the file is not on disk, or it holds no segment with text
+        /// (<see cref="HousekeepingPlan.IsUsableTranscriptJson"/>). A read that fails is logged and
+        /// answers false - the direction that KEEPS the recording's large
         /// files, the same way a file that cannot be sized is left out of the pass entirely.
         /// </summary>
         private static bool ReadTranscriptHasText(string dir, string name, Manifest manifest, IReadOnlyDictionary<string, long> files)
@@ -908,7 +909,7 @@ namespace AgentEyes.Housekeeping
 
             try
             {
-                return HousekeepingPlan.IsUsableTranscriptText(File.ReadAllText(Path.Combine(dir, manifest.Transcript!)));
+                return HousekeepingPlan.IsUsableTranscriptJson(File.ReadAllText(Path.Combine(dir, manifest.Transcript!)));
             }
             catch (Exception ex)
             {

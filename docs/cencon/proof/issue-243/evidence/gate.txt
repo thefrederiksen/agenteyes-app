@@ -1,2 +1,2 @@
-Passed!  - Failed:     0, Passed:    23, Skipped:     0, Total:    23, Duration: 2 s - AgentEyes.Tests.DesktopApp.dll (net8.0)
-Passed!  - Failed:     0, Passed:  2718, Skipped:    16, Total:  2734, Duration: 29 s - AgentEyes.Tests.dll (net8.0)
+Passed!  - Failed:     0, Passed:    23, Skipped:     0, Total:    23, Duration: 1 s - AgentEyes.Tests.DesktopApp.dll (net8.0)
+Passed!  - Failed:     0, Passed:  2727, Skipped:    16, Total:  2743, Duration: 28 s - AgentEyes.Tests.dll (net8.0)

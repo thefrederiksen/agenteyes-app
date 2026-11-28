@@ -58,11 +58,15 @@ def main():
     root, shape = sys.argv[1], sys.argv[2]
     os.makedirs(root, exist_ok=True)
     if shape == "main":
-        good = json.dumps({"segments": [{"start": 0, "end": 2, "text": "hello from the proof"}]})
+        # The shape Package.WriteTranscript writes: a JSON array of TranscriptSegment.
+        good = json.dumps([{"StartSeconds": 0, "EndSeconds": 2.5, "Text": "hello from the proof"}], indent=2)
+        # What Package writes when hosted transcription returns no text (silence, muted mic).
+        silent = json.dumps([{"StartSeconds": 0, "EndSeconds": 4.2, "Text": ""}], indent=2)
         recording(root, "ac1-audio-transcript-8d", 8, transcript=good)
         recording(root, "ac2-audio-no-transcript-8d", 8)
         recording(root, "ac3a-audio-empty-transcript-8d", 8, transcript="")
         recording(root, "ac3b-audio-whitespace-transcript-8d", 8, transcript="  \r\n\t  ")
+        recording(root, "ac3c-audio-silent-segment-transcript-8d", 8, transcript=silent)
         recording(root, "ac4a-shot-8d", 8, mode="shot")
         recording(root, "ac4b-video-no-audio-8d", 8, mic=None, manifest_transcript=None)
         recording(root, "ac5-audio-no-transcript-366d", 366)

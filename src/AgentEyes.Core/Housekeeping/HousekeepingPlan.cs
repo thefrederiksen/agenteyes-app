@@ -225,15 +225,40 @@ namespace AgentEyes.Housekeeping
         public const string NoTranscriptYetReason = "no transcript yet - large files kept";
 
         /// <summary>
-        /// True when a transcript's TEXT is usable: anything but empty or whitespace (issue #243,
-        /// assumption A2). The caller reads the file; this is the one place the rule is written.
+        /// True when a transcript's CONTENT is usable (issue #243, Review Gate round 1 on PR #245): the
+        /// file parses as the transcript AgentEyes writes - a JSON array of
+        /// <see cref="Packaging.TranscriptSegment"/>, the shape <c>Package.WriteTranscript</c> writes and
+        /// every reader deserializes - and at least one segment has non-whitespace Text.
+        ///
+        /// Judging bytes was not enough. When hosted transcription returns no text (silence, a muted or
+        /// wrong microphone) <c>Transcriber.ToSegments</c> emits one segment with empty Text, Package
+        /// writes it, the manifest names it, and the backlog never retries a recording whose
+        /// transcript exists. That file has bytes and is not whitespace, yet nothing in it is readable.
+        /// Unparseable, an empty array, or segments that are all textless: not usable, so the large
+        /// files are kept. The caller reads the file; this is the one place the rule is written.
         /// </summary>
-        public static bool IsUsableTranscriptText(string? text) => !string.IsNullOrWhiteSpace(text);
+        public static bool IsUsableTranscriptJson(string? json)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return false;
+
+            List<Packaging.TranscriptSegment>? segments;
+            try
+            {
+                segments = System.Text.Json.JsonSerializer.Deserialize<List<Packaging.TranscriptSegment>>(json);
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                // Not the transcript shape at all: there is no readable text to fall back to.
+                return false;
+            }
+
+            return segments is not null && segments.Any(s => s is not null && !string.IsNullOrWhiteSpace(s.Text));
+        }
 
         /// <summary>
-        /// True when the recording has a USABLE transcript (issue #243, assumption A2): the manifest
+        /// True when the recording has a USABLE transcript (issue #243): the manifest
         /// names a transcript, that file is on disk with more than zero bytes, and the caller read its
-        /// text and found it usable (<see cref="IsUsableTranscriptText"/>). All three are positive
+        /// text and found it usable (<see cref="IsUsableTranscriptJson"/>). All three are positive
         /// conditions; a transcript that is merely named, merely present, or present but blank is not
         /// one, because after the large-file age it would be the only thing left of the recording.
         /// </summary>
@@ -289,7 +314,7 @@ namespace AgentEyes.Housekeeping
         /// footprint ceiling can legitimately age a recording forward (see #55).</param>
         /// <param name="settings">What the pass is allowed to do.</param>
         /// <param name="transcriptHasText">True only when the caller read the manifest-named transcript
-        /// and its text is usable (<see cref="IsUsableTranscriptText"/>). The planner stays pure: it is
+        /// and its text is usable (<see cref="IsUsableTranscriptJson"/>). The planner stays pure: it is
         /// told what the file says, it does not read it (issue #243).</param>
         /// <param name="skipReason">Set when the whole recording is exempt, for the report.</param>
         /// <param name="trueAgeDays">The recording's REAL age when <paramref name="ageDays"/> was
@@ -362,8 +387,9 @@ namespace AgentEyes.Housekeeping
             // PostProcessing is documented as a journal rather than the authority (issues #152, #155),
             // and the artifact that proves transcription happened is the transcript itself - which is
             // precisely the thing that consumed audio_16k.wav. So this is both the honest test and the
-            // directly relevant one. Issue #243: the transcript must also have usable TEXT - an empty
-            // or whitespace-only file proves nothing was transcribed.
+            // directly relevant one. Issue #243: the transcript must also hold readable text - at least
+            // one segment with non-whitespace Text. An empty file, or a file of textless segments, proves
+            // nothing was transcribed.
             bool transcribed = HasUsableTranscript(manifest, filesOnDisk, transcriptHasText);
 
             // ---- The transcript guard (issue #243) ----------------------------------------------

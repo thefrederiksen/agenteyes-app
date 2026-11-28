@@ -250,15 +250,38 @@ namespace AgentEyes.Tests
             Assert.Equal(expected, HousekeepingPlan.HasAudioToTranscribe(m));
         }
 
+        // The real file shape: Package.WriteTranscript serializes List<TranscriptSegment> with default
+        // (PascalCase) names. Review Gate round 1 on PR #245: judge the content, not the bytes.
+        private const string SpokenTranscript =
+            "[{\"StartSeconds\":0,\"EndSeconds\":2.5,\"Text\":\"hello from the recording\"}]";
+        private const string SilentTranscript =
+            "[{\"StartSeconds\":0,\"EndSeconds\":4.2,\"Text\":\"\"}]";
+
         [Theory]
         [InlineData(null, false)]
         [InlineData("", false)]
         [InlineData("   \r\n\t ", false)]
-        [InlineData("{\"segments\":[]}", true)]
-        [InlineData("hello", true)]
-        public void IsUsableTranscriptText_Rule(string? text, bool expected)
+        [InlineData("[]", false)]                                                     // no segments
+        [InlineData("{\"segments\":[]}", false)]                                      // not the transcript shape
+        [InlineData("[{\"StartSeconds\":0,\"EndSeconds\":4.2,\"Text\":\"\"}]", false)]   // silence: one textless segment
+        [InlineData("[{\"StartSeconds\":0,\"EndSeconds\":4.2,\"Text\":\"  \\n\\t \"}]", false)] // whitespace text only (JSON-escaped newline and tab)
+        [InlineData("[{\"StartSeconds\":0,\"EndSeconds\":1}]", false)]               // Text missing
+        [InlineData("hello", false)]                                                  // plain text, not JSON
+        [InlineData("[{\"StartSeconds\":0,\"EndSeconds\":1,\"Text\":\"\"},{\"StartSeconds\":1,\"EndSeconds\":2,\"Text\":\"hi\"}]", true)]
+        [InlineData("[{\"StartSeconds\":0,\"EndSeconds\":2,\"Text\":\"hello\"}]", true)]
+        public void IsUsableTranscriptJson_Rule(string? json, bool expected)
         {
-            Assert.Equal(expected, HousekeepingPlan.IsUsableTranscriptText(text));
+            Assert.Equal(expected, HousekeepingPlan.IsUsableTranscriptJson(json));
+        }
+
+        [Fact]
+        public void IsUsableTranscriptJson_WhatPackageWritesForSilence_IsNotUsable()
+        {
+            // The exact file Package.WriteTranscript writes when hosted transcription returns no text.
+            var silence = Packaging.Transcriber.ToSegments(new DevThrottle.DevThrottleTranscript { Text = "", DurationSeconds = 4.2 });
+            string json = System.Text.Json.JsonSerializer.Serialize(silence, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+
+            Assert.False(HousekeepingPlan.IsUsableTranscriptJson(json));
         }
 
         // ---- the runner, on fabricated recordings -----------------------------------------------
@@ -312,7 +335,7 @@ namespace AgentEyes.Tests
         [Fact]
         public void Run_AudioWithTranscript_8Days_LosesLargeFilesKeepsTranscript()
         {
-            string dir = Fabricate("ac1", 8, "{\"segments\":[{\"text\":\"hello\"}]}");
+            string dir = Fabricate("ac1", 8, SpokenTranscript);
 
             Run();
 
@@ -327,6 +350,8 @@ namespace AgentEyes.Tests
         [InlineData(null)]       // AC2: no transcript file
         [InlineData("")]         // AC3: 0 bytes
         [InlineData("  \r\n ")]  // AC3: whitespace only
+        [InlineData(SilentTranscript)]  // AC3: one segment with empty Text (silence, muted mic)
+        [InlineData("[]")]              // AC3: no segments
         public void Run_AudioWithoutUsableTranscript_8Days_KeepsEveryFile(string? transcriptText)
         {
             string dir = Fabricate("ac2", 8, transcriptText);

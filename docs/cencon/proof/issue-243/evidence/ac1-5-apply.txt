@@ -18,6 +18,8 @@
       skipped: no transcript yet - large files kept
   ac3b-audio-whitespace-transcript-8d  (8d)
       skipped: no transcript yet - large files kept
+  ac3c-audio-silent-segment-transcript-8d  (8d)
+      skipped: no transcript yet - large files kept
   ac4b-video-no-audio-8d  (8d)
       done     DeleteLog                raw.mp4.ffmpeg.log (0.0 MB) -> reclaimed 0.0 MB
       done     DeleteScreenshots        shots (0.0 MB) -> reclaimed 0.0 MB
@@ -28,4 +30,4 @@
   keep-audio-no-transcript-8d  (8d)
       skipped: pinned: manifest Keep is true
 
-[ok] 8 recording(s), 10 action(s), reclaimed 5 MB
+[ok] 9 recording(s), 10 action(s), reclaimed 5 MB
