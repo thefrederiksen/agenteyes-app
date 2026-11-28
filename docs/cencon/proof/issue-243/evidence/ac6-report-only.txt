@@ -1,0 +1,35 @@
+  root: <scratch>/maclib
+  mode: report only - nothing will be changed
+  preserved originals are deleted after 7 day(s)
+  the recording video or audio expires after 7 day(s) - the transcript survives
+  the whole recording, transcript included, is deleted after 365 day(s)
+  preserved audio -> wavpack (bit-exact)
+  frames -> JPEG quality 88 once a recording is 7 day(s) old
+
+  mac-00  (7d)
+      skipped: no transcript yet - large files kept
+  mac-01  (12d)
+      skipped: no transcript yet - large files kept
+  mac-02  (17d)
+      skipped: no transcript yet - large files kept
+  mac-03  (22d)
+      skipped: no transcript yet - large files kept
+  mac-04  (27d)
+      skipped: no transcript yet - large files kept
+  mac-05  (32d)
+      skipped: no transcript yet - large files kept
+  mac-06  (37d)
+      skipped: no transcript yet - large files kept
+  mac-07  (42d)
+      skipped: no transcript yet - large files kept
+  mac-08  (47d)
+      skipped: no transcript yet - large files kept
+  mac-09  (52d)
+      skipped: no transcript yet - large files kept
+  mac-10  (57d)
+      skipped: no transcript yet - large files kept
+  mac-11  (62d)
+      skipped: no transcript yet - large files kept
+
+[ok] 12 recording(s), 0 action(s), would reclaim 0 MB
+[ok] nothing was changed. Re-run with --apply to carry this out.

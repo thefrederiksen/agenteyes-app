@@ -62,7 +62,7 @@ namespace AgentEyes.Tests
 
         private static IReadOnlyList<HousekeepingStep> Plan(Manifest m, Dictionary<string, long> disk, int age,
             HousekeepingSettings? settings = null) =>
-            HousekeepingPlan.For(m, disk, age, settings ?? new HousekeepingSettings(), out _);
+            HousekeepingPlan.For(m, disk, age, settings ?? new HousekeepingSettings(), true, out _);
 
         // ---- defaults ----------------------------------------------------------------------------
 
@@ -217,7 +217,7 @@ namespace AgentEyes.Tests
             // tier and would delete a young recording's transcript. The delete keys on the real age.
             var s = new HousekeepingSettings { KeepVideoDays = 7, PreservedOriginalDays = 7, DeleteRecordingDays = 7 };
 
-            var steps = HousekeepingPlan.For(VideoManifest(), VideoDisk(), 7, s, out _, trueAgeDays: 2);
+            var steps = HousekeepingPlan.For(VideoManifest(), VideoDisk(), 7, s, true, out _, trueAgeDays: 2);
 
             Assert.DoesNotContain(steps, st => st.Kind == HousekeepingKind.DeleteRecording);
             Assert.Contains(steps, st => st.Kind == HousekeepingKind.ExpireRecording);
@@ -255,7 +255,7 @@ namespace AgentEyes.Tests
             var m = VideoManifest();
             m.PendingMux = new Manifest.PendingMuxInfo { Mode = "video", Source = "mic" };
 
-            var steps = HousekeepingPlan.For(m, VideoDisk(), 400, new HousekeepingSettings(), out string? skip);
+            var steps = HousekeepingPlan.For(m, VideoDisk(), 400, new HousekeepingSettings(), true, out string? skip);
 
             Assert.Empty(steps);
             Assert.Contains("deferred mux", skip);
@@ -270,7 +270,7 @@ namespace AgentEyes.Tests
             var m = VideoManifest();
             m.CaptureOwner = new Manifest.CaptureOwnerInfo { Host = "x", Pid = 1, ProcessStartUtc = Now.AddDays(-366) };
 
-            var steps = HousekeepingPlan.For(m, VideoDisk(), 366, new HousekeepingSettings(), out _);
+            var steps = HousekeepingPlan.For(m, VideoDisk(), 366, new HousekeepingSettings(), true, out _);
 
             Assert.Equal(HousekeepingKind.DeleteRecording, Assert.Single(steps).Kind);
         }
@@ -282,7 +282,7 @@ namespace AgentEyes.Tests
         [InlineData(400)]
         public void Plan_KeepRecording_IsUntouchedByBothTiers(int age)
         {
-            var steps = HousekeepingPlan.For(VideoManifest(keep: true), VideoDisk(), age, new HousekeepingSettings(), out string? skip);
+            var steps = HousekeepingPlan.For(VideoManifest(keep: true), VideoDisk(), age, new HousekeepingSettings(), true, out string? skip);
 
             Assert.Empty(steps);
             Assert.Contains("pinned", skip);
@@ -474,8 +474,8 @@ namespace AgentEyes.Tests
             var m = new Manifest { Mode = "shot", CreatedUtc = Now.ToString("o"), Files = new List<string> { "region_200x100.png" } };
             var disk = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase) { ["manifest.json"] = 500, ["region_200x100.png"] = 80_000 };
 
-            Assert.Empty(HousekeepingPlan.For(m, disk, 30, new HousekeepingSettings(), out _));
-            Assert.Equal(HousekeepingKind.DeleteRecording, Assert.Single(HousekeepingPlan.For(m, disk, 366, new HousekeepingSettings(), out _)).Kind);
+            Assert.Empty(HousekeepingPlan.For(m, disk, 30, new HousekeepingSettings(), true, out _));
+            Assert.Equal(HousekeepingKind.DeleteRecording, Assert.Single(HousekeepingPlan.For(m, disk, 366, new HousekeepingSettings(), true, out _)).Kind);
         }
 
         // ---- imports age from when they entered the library (Review Gate on PR #236) ------------
