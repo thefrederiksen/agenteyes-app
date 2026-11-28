@@ -390,30 +390,7 @@ u008-video/thumb.jpg  10,000
 u008-video: Transcript=null files left = audio_16k.wav, manifest.json, thumb.jpg
 u008-audio: Transcript=null files left = manifest.json, thumb.jpg
 
-######## 8. SURVEY (read-only): this machine's own library and its running service ########
---- the installed recorder service ---
-57124 07-20:21:43 /Users/<user>/Library/Application Support/AgentEyes/bin/agenteyes serve
-
---- what its housekeeping pass is doing today (its own log, read only) ---
-17:50:26.694 [pid 6088] [INFO] [Housekeeper] Run: trigger=cli, reportOnly=True, root=/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T//agenteyes-235-mac/cli-root
-17:50:26.743 [pid 6088] [INFO] [Housekeeper] Run: trigger=cli done - 4 recording(s), 8 action(s), would reclaim 78 MB
-17:50:26.816 [pid 6092] [INFO] [Housekeeper] Run: trigger=cli --apply, reportOnly=False, root=/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T//agenteyes-235-mac/cli-root
-17:50:26.945 [pid 6092] [INFO] [Housekeeper] Run: trigger=cli --apply done - 4 recording(s), 5 action(s), reclaimed 78 MB
-recordings root                              : /Users/<user>/Movies/AgentEyes
-recordings with a manifest                   : 94
-pinned (manifest Keep - never cleaned)       : 0
-unpinned and >= 7 days old (large-file tier) : 94
-  of those with NO transcript on disk        : 94
-  of those with no audio_16k.wav either      : 41
-unpinned and >= 365 days old (whole-recording tier): 0
-bytes the large-file tier would delete       : 12,213,447,923
-
-the five oldest in the large-file set:
-  2026-11-12_152556_video  age=16d  manifest names a transcript: False
-  2026-11-12_145851_video  age=16d  manifest names a transcript: False
-  2026-11-12_115328_video  age=16d  manifest names a transcript: False
-  2026-11-12_115259_audio  age=16d  manifest names a transcript: False
-  2026-11-12_115210_video  age=16d  manifest names a transcript: False
+[redacted: the survey of the owner's real library is private and is not published; it was read-only]
 
 ######## result ########
 [OK] the macOS gate and every harness check passed. Evidence in /Users/<user>/ReposFred/agenteyes-244/docs/cencon/proof/issue-235/mac/evidence
