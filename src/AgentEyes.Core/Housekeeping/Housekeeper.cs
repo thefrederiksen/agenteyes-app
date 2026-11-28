@@ -132,6 +132,8 @@ namespace AgentEyes.Housekeeping
                 if (report.YieldedToCapture) break;
             }
 
+            if (!report.YieldedToCapture) CleanCaptures(settings, report, shouldYield, nowUtc);
+
             report.FinishedUtc = DateTime.UtcNow;
             Log.Info($"[Housekeeper] Run: trigger={trigger} done - {report.Summary()}");
             return report;
@@ -153,6 +155,9 @@ namespace AgentEyes.Housekeeping
                 HousekeepingKind.DeletePreservedOriginal => step.Bytes,
                 HousekeepingKind.DeleteCompositionInput => step.Bytes,
                 HousekeepingKind.ExpireRecording => step.Bytes,
+                HousekeepingKind.DeleteLog => step.Bytes,
+                HousekeepingKind.DeleteRecording => step.Bytes,
+                HousekeepingKind.DeleteCapture => step.Bytes,
                 HousekeepingKind.TruncateLog => step.Bytes - step.KeepBytes,
                 _ => 0,
             },
@@ -186,6 +191,19 @@ namespace AgentEyes.Housekeeping
                         result.BytesReclaimed = TruncateToTail(Path.Combine(dir, step.File), step.KeepBytes);
                         result.Outcome = "done";
                         break;
+
+                    case HousekeepingKind.DeleteLog:
+                        // A log is named by no manifest field, so there is no reference to retire first.
+                        File.Delete(Path.Combine(dir, step.File));
+                        result.Outcome = "done";
+                        result.BytesReclaimed = step.Bytes;
+                        break;
+
+                    case HousekeepingKind.DeleteRecording:
+                        ApplyDeleteRecording(dir, step, result);
+                        // The folder - manifest included - is gone, so there is nowhere to record it;
+                        // the report and the log are the record.
+                        return result;
 
                     case HousekeepingKind.DeletePreservedOriginal:
                         // The manifest stops naming the file BEFORE the file leaves the disk. A crash
@@ -241,6 +259,105 @@ namespace AgentEyes.Housekeeping
 
             Record(dir, step, result);
             return result;
+        }
+
+        /// <summary>
+        /// Delete a whole recording folder (issue #235). The planner identified it positively - a
+        /// direct child of the recordings root with a manifest that parsed and carries a real date -
+        /// and this re-checks the one thing that could have changed since: the manifest is still
+        /// there. A folder whose manifest has vanished is no longer provably a recording, and is left.
+        /// </summary>
+        private static void ApplyDeleteRecording(string dir, HousekeepingStep step, HousekeepingStepReport result)
+        {
+            if (!File.Exists(Path.Combine(dir, ManifestStore.FileName)))
+            {
+                result.Outcome = "refused";
+                result.Error = "the manifest is no longer there, so this folder is not provably a recording";
+                Log.Warn($"[Housekeeper] refusing to delete {dir}: {result.Error}");
+                return;
+            }
+
+            Directory.Delete(dir, recursive: true);
+            result.Outcome = "done";
+            result.BytesReclaimed = step.Bytes;
+            Log.Info($"[Housekeeper] deleted the whole recording {Path.GetFileName(dir)}: "
+                   + $"{step.Bytes / 1024.0 / 1024.0:N1} MB - {step.Reason}");
+        }
+
+        /// <summary>
+        /// The capture pass (issue #235): AgentEyes' own Capture-tab screenshots past the large-file
+        /// age, in the configured capture folders only. The decision is
+        /// <see cref="HousekeepingCapturePlan"/>'s; this only lists each folder's top-level files and
+        /// carries the steps out. Subfolders are never read.
+        /// </summary>
+        private static void CleanCaptures(
+            HousekeepingSettings settings, HousekeepingReport report, Func<bool> shouldYield, DateTime nowUtc)
+        {
+            var seen = new List<string>();
+            foreach (string folder in settings.CaptureFolders)
+            {
+                if (string.IsNullOrWhiteSpace(folder)) continue;
+                if (seen.Any(f => HousekeepingCapturePlan.SameFolder(f, folder))) continue;
+                seen.Add(folder);
+
+                if (!Directory.Exists(folder))
+                {
+                    Log.Info($"[Housekeeper] CleanCaptures: {folder} does not exist; nothing to clean");
+                    continue;
+                }
+
+                var files = new Dictionary<string, long>(StringComparer.Ordinal);
+                foreach (string path in Directory.EnumerateFiles(folder, "*", SearchOption.TopDirectoryOnly))
+                {
+                    try { files[Path.GetFileName(path)] = new FileInfo(path).Length; }
+                    catch (Exception ex) { Log.Warn($"[Housekeeper] CleanCaptures: could not size {path} - {ex.Message}"); }
+                }
+
+                var steps = HousekeepingCapturePlan.For(folder, files, nowUtc.ToLocalTime(), settings, out string? skip);
+                var folderReport = new HousekeepingRecordingReport { Recording = folder, Skipped = skip };
+
+                foreach (var step in steps)
+                {
+                    if (shouldYield())
+                    {
+                        report.YieldedToCapture = true;
+                        Log.Info("[Housekeeper] CleanCaptures: yielding to a capture; report is partial");
+                        break;
+                    }
+
+                    if (settings.ReportOnly)
+                    {
+                        folderReport.Steps.Add(Planned(step));
+                        continue;
+                    }
+
+                    var done = new HousekeepingStepReport
+                    {
+                        Kind = step.Kind.ToString(),
+                        File = step.File,
+                        Bytes = step.Bytes,
+                        Reason = step.Reason,
+                    };
+                    try
+                    {
+                        File.Delete(Path.Combine(folder, step.File));
+                        done.Outcome = "done";
+                        done.BytesReclaimed = step.Bytes;
+                    }
+                    catch (Exception ex)
+                    {
+                        done.Outcome = "failed";
+                        done.Error = ex.Message;
+                        Log.Error($"[Housekeeper] DeleteCapture {step.File} in {folder} FAILED", ex);
+                    }
+                    folderReport.Steps.Add(done);
+                }
+
+                Log.Info($"[Housekeeper] CleanCaptures: {folder} - {folderReport.Steps.Count} capture(s) "
+                       + (settings.ReportOnly ? "planned" : "handled") + (skip is null ? "" : $"; skipped: {skip}"));
+                if (folderReport.Steps.Count > 0 || skip is not null) report.Captures.Add(folderReport);
+                if (report.YieldedToCapture) break;
+            }
         }
 
         /// <summary>
@@ -412,6 +529,8 @@ namespace AgentEyes.Housekeeping
                 // keeper it can no longer see.
                 m.PendingExpiry = doomed.Count > 0 ? doomed.Select(d => d.Relative).ToList() : null;
                 m.VideoFile = null;
+                // Issue #235: an audio recording's keeper is its audio file; it stops being named too.
+                if (string.Equals(m.AudioFile, step.File, StringComparison.OrdinalIgnoreCase)) m.AudioFile = null;
                 foreach (string input in HousekeepingPlan.CompositionInputFiles)
                 {
                     if (string.Equals(m.CameraFile, input, StringComparison.OrdinalIgnoreCase)) m.CameraFile = null;

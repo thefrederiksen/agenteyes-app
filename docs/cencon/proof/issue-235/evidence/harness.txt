@@ -1,0 +1,174 @@
+[harness] pid=13240
+[harness] LocalAppData root = <scratch>\LocalAppData\AgentEyes
+[harness] recordings root   = <scratch>\Videos\AgentEyes
+[harness] capture default   = <scratch>\Pictures\AgentEyes
+[harness] Screenshots (real, read-only) = <Windows Screenshots folder>
+
+==== AC11: config upgrade ====
+config.json before: { "HousekeepingEnabled": true, "HousekeepingReportOnly": true, "HousekeepingKeepVideoDays": 30, "HousekeepingPreservedOriginalDays": 30 }
+loaded: HousekeepingKeepVideoDays=7 HousekeepingReportOnly=False HousekeepingDefaultsVersion=1
+[PASS] AC11 30 -> 7
+[PASS] AC11 reportOnly -> false
+[PASS] AC11 stamp written back to config.json
+log line: 09:36:15.122 [pid 13240] [INFO] [Config] MigrateHousekeepingDefaults: upgraded to the issue #235 defaults: large-file days 30 -> 7, report-only true -> false (real deletion); whole-recording days 365
+[PASS] AC11 log line present
+config with 45 days: loaded HousekeepingKeepVideoDays=45
+[PASS] AC11 45 stays 45
+
+==== AC1: Storage tab on a fresh config ====
+enable checkbox: True
+large-file days field: '7'
+whole-recording days field: '365'
+keep line: 'Recordings marked Keep are never cleaned. 0 days means never. After the first age a recording keeps its transcript, title, summary and thumbnail.'
+[PASS] AC1 checkbox checked
+[PASS] AC1 large-file default 7
+[PASS] AC1 whole-recording default 365
+[PASS] AC1 selected tab is Storage
+[snap] ac1-storage-tab-defaults.png (784x478)
+
+==== AC2: 10 and 400 persist ====
+config.json after OK: HousekeepingKeepVideoDays=10 HousekeepingDeleteRecordingDays=400
+[PASS] AC2 saved 10
+[PASS] AC2 saved 400
+reopened: '10' / '400'
+[PASS] AC2 reopen shows 10
+[PASS] AC2 reopen shows 400
+[snap] ac2-storage-tab-10-400.png (784x478)
+GET /housekeeping: {
+  "available": true,
+  "settings": {
+    "enabled": true,
+    "reportOnly": false,
+    "largeFileDays": 10,
+    "deleteRecordingDays": 400,
+    "keepVideoDays": 10,
+    "preservedOriginalDays": 10,
+    "captureFolders": [
+      "<scratch>\\Pictures\\AgentEyes"
+    ],
+    "protectedCaptureFolders": [
+      "<Windows Screenshots folder>"
+    ],
+    "bitExactAudio": true,
+    "preservedAudioCodec": "wavpack",
+    "preservedAudioExtension": ".wv",
+    ...
+[PASS] AC2 /housekeeping largeFileDays 10
+[PASS] AC2 /housekeeping deleteRecordingDays 400
+
+==== AC3: whole-recording days below large-file days ====
+[PASS] AC3 dialog still open after refusal
+[snap] ac3-storage-tab-7-5-refused.png (784x478)
+message box text: The whole recording cannot be deleted after 5 day(s) while its large files are kept for 7. Use 7 or more, or 0 for never.
+[PASS] AC3 a validation message was shown
+config.json after refusal: 10 / 400
+[PASS] AC3 nothing saved
+
+==== AC4-AC10: fabricated library, defaults 7 / 365 ====
+[PASS] AC10 Storage tab starts at 7
+disk use before: Disk use: 6 recording(s) - large files 0.19 GB, text 0.2 MB
+last clean-up before: No clean-up has run since AgentEyes started.
+[snap] ac10-preview.png (784x478)
+[PASS] AC10 preview changed nothing (recordings)
+[PASS] AC10 preview changed nothing (captures)
+disk use after: Disk use: 5 recording(s) - large files 0.08 GB, text 0.2 MB
+[snap] ac10-clean-up-now.png (784x478)
+confirmation text: Delete video, audio and screenshots older than 7 day(s), and whole recordings older than 365 day(s) now? Recordings marked Keep are skipped. This cannot be undone.
+--- preview ---
+PREVIEW - nothing was changed. 6 recording(s), 11 action(s), would reclaim 119 MB
+r008-audio (8 d): ExpireRecording audio.wav 2.2 MB [planned]
+r008-video (8 d): DeleteLog raw.mp4.ffmpeg.log 0.0 MB [planned]
+r008-video (8 d): DeletePreservedOriginal recording.original.mp4 12.0 MB [planned]
+r008-video (8 d): DeletePreservedOriginal system.original.wv 12.2 MB [planned]
+r008-video (8 d): ExpireRecording recording.mp4 14.7 MB [planned]
+r364-video (364 d): DeleteLog raw.mp4.ffmpeg.log 0.0 MB [planned]
+r364-video (364 d): DeletePreservedOriginal recording.original.mp4 12.0 MB [planned]
+r364-video (364 d): DeletePreservedOriginal system.original.wv 12.2 MB [planned]
+r364-video (364 d): ExpireRecording recording.mp4 14.7 MB [planned]
+r366-video (366 d): DeleteRecording (whole folder) 39.0 MB [planned]
+r400-keep: skipped - pinned: manifest Keep is true
+captures in <scratch>\Pictures\AgentEyes: DeleteCapture AgentEyes_2026-11-20_093616_1920x1080.png 0.2 MB [planned]
+--- clean up now ---
+6 recording(s), 11 action(s), reclaimed 119 MB
+r008-audio (8 d): ExpireRecording audio.wav 2.2 MB [done]
+r008-video (8 d): DeleteLog raw.mp4.ffmpeg.log 0.0 MB [done]
+r008-video (8 d): DeletePreservedOriginal recording.original.mp4 12.0 MB [done]
+r008-video (8 d): DeletePreservedOriginal system.original.wv 12.2 MB [done]
+r008-video (8 d): ExpireRecording recording.mp4 14.7 MB [done]
+r364-video (364 d): DeleteLog raw.mp4.ffmpeg.log 0.0 MB [done]
+r364-video (364 d): DeletePreservedOriginal recording.original.mp4 12.0 MB [done]
+r364-video (364 d): DeletePreservedOriginal system.original.wv 12.2 MB [done]
+r364-video (364 d): ExpireRecording recording.mp4 14.7 MB [done]
+r366-video (366 d): DeleteRecording (whole folder) 39.0 MB [done]
+r400-keep: skipped - pinned: manifest Keep is true
+captures in <scratch>\Pictures\AgentEyes: DeleteCapture AgentEyes_2026-11-20_093616_1920x1080.png 0.2 MB [done]
+last clean-up line: Last clean-up 2026-11-28 09:36: reclaimed 119.3 MB
+[PASS] AC10 preview listed the 8-day video expiry
+[PASS] AC10 preview listed the 366-day delete
+[PASS] AC10 preview listed the 8-day capture
+[PASS] AC10 clean up reclaimed > 0 MB
+[PASS] AC5 6-day recording untouched
+[PASS] AC4 8-day recording lost recording.mp4
+[PASS] AC4 8-day recording lost recording.original.mp4
+[PASS] AC4 8-day recording lost system.original.wv
+[PASS] AC4 8-day recording lost raw.mp4.ffmpeg.log
+[PASS] AC4 8-day recording lost shots/frame_001.png
+[PASS] AC4 8-day recording lost shots/frame_002.png
+[PASS] AC4 8-day recording kept transcript.txt
+[PASS] AC4 8-day recording kept transcript.json
+[PASS] AC4 8-day recording kept transcript.en.vtt
+[PASS] AC4 8-day recording kept manifest.json
+[PASS] AC4 8-day recording kept thumb.jpg
+[PASS] AC4 8-day recording kept walkthrough.html
+r008-video manifest after: Title='Fabricated video r008-video' VideoFile=null Transcript=transcript.txt Mode=video
+[PASS] AC4 title kept in the manifest
+Library row for r008-video: mode=video title=Fabricated video r008-video hasVideo=False hasTranscript=True
+[PASS] AC4 still listed in the Library
+[PASS] AC4 8-day audio recording lost audio.wav
+[PASS] AC4 8-day audio recording kept transcript.txt
+[PASS] AC6 366-day recording removed entirely
+[PASS] AC6 364-day recording keeps transcript
+[PASS] AC6 364-day recording lost its video
+[PASS] AC7 Keep at 400 days untouched
+[PASS] AC9 8-day AgentEyes capture deleted
+[PASS] AC9 6-day AgentEyes capture kept
+[PASS] AC9 non-AgentEyes file kept
+[PASS] AC9 real Windows Screenshots folder unchanged
+GET /housekeeping after Clean up now: {
+  "available": true,
+  "settings": {
+    "enabled": true,
+    "reportOnly": false,
+    "largeFileDays": 7,
+    "deleteRecordingDays": 365,
+    "keepVideoDays": 7,
+    "preservedOriginalDays": 7,
+    "captureFolders": [
+      "<scratch>\\Pictures\\AgentEyes"
+    ],
+    "protectedCaptureFolders": [
+      "<Windows Screenshots folder>"
+    ],
+    "bitExactAudio": true,
+    "preservedAudioCodec": "wavpack",
+    "preservedAudioExtension": ".wv",
+    "ceilingBytes": 0,
+    "logTailBytes": 40960
+  },
+  "lastReport": {
+    "StartedUtc": "2026-11-28T14:36:17.225103Z",
+    "FinishedUtc": "2026-11-28T14:36:17.4380685Z",
+    "Trigger": "settings-cleanup",
+    "ReportOnly": false,
+    "YieldedToCapture": false,
+    "NotRun": null,
+    "Recording...
+[PASS] AC10 /housekeeping lastReport is the clean-up
+AC8 resolved capture folder (no override): <scratch>\Pictures\AgentEyes
+[PASS] AC8 default capture folder is Pictures\AgentEyes
+GET /capture-info: {
+  "defaultFolder": "<scratch>\\Pictures\\AgentEyes",
+  "configuredOverride": null,
+  "saveFolder": "<scratch>\\Pictures\\AgentEyes"
+}
+[harness] RESULT: all checks PASS

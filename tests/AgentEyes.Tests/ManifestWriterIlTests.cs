@@ -198,11 +198,13 @@ namespace AgentEyes.Tests
             "agenteyes.dll!AgentEyes.Housekeeping.FrameConversion::TryDelete -> System.IO.File::Delete x1",
             "agenteyes.dll!AgentEyes.Housekeeping.FrameConversion::UpdateWalkthrough -> System.IO.File::Move x1",
             "agenteyes.dll!AgentEyes.Housekeeping.FrameConversion::UpdateWalkthrough -> System.IO.File::WriteAllText x1",
-            "agenteyes.dll!AgentEyes.Housekeeping.Housekeeper::Apply -> System.IO.File::Delete x3",
+            "agenteyes.dll!AgentEyes.Housekeeping.Housekeeper::Apply -> System.IO.File::Delete x4",
             "agenteyes.dll!AgentEyes.Housekeeping.Housekeeper::ApplyExpiry -> System.IO.File::Delete x1",             // the expired recording's files, after page and manifest
             "agenteyes.dll!AgentEyes.Housekeeping.Housekeeper::ApplyExpiry -> System.IO.File::Move x1",                 // the retired page, moved atomically onto the old one
             "agenteyes.dll!AgentEyes.Housekeeping.Housekeeper::ApplyExpiry -> System.IO.File::WriteAllText x1",         // the retired page, written to a temp first (issue #59)
             "agenteyes.dll!AgentEyes.Housekeeping.Housekeeper::ApplyTranscode -> System.IO.File::Delete x1",
+            // Issue #235: AgentEyes' own captures past the large-file age (AgentEyes_*.png only).
+            "agenteyes.dll!AgentEyes.Housekeeping.Housekeeper::CleanCaptures -> System.IO.File::Delete x1",
             "agenteyes.dll!AgentEyes.Housekeeping.Housekeeper::TruncateToTail -> System.IO.FileStream::.ctor x2",
             "agenteyes.dll!AgentEyes.Video.VideoFrame::ExtractJpeg -> System.IO.File::Delete x1",                      // the on-demand frame's temp file (issue #59), deleted in a finally
             "agenteyes.dll!AgentEyes.Housekeeping.PreservedAudioTranscode::TryDeletePartial -> System.IO.File::Delete x1",

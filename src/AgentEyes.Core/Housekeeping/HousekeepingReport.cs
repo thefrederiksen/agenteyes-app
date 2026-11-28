@@ -76,7 +76,15 @@ namespace AgentEyes.Housekeeping
 
         public List<HousekeepingRecordingReport> Recordings { get; set; } = new();
 
-        public long BytesReclaimed => Recordings.Sum(r => r.BytesReclaimed);
+        /// <summary>
+        /// The capture pass (issue #235): one entry per capture folder that had something to do or
+        /// was refused. <see cref="HousekeepingRecordingReport.Recording"/> holds the folder path.
+        /// </summary>
+        public List<HousekeepingRecordingReport> Captures { get; set; } = new();
+
+        private IEnumerable<HousekeepingRecordingReport> All => Recordings.Concat(Captures);
+
+        public long BytesReclaimed => All.Sum(r => r.BytesReclaimed);
 
         /// <summary>
         /// The kinds whose saving cannot be known until they are done, because they RE-ENCODE rather
@@ -93,7 +101,7 @@ namespace AgentEyes.Housekeeping
         /// Bytes the pass WOULD reclaim outright - the deletes and the truncations, whose saving is
         /// exactly their size. Re-encodes are deliberately absent; see <see cref="BytesToReEncode"/>.
         /// </summary>
-        public long BytesPlanned => Recordings.Sum(r => r.Steps
+        public long BytesPlanned => All.Sum(r => r.Steps
             .Where(s => !ReEncodingKinds.Contains(s.Kind))
             .Sum(s => s.Bytes - (s.Bytes - s.BytesReclaimed)));
 
@@ -104,7 +112,7 @@ namespace AgentEyes.Housekeeping
         /// no way for the reader to tell which. A dry run that answered "2,894 MB" while quietly
         /// listing 27.8 GB of audio to re-encode understated the job by an order of magnitude.
         /// </summary>
-        public long BytesToTranscode => Recordings
+        public long BytesToTranscode => All
             .SelectMany(r => r.Steps)
             .Where(s => ReEncodingKinds.Contains(s.Kind))
             .Sum(s => s.Bytes);
@@ -116,7 +124,7 @@ namespace AgentEyes.Housekeeping
         public string Summary()
         {
             if (NotRun is not null) return $"housekeeping did not run: {NotRun}";
-            int steps = Recordings.Sum(r => r.Steps.Count);
+            int steps = All.Sum(r => r.Steps.Count);
             string verb = ReportOnly ? "would reclaim" : "reclaimed";
             long bytes = ReportOnly ? BytesPlanned : BytesReclaimed;
             string partial = YieldedToCapture ? ", stopped early for a recording" : "";

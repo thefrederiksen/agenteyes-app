@@ -1,0 +1,54 @@
+== recordings root ==
+r006-video/capture.lock  0
+r006-video/manifest.json  724
+r006-video/raw.mp4.ffmpeg.log  41,000
+r006-video/recording.mp4  14,800,000
+r006-video/recording.original.mp4  12,600,000
+r006-video/shots/frame_001.png  300,000
+r006-video/shots/frame_002.png  300,000
+r006-video/system.original.wv  12,800,000
+r006-video/thumb.jpg  10,000
+r006-video/transcript.en.vtt  6,000
+r006-video/transcript.json  12,000
+r006-video/transcript.txt  4,000
+r006-video/walkthrough.html  77
+r008-audio/manifest.json  736
+r008-audio/thumb.jpg  10,000
+r008-audio/transcript.en.vtt  6,000
+r008-audio/transcript.json  12,000
+r008-audio/transcript.txt  4,000
+r008-audio/walkthrough.html  44
+r008-video/capture.lock  0
+r008-video/manifest.json  1,340
+r008-video/thumb.jpg  10,000
+r008-video/transcript.en.vtt  6,000
+r008-video/transcript.json  12,000
+r008-video/transcript.txt  4,000
+r008-video/walkthrough.html  471
+r364-video/capture.lock  0
+r364-video/manifest.json  1,340
+r364-video/thumb.jpg  10,000
+r364-video/transcript.en.vtt  6,000
+r364-video/transcript.json  12,000
+r364-video/transcript.txt  4,000
+r364-video/walkthrough.html  471
+r400-keep/capture.lock  0
+r400-keep/manifest.json  721
+r400-keep/raw.mp4.ffmpeg.log  41,000
+r400-keep/recording.mp4  14,800,000
+r400-keep/recording.original.mp4  12,600,000
+r400-keep/shots/frame_001.png  300,000
+r400-keep/shots/frame_002.png  300,000
+r400-keep/system.original.wv  12,800,000
+r400-keep/thumb.jpg  10,000
+r400-keep/transcript.en.vtt  6,000
+r400-keep/transcript.json  12,000
+r400-keep/transcript.txt  4,000
+r400-keep/walkthrough.html  77
+
+== Pictures\AgentEyes ==
+AgentEyes_2026-11-22_093616_1280x720.png  150,000
+not-agenteyes-holiday.png  50,000
+
+== Windows Screenshots (real, top level) ==
+11 file(s), 1,253,089 bytes, newest 2026-11-28 09:31:58

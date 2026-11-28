@@ -358,46 +358,38 @@ namespace AgentEyes.Tests
         }
 
         [Fact]
-        public void TheAppConfig_MapsKeepVideoDaysIntoHousekeeping()
+        public void HousekeepingSettings_FromConfig_OneLargeFileAgeForEveryLargeFile()
         {
-            var cfg = new AgentEyes.App.Config { HousekeepingKeepVideoDays = 90, HousekeepingPreservedOriginalDays = 7 };
+            // Issue #235: the clamp to a separate 30-day preserved-original window is gone. The one
+            // large-file age drives the preserved originals and the video expiry alike.
+            var cfg = new AgentEyes.App.Config { HousekeepingKeepVideoDays = 7, HousekeepingDeleteRecordingDays = 365 };
 
-            Assert.Equal(90, cfg.HousekeepingSettings().KeepVideoDays);
+            var s = cfg.HousekeepingSettings();
+
+            Assert.Equal(7, s.KeepVideoDays);
+            Assert.Equal(7, s.PreservedOriginalDays);
+            Assert.Equal(365, s.DeleteRecordingDays);
         }
 
         [Fact]
-        public void TheAppConfig_ClampsAnExpirySoonerThanTheRawCopyWindow()
+        public void HousekeepingSettings_FromConfig_AgeBelowThirty_IsNotClamped()
         {
-            // Structural, not by value: an expiry sooner than the preserved-original window would
-            // delete the composed video while the raw copies it was cleaned from are still
-            // protected - the recording would lose its regenerable form before its raw one.
-            var cfg = new AgentEyes.App.Config { HousekeepingKeepVideoDays = 21, HousekeepingPreservedOriginalDays = 30 };
+            var cfg = new AgentEyes.App.Config { HousekeepingKeepVideoDays = 3 };
 
-            Assert.Equal(30, cfg.HousekeepingSettings().KeepVideoDays);
+            Assert.Equal(3, cfg.HousekeepingSettings().KeepVideoDays);
         }
 
         [Fact]
-        public void TheAppConfig_KeepVideoDaysZero_StaysOff()
+        public void HousekeepingSettings_FromConfig_ZeroStaysOff()
         {
-            // Zero is the documented off switch for a one-way tier; a clamp must never turn "off"
-            // back into "on". Found by the re-review: Math.Max(0, 30) silently armed the tail.
-            var cfg = new AgentEyes.App.Config { HousekeepingKeepVideoDays = 0, HousekeepingPreservedOriginalDays = 30 };
+            // Zero is the documented off switch for a one-way tier; nothing may turn it back on.
+            var cfg = new AgentEyes.App.Config { HousekeepingKeepVideoDays = 0, HousekeepingDeleteRecordingDays = 0 };
 
-            Assert.Equal(0, cfg.HousekeepingSettings().KeepVideoDays);
-        }
+            var s = cfg.HousekeepingSettings();
 
-        [Theory]
-        [InlineData(0, 30, 0)]      // the off switch stays off, whatever the raw-copy window
-        [InlineData(5, 30, 30)]     // sooner than the raw copies? clamped up to them
-        [InlineData(7, 7, 7)]       // at the window: unchanged
-        [InlineData(90, 30, 90)]    // later than the window: unchanged
-        [InlineData(-1, 30, 0)]     // negative is treated as off
-        public void TheOneClampRule_HoldsAtEveryEntryPoint(int keep, int preserved, int expected)
-        {
-            // The rule lives in ONE place because it was found missing at one of two entry points:
-            // the config clamped and the command line did not, so the same nonsense config was
-            // impossible in one and one flag away in the other.
-            Assert.Equal(expected, HousekeepingSettings.ClampKeepVideoDays(keep, preserved));
+            Assert.Equal(0, s.KeepVideoDays);
+            Assert.Equal(0, s.PreservedOriginalDays);
+            Assert.Equal(0, s.DeleteRecordingDays);
         }
 
         [Fact]

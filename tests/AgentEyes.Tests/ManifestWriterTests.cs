@@ -146,6 +146,7 @@ namespace AgentEyes.Tests
             (ManifestPath,                                       "defines the file name and loads it"),
             (StorePath,                                          "THE writer"),
             ("src/AgentEyes.Core/Housekeeping/Housekeeper.cs",   "housekeeping: a directory is a recording when it holds one"),
+            ("src/AgentEyes.Core/Housekeeping/HousekeepingFootprint.cs", "Storage tab disk use (issue #235): counts a directory that holds one"),
             ("src/AgentEyes.Core/Package.cs",                    "packaging: is this directory a recording, or a bare video?"),
             ("src/AgentEyes.Core/PostRecording.cs",              "the sequence reports a recording with no manifest"),
             ("src/AgentEyes.Core/PostRecordingPlan.cs",          "recovery scan: no manifest, nothing to resume"),

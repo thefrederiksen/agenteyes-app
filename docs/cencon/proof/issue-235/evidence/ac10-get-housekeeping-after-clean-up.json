@@ -1,0 +1,229 @@
+{
+  "available": true,
+  "settings": {
+    "enabled": true,
+    "reportOnly": false,
+    "largeFileDays": 7,
+    "deleteRecordingDays": 365,
+    "keepVideoDays": 7,
+    "preservedOriginalDays": 7,
+    "captureFolders": [
+      "<scratch>\\Pictures\\AgentEyes"
+    ],
+    "protectedCaptureFolders": [
+      "<Windows Screenshots folder>"
+    ],
+    "bitExactAudio": true,
+    "preservedAudioCodec": "wavpack",
+    "preservedAudioExtension": ".wv",
+    "ceilingBytes": 0,
+    "logTailBytes": 40960
+  },
+  "lastReport": {
+    "StartedUtc": "2026-11-28T14:36:17.225103Z",
+    "FinishedUtc": "2026-11-28T14:36:17.4380685Z",
+    "Trigger": "settings-cleanup",
+    "ReportOnly": false,
+    "YieldedToCapture": false,
+    "NotRun": null,
+    "RecordingsExamined": 6,
+    "Recordings": [
+      {
+        "Recording": "r008-audio",
+        "AgeDays": 8,
+        "Skipped": null,
+        "Steps": [
+          {
+            "Kind": "ExpireRecording",
+            "File": "audio.wav",
+            "Output": null,
+            "Bytes": 2300000,
+            "BytesReclaimed": 2300000,
+            "Reason": "8 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days",
+            "Outcome": "done",
+            "Error": null,
+            "BitExact": null,
+            "SourceHash": null,
+            "OutputHash": null
+          }
+        ],
+        "BytesReclaimed": 2300000
+      },
+      {
+        "Recording": "r008-video",
+        "AgeDays": 8,
+        "Skipped": null,
+        "Steps": [
+          {
+            "Kind": "DeleteLog",
+            "File": "raw.mp4.ffmpeg.log",
+            "Output": null,
+            "Bytes": 41000,
+            "BytesReclaimed": 41000,
+            "Reason": "ffmpeg progress output, 8 days old; logs go with the large files after 7 days",
+            "Outcome": "done",
+            "Error": null,
+            "BitExact": null,
+            "SourceHash": null,
+            "OutputHash": null
+          },
+          {
+            "Kind": "DeletePreservedOriginal",
+            "File": "recording.original.mp4",
+            "Output": null,
+            "Bytes": 12600000,
+            "BytesReclaimed": 12600000,
+            "Reason": "preserved original, 8 days old; the comparison window is 7 days",
+            "Outcome": "done",
+            "Error": null,
+            "BitExact": null,
+            "SourceHash": null,
+            "OutputHash": null
+          },
+          {
+            "Kind": "DeletePreservedOriginal",
+            "File": "system.original.wv",
+            "Output": null,
+            "Bytes": 12800000,
+            "BytesReclaimed": 12800000,
+            "Reason": "preserved original, 8 days old; the comparison window is 7 days",
+            "Outcome": "done",
+            "Error": null,
+            "BitExact": null,
+            "SourceHash": null,
+            "OutputHash": null
+          },
+          {
+            "Kind": "ExpireRecording",
+            "File": "recording.mp4",
+            "Output": null,
+            "Bytes": 15400000,
+            "BytesReclaimed": 15400000,
+            "Reason": "8 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days; 2 extracted frame(s) go with it",
+            "Outcome": "done",
+            "Error": null,
+            "BitExact": null,
+            "SourceHash": null,
+            "OutputHash": null
+          }
+        ],
+        "BytesReclaimed": 40841000
+      },
+      {
+        "Recording": "r364-video",
+        "AgeDays": 364,
+        "Skipped": null,
+        "Steps": [
+          {
+            "Kind": "DeleteLog",
+            "File": "raw.mp4.ffmpeg.log",
+            "Output": null,
+            "Bytes": 41000,
+            "BytesReclaimed": 41000,
+            "Reason": "ffmpeg progress output, 364 days old; logs go with the large files after 7 days",
+            "Outcome": "done",
+            "Error": null,
+            "BitExact": null,
+            "SourceHash": null,
+            "OutputHash": null
+          },
+          {
+            "Kind": "DeletePreservedOriginal",
+            "File": "recording.original.mp4",
+            "Output": null,
+            "Bytes": 12600000,
+            "BytesReclaimed": 12600000,
+            "Reason": "preserved original, 364 days old; the comparison window is 7 days",
+            "Outcome": "done",
+            "Error": null,
+            "BitExact": null,
+            "SourceHash": null,
+            "OutputHash": null
+          },
+          {
+            "Kind": "DeletePreservedOriginal",
+            "File": "system.original.wv",
+            "Output": null,
+            "Bytes": 12800000,
+            "BytesReclaimed": 12800000,
+            "Reason": "preserved original, 364 days old; the comparison window is 7 days",
+            "Outcome": "done",
+            "Error": null,
+            "BitExact": null,
+            "SourceHash": null,
+            "OutputHash": null
+          },
+          {
+            "Kind": "ExpireRecording",
+            "File": "recording.mp4",
+            "Output": null,
+            "Bytes": 15400000,
+            "BytesReclaimed": 15400000,
+            "Reason": "364 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days; 2 extracted frame(s) go with it",
+            "Outcome": "done",
+            "Error": null,
+            "BitExact": null,
+            "SourceHash": null,
+            "OutputHash": null
+          }
+        ],
+        "BytesReclaimed": 40841000
+      },
+      {
+        "Recording": "r366-video",
+        "AgeDays": 366,
+        "Skipped": null,
+        "Steps": [
+          {
+            "Kind": "DeleteRecording",
+            "File": "",
+            "Output": null,
+            "Bytes": 40873801,
+            "BytesReclaimed": 40873801,
+            "Reason": "366 days old; the whole recording, transcript included, is deleted after 365 days",
+            "Outcome": "done",
+            "Error": null,
+            "BitExact": null,
+            "SourceHash": null,
+            "OutputHash": null
+          }
+        ],
+        "BytesReclaimed": 40873801
+      },
+      {
+        "Recording": "r400-keep",
+        "AgeDays": 400,
+        "Skipped": "pinned: manifest Keep is true",
+        "Steps": [],
+        "BytesReclaimed": 0
+      }
+    ],
+    "Captures": [
+      {
+        "Recording": "<scratch>\\Pictures\\AgentEyes",
+        "AgeDays": 0,
+        "Skipped": null,
+        "Steps": [
+          {
+            "Kind": "DeleteCapture",
+            "File": "AgentEyes_2026-11-20_093616_1920x1080.png",
+            "Output": null,
+            "Bytes": 250000,
+            "BytesReclaimed": 250000,
+            "Reason": "an AgentEyes capture taken 8 days ago; captures go with the large files after 7 days",
+            "Outcome": "done",
+            "Error": null,
+            "BitExact": null,
+            "SourceHash": null,
+            "OutputHash": null
+          }
+        ],
+        "BytesReclaimed": 250000
+      }
+    ],
+    "BytesReclaimed": 125105801,
+    "BytesPlanned": 125105801,
+    "BytesToTranscode": 0,
+    "BytesToReEncode": 0
+  }
+}

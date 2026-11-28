@@ -24,9 +24,9 @@ namespace AgentEyes
     /// both copied to the clipboard AND saved as PNG. Distinct from recordings (which live
     /// under Videos\AgentEyes): captures are still images.
     ///
-    /// Save location (AC9/AC10): by default snips land in the Windows Screenshots known folder
-    /// (SHGetKnownFolderPath(FOLDERID_Screenshots)) - the very place the OS Snipping Tool saves,
-    /// honoring OneDrive redirection. The Capture tab can override that folder; the override is
+    /// Save location: by default snips land in a dedicated Pictures\AgentEyes folder (issue #235;
+    /// it was the Windows Screenshots known folder until then, which other tools share, so captures
+    /// there could never be cleaned up safely). The Capture tab can override that folder; the override is
     /// passed in from the App's config. Reuses the tested Screenshot/Monitors/RegionOverlay engine
     /// so behavior is identical on Windows 10 and 11 (never the OS Snipping Tool).
     ///
@@ -57,8 +57,9 @@ namespace AgentEyes
 
         /// <summary>
         /// The Windows Screenshots known folder (FOLDERID_Screenshots), resolved via the shell so
-        /// OneDrive redirection is honored. This is the default capture destination (AC9): it is
-        /// NOT a hard-coded path and NOT a AgentEyes subfolder. Side-effect-free: it resolves a
+        /// OneDrive redirection is honored. It was the default capture destination until issue #235;
+        /// now it is the folder the capture cleanup must NEVER touch, because other tools share it.
+        /// Side-effect-free: it resolves a
         /// path and does NOT create any directory (KF_FLAG_DONT_VERIFY), so it succeeds even when the
         /// Screenshots folder has not yet been provisioned on disk.
         /// </summary>
@@ -95,14 +96,27 @@ namespace AgentEyes
 #endif
         }
 
+        /// <summary>The name of AgentEyes' own captures folder under Pictures (issue #235).</summary>
+        public const string DefaultFolderName = "AgentEyes";
+
         /// <summary>
-        /// Where snips are saved. With no override (null/blank) this is the Windows Screenshots
-        /// known folder (AC9). A non-blank override (the Capture-tab Settings folder, AC10) wins.
-        /// Pure (no I/O) so it is unit-testable.
+        /// The DEFAULT capture folder (issue #235): a dedicated <c>Pictures\AgentEyes</c> folder that
+        /// holds only AgentEyes' captures, so the housekeeping pass can clean them by age without ever
+        /// touching another tool's screenshot. It replaced the Windows Screenshots known folder as the
+        /// default; captures already saved there are left where they are. Pictures is resolved through
+        /// the shell (it honors a OneDrive-redirected Pictures folder) without requiring it to exist -
+        /// SaveRect creates the folder at save time. Side-effect-free.
+        /// </summary>
+        public static string DefaultSaveFolder() => Path.Combine(AppDataPaths.Pictures, DefaultFolderName);
+
+        /// <summary>
+        /// Where snips are saved. With no override (null/blank) this is the dedicated
+        /// <see cref="DefaultSaveFolder"/> (issue #235). A non-blank override (the Capture-tab
+        /// folder, #64 AC10) wins. No I/O beyond resolving the Pictures path.
         /// </summary>
         public static string ResolveSaveFolder(string? configuredOverride)
             => string.IsNullOrWhiteSpace(configuredOverride)
-                ? ScreenshotsKnownFolder()
+                ? DefaultSaveFolder()
                 : configuredOverride.Trim();
 
         /// <summary>

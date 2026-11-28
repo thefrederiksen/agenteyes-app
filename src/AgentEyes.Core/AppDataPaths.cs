@@ -8,6 +8,7 @@ namespace AgentEyes
     ///
     ///   %LOCALAPPDATA%\AgentEyes      - config, presets, logs, always-on work, preview, models, plugins
     ///   %USERPROFILE%\Videos\AgentEyes - recordings and always-on clips
+    ///   Pictures\AgentEyes             - the default capture folder (issue #235)
     ///
     /// Every product path to that state is built from here. That is what lets a TEST HOST move all of
     /// it with one call before anything is touched: a test run on a machine where the installed app is
@@ -28,6 +29,7 @@ namespace AgentEyes
         private static readonly object Gate = new();
         private static volatile string? _localAppDataOverride;
         private static volatile string? _videosOverride;
+        private static volatile string? _picturesOverride;
         private static volatile bool _handedOut;
 
         /// <summary>The machine's real %LOCALAPPDATA%, NEVER redirected. Only for locating things that
@@ -56,6 +58,30 @@ namespace AgentEyes
             }
         }
 
+        /// <summary>
+        /// The user's Pictures folder (honoring a OneDrive redirection), or the redirected stand-in for
+        /// it in a test host (issue #235: the capture cleanup deletes files under Pictures\AgentEyes, so
+        /// a test run must never resolve the real one).
+        /// </summary>
+        public static string Pictures
+        {
+            get
+            {
+                _handedOut = true;
+                if (_picturesOverride != null) return _picturesOverride;
+#if WINDOWS
+                string pictures = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+#else
+                // Linux and macOS: a fresh account may not have the XDG Pictures folder yet; DoNotVerify
+                // returns where it belongs, and the capture save creates it.
+                string pictures = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures, Environment.SpecialFolderOption.DoNotVerify);
+#endif
+                if (string.IsNullOrWhiteSpace(pictures))
+                    throw new InvalidOperationException("The Pictures folder could not be resolved, so the AgentEyes captures folder has no location.");
+                return pictures;
+            }
+        }
+
         /// <summary>%LOCALAPPDATA%\AgentEyes - the root of every piece of per-user state.</summary>
         public static string Root => Path.Combine(LocalAppData, ProductFolder);
 
@@ -66,12 +92,14 @@ namespace AgentEyes
         public static bool IsRedirected => _localAppDataOverride != null;
 
         /// <summary>
-        /// Move both roots for the rest of this process. For a TEST HOST only: call it before anything
-        /// else in the process resolves a path. Throws when a path was already handed out (some caller
+        /// Move the roots for the rest of this process. For a TEST HOST only: call it before anything
+        /// else in the process resolves a path. <paramref name="pictures"/> defaults to a "Pictures"
+        /// folder beside the Videos stand-in, so every existing host is isolated from the real
+        /// Pictures folder without naming it (issue #235). Throws when a path was already handed out (some caller
         /// may be holding the real one), when the roots are already redirected elsewhere, or when a
         /// root is not an absolute path.
         /// </summary>
-        public static void RedirectForThisProcess(string localAppData, string videos)
+        public static void RedirectForThisProcess(string localAppData, string videos, string? pictures = null)
         {
             if (string.IsNullOrWhiteSpace(localAppData) || !Path.IsPathFullyQualified(localAppData))
                 throw new ArgumentException($"the stand-in for %LOCALAPPDATA% must be an absolute path (got '{localAppData}')", nameof(localAppData));
@@ -88,11 +116,13 @@ namespace AgentEyes
                         "An AgentEyes data path was resolved before the redirect. Something may already hold the REAL "
                         + "%LOCALAPPDATA%\\AgentEyes path, so redirecting now would only look isolated. Redirect first.");
 
+                pictures ??= Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(videos)) ?? videos, "Pictures");
                 _videosOverride = videos;
+                _picturesOverride = pictures;
                 _localAppDataOverride = localAppData;
             }
 
-            Log.Info($"[AppDataPaths] RedirectForThisProcess: localAppData={localAppData} videos={videos}");
+            Log.Info($"[AppDataPaths] RedirectForThisProcess: localAppData={localAppData} videos={videos} pictures={pictures}");
         }
     }
 }

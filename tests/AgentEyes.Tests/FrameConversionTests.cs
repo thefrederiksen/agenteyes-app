@@ -21,6 +21,19 @@ namespace AgentEyes.Tests
     /// </summary>
     public class FrameConversionTests : IDisposable
     {
+        /// <summary>
+        /// Default settings with the large-file age (issue #235: 7 days) pushed past the ages these
+        /// tests use. At the defaults a 7-day-old recording EXPIRES, which suppresses the frame tier by
+        /// design (frames about to be deleted are not re-encoded first) - so a test of the frame tier
+        /// itself has to move the expiry out of its way.
+        /// </summary>
+        private static HousekeepingSettings FrameTierOnly(bool? reportOnly = null)
+        {
+            var s = new HousekeepingSettings { KeepVideoDays = 30, PreservedOriginalDays = 30 };
+            if (reportOnly is bool r) s.ReportOnly = r;
+            return s;
+        }
+
         private readonly string _root;
 
         public FrameConversionTests()
@@ -79,7 +92,7 @@ namespace AgentEyes.Tests
             // ONE step, not one per frame. A recording can hold 2,775 frames; a step each would make the
             // record of what housekeeping did bigger than the transcript it protects.
             var steps = HousekeepingPlan.For(
-                Packaged(), DiskWithFrames(), 7, new HousekeepingSettings(), out _);
+                Packaged(), DiskWithFrames(), 7, FrameTierOnly(), out _);
 
             var step = Assert.Single(steps.Where(s => s.Kind == HousekeepingKind.ConvertFramesToJpeg));
             Assert.Equal("shots", step.File);
@@ -91,7 +104,7 @@ namespace AgentEyes.Tests
         public void Plan_TheManualShot_IsNeverCounted()
         {
             var steps = HousekeepingPlan.For(
-                Packaged(), DiskWithFrames(), 7, new HousekeepingSettings(), out _);
+                Packaged(), DiskWithFrames(), 7, FrameTierOnly(), out _);
 
             var disk = DiskWithFrames();
             long everyImage = disk.Where(f => f.Key.EndsWith(".png")).Sum(f => f.Value);
@@ -111,7 +124,7 @@ namespace AgentEyes.Tests
         public void Plan_TheFrameAgeBoundary_HoldsOnBothSides(int ageDays, bool expected)
         {
             var steps = HousekeepingPlan.For(
-                Packaged(), DiskWithFrames(), ageDays, new HousekeepingSettings(), out _);
+                Packaged(), DiskWithFrames(), ageDays, FrameTierOnly(), out _);
 
             Assert.Equal(expected, steps.Any(s => s.Kind == HousekeepingKind.ConvertFramesToJpeg));
         }
@@ -411,7 +424,7 @@ namespace AgentEyes.Tests
 
             var report = Housekeeper.Run(
                 _root,
-                new HousekeepingSettings { ReportOnly = false },
+                FrameTierOnly(reportOnly: false),
                 "test",
                 () => false,
                 new DateTime(2026, 9, 18, 12, 0, 0, DateTimeKind.Utc));
@@ -434,7 +447,7 @@ namespace AgentEyes.Tests
                 .ToDictionary(p => Path.GetRelativePath(dir, p), p => new FileInfo(p).Length);
 
             var report = Housekeeper.Run(
-                _root, new HousekeepingSettings { ReportOnly = true }, "test", () => false,
+                _root, FrameTierOnly(reportOnly: true), "test", () => false,
                 new DateTime(2026, 9, 18, 12, 0, 0, DateTimeKind.Utc));
 
             // Presence first: a pass that planned nothing - or refused every recording - satisfies the

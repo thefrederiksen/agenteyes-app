@@ -136,6 +136,12 @@ namespace AgentEyes.App
                     _rest.HousekeepingSettings = () => _cfg!.HousekeepingSettings();
                     _rest.HousekeepingLastReport = () => _repair!.LastHousekeepingReport;
                     _rest.HousekeepingRunNow = () => _repair!.RunHousekeepingNowAsync("api");
+                    _rest.HousekeepingPreviewNow = () =>
+                    {
+                        var preview = _cfg!.HousekeepingSettings();
+                        preview.ReportOnly = true;
+                        return _repair!.RunHousekeepingNowAsync("api-preview", preview);
+                    };
                 }
 
                 // Issue #66: always-on recording. One controller for the page, the tray and the API.

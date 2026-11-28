@@ -56,6 +56,9 @@ namespace AgentEyes.App
         /// <summary>The settings the pass would use, for the GET.</summary>
         public Func<AgentEyes.Housekeeping.HousekeepingSettings>? HousekeepingSettings { get; set; }
 
+        /// <summary>A report-only pass on demand (issue #235): <c>POST /housekeeping/preview</c>.</summary>
+        public Func<System.Threading.Tasks.Task<AgentEyes.Housekeeping.HousekeepingReport>>? HousekeepingPreviewNow { get; set; }
+
         /// <summary>Always-on recording (issue #66). Set by the app after construction, like the
         /// housekeeping hooks; null until then, and a request in that window gets an honest 503.</summary>
         public AlwaysOnController? AlwaysOn { get; set; }
@@ -140,6 +143,7 @@ namespace AgentEyes.App
                     // default is report-only and the report is the whole deliverable.
                     case ("GET", "/housekeeping"): Json(ctx, Housekeeping()); return;
                     case ("POST", "/housekeeping/run"): Json(ctx, HousekeepingRun()); return;
+                    case ("POST", "/housekeeping/preview"): Json(ctx, HousekeepingPreview()); return;
 
                     // Issue #66: always-on recording. Start and stop wait for the change to finish
                     // (a stop writes the clip that was being kept), so the answer is the new state.
@@ -164,10 +168,11 @@ namespace AgentEyes.App
                     }
                     case ("GET", "/capture-info"):
                     {
-                        // Headless seam for AC9/AC10: report the resolved save folder (the Windows
-                        // Screenshots known folder by default, honoring OneDrive redirection) and the
-                        // configured override, so QA can assert where snips land without the UI.
-                        string @default = CaptureService.ScreenshotsKnownFolder();
+                        // Headless seam for #64 AC9/AC10 and #235 AC8: report the resolved save folder
+                        // (the dedicated Pictures\AgentEyes folder by default, honoring OneDrive
+                        // redirection) and the configured override, so QA can assert where snips land
+                        // without the UI.
+                        string @default = CaptureService.DefaultSaveFolder();
                         string? @override = CaptureOverride;
                         string resolved = CaptureService.ResolveSaveFolder(@override);
                         Json(ctx, new { defaultFolder = @default, configuredOverride = @override, saveFolder = resolved });
@@ -177,7 +182,7 @@ namespace AgentEyes.App
                     {
                         // Capture feature (issue #64): full-screen, a specific monitor by index, or an
                         // explicit rect, saved as a PNG into the configured save folder (default: the
-                        // Windows Screenshots known folder) and copied to the clipboard. This is the
+                        // dedicated Pictures\AgentEyes folder, issue #235) and copied to the clipboard. This is the
                         // headless seam for the global shortcuts (which need the interactive overlay
                         // for region selection); pass an explicit region or monitor to drive it scripted.
                         var b = Body(ctx);
@@ -570,7 +575,13 @@ namespace AgentEyes.App
                 {
                     enabled = settings.Enabled,
                     reportOnly = settings.ReportOnly,
+                    // Issue #235: the two ages the Storage tab sets, under the names it uses.
+                    largeFileDays = settings.KeepVideoDays,
+                    deleteRecordingDays = settings.DeleteRecordingDays,
+                    keepVideoDays = settings.KeepVideoDays,
                     preservedOriginalDays = settings.PreservedOriginalDays,
+                    captureFolders = settings.CaptureFolders,
+                    protectedCaptureFolders = settings.ProtectedCaptureFolders,
                     bitExactAudio = settings.PreservedAudioMustBeBitExact,
                     preservedAudioCodec = settings.PreservedAudioCodec,
                     preservedAudioExtension = settings.PreservedAudioExtension,
@@ -585,6 +596,19 @@ namespace AgentEyes.App
         /// Run one pass now. Synchronous to the caller on purpose: the answer IS the report, and a
         /// 202 with nothing in it would make the endpoint useless for verifying the behaviour.
         /// </summary>
+        /// <summary>
+        /// Issue #235: the Storage tab's "Preview what will be deleted" over the API - one REPORT-ONLY
+        /// pass with the configured ages, whatever the configured mode. Changes nothing on disk.
+        /// </summary>
+        private object HousekeepingPreview()
+        {
+            if (HousekeepingPreviewNow is null)
+            {
+                return new { available = false, reason = "housekeeping is not wired up yet" };
+            }
+            return HousekeepingPreviewNow.Invoke().GetAwaiter().GetResult();
+        }
+
         private object HousekeepingRun()
         {
             if (HousekeepingRunNow is null)
@@ -604,7 +628,7 @@ namespace AgentEyes.App
                 "GET /recordings/{id}/shots", "GET /recordings/{id}/transcript",
                 "GET /recordings/{id}/frame/{offset}",
                 "GET /captures", "GET /presets",
-                "GET /housekeeping", "POST /housekeeping/run",
+                "GET /housekeeping", "POST /housekeeping/run", "POST /housekeeping/preview",
                 "GET /takes", "POST /takes", "POST /takes/choose", "POST /takes/open",
                 "GET /always-on", "POST /always-on/start", "POST /always-on/stop",
                 "GET /always-on/history {since?, kind?:all|decisions|levels|problems}",

@@ -31,6 +31,21 @@ namespace AgentEyes.Housekeeping
         /// Expire the recording: delete the composed video, the composition inputs and the extracted
         /// frames, and rewrite the walkthrough so nothing points at what is gone. The text survives.</summary>
         ExpireRecording,
+
+        /// <summary>
+        /// Delete an ffmpeg log outright once the recording has reached the large-file age
+        /// (issue #235). Before that age a large log is truncated to its tail instead.</summary>
+        DeleteLog,
+
+        /// <summary>
+        /// Delete the WHOLE recording folder, transcript included, once it has reached the
+        /// whole-recording age (issue #235).</summary>
+        DeleteRecording,
+
+        /// <summary>
+        /// Delete one of AgentEyes' own Capture-tab screenshots (AgentEyes_*.png) once it has
+        /// reached the large-file age (issue #235). Planned by <see cref="HousekeepingCapturePlan"/>.</summary>
+        DeleteCapture,
     }
 
     /// <summary>
@@ -146,6 +161,22 @@ namespace AgentEyes.Housekeeping
         public const string LogSuffix = ".ffmpeg.log";
 
         /// <summary>
+        /// The file whose expiry turns a recording into its text (issues #59, #235): the composed
+        /// video, or - for an audio recording that names no video - its audio file. Null when there
+        /// is none, which is also the state of a recording that has already expired.
+        /// </summary>
+        public static string? KeeperOf(Manifest manifest)
+        {
+            if (!string.IsNullOrEmpty(manifest.VideoFile)) return manifest.VideoFile;
+            if (string.Equals(manifest.Mode, "audio", StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrEmpty(manifest.AudioFile))
+            {
+                return manifest.AudioFile;
+            }
+            return null;
+        }
+
+        /// <summary>
         /// Plan one recording.
         /// </summary>
         /// <param name="manifest">Its manifest, already loaded.</param>
@@ -179,6 +210,43 @@ namespace AgentEyes.Housekeeping
                 return steps;
             }
 
+            // A deferred mux (issue #77) means the raw capture files are still the durable artifact.
+            // Nothing is touched until it has been completed.
+            bool muxPending = manifest.PendingMux is not null;
+
+            // ---- The whole recording (issue #235) ---------------------------------------------
+            // Past the whole-recording age the folder goes, transcript included - the owner's ruling
+            // of 2026-11-28. It is checked right after the pin so nothing below plans work on a
+            // recording that is about to disappear. Two positive conditions besides the age: no
+            // deferred mux (the raw files are then the recording and something is still owed on
+            // them), and no capture claim on the manifest (a claim means a process says it is still
+            // writing here). Either one leans to keep.
+            if (settings.DeleteRecordingDays > 0 && ageDays >= settings.DeleteRecordingDays)
+            {
+                if (muxPending)
+                {
+                    skipReason = $"{ageDays} days old, but a deferred mux is still pending; not deleting";
+                    return steps;
+                }
+                if (manifest.CaptureOwner is not null)
+                {
+                    skipReason = $"{ageDays} days old, but the manifest still carries a capture claim; not deleting";
+                    return steps;
+                }
+
+                long total = 0;
+                foreach (var entry in filesOnDisk) total += entry.Value;
+                steps.Add(new HousekeepingStep
+                {
+                    Kind = HousekeepingKind.DeleteRecording,
+                    File = "",
+                    Bytes = total,
+                    Reason = $"{ageDays} days old; the whole recording, transcript included, is deleted "
+                           + $"after {settings.DeleteRecordingDays} days",
+                });
+                return steps;
+            }
+
             // Whether packaging has FINISHED, decided from the artifact and not from the journal.
             // PostProcessing is documented as a journal rather than the authority (issues #152, #155),
             // and the artifact that proves transcription happened is the transcript itself - which is
@@ -187,16 +255,20 @@ namespace AgentEyes.Housekeeping
             bool transcribed = !string.IsNullOrEmpty(manifest.Transcript)
                                && filesOnDisk.ContainsKey(manifest.Transcript!);
 
-            // A deferred mux (issue #77) means the raw capture files are still the durable artifact.
-            // Nothing is touched until it has been completed.
-            bool muxPending = manifest.PendingMux is not null;
-
             // The composed keeper video, on disk. The tail of the ladder and the composition-input
             // tier both key off it: the first cannot expire a recording whose video is already gone,
             // and the second must not delete raw tracks that ARE the recording because composition
             // never produced anything from them.
-            string? keeper = manifest.VideoFile;
+            //
+            // Issue #235: for an AUDIO recording the keeper is its audio file - "after 7 days only the
+            // small files stay" covers audio as much as video. Only a recording whose mode says audio
+            // and that names no video; a video recording's AudioFile is never treated as its keeper.
+            string? keeper = KeeperOf(manifest);
             bool keeperOnDisk = keeper is not null && filesOnDisk.ContainsKey(keeper);
+
+            // Past the large-file age (issue #235): the ffmpeg logs go outright rather than being
+            // truncated. Not while a mux is pending - the logs then describe work still owed.
+            bool largeFilesDue = settings.KeepVideoDays > 0 && ageDays >= settings.KeepVideoDays && !muxPending;
 
             // ---- Tier 0: derived intermediates -------------------------------------------------
             if (transcribed && !muxPending)
@@ -222,6 +294,19 @@ namespace AgentEyes.Housekeeping
             foreach (var entry in filesOnDisk.OrderBy(f => f.Key, StringComparer.OrdinalIgnoreCase))
             {
                 if (!entry.Key.EndsWith(LogSuffix, StringComparison.OrdinalIgnoreCase)) continue;
+
+                if (largeFilesDue)
+                {
+                    steps.Add(new HousekeepingStep
+                    {
+                        Kind = HousekeepingKind.DeleteLog,
+                        File = entry.Key,
+                        Bytes = entry.Value,
+                        Reason = $"ffmpeg progress output, {ageDays} days old; logs go with the large files "
+                               + $"after {settings.KeepVideoDays} days",
+                    });
+                    continue;
+                }
 
                 // TWICE the tail, not merely more than it, and that is the difference between a pass
                 // that settles and one that never stops. A truncated log ends up at the tail size plus
@@ -292,7 +377,8 @@ namespace AgentEyes.Housekeeping
             // can be compared against its raw one. Tier 3 is the end of that window; Tier 1 makes the
             // window cheap. A file that has reached Tier 3 is NEVER also transcoded - it is about to
             // go, and encoding it first would be work done to throw away.
-            bool windowPassed = ageDays >= settings.PreservedOriginalDays;
+            // Zero or less is the off switch (issue #235: the large-file age 0 = never reaches here).
+            bool windowPassed = settings.PreservedOriginalDays > 0 && ageDays >= settings.PreservedOriginalDays;
 
             foreach (string original in manifest.OriginalFiles)
             {

@@ -102,23 +102,54 @@ namespace AgentEyes.App
         // main branch of the one consolidated public repo (issue #186).
         public string? PluginRegistryUrl { get; set; }
 
-        // ---- Housekeeping (issues #55, #56) ---------------------------------------------------
+        // ---- Housekeeping (issues #55, #56, #59, #235) -----------------------------------------
         // AgentEyes never reduced its own footprint: one machine's recordings root held 52.9 GiB
         // across 43 recordings, of which the durable readable record was 11 MB. These are the knobs
-        // on the pass that fixes that. HousekeepingReportOnly starts TRUE, so a fresh install reports
-        // and changes nothing until the owner has read one report and turned it off.
-        public bool HousekeepingEnabled { get; set; } = true;
-        public bool HousekeepingReportOnly { get; set; } = true;
+        // on the pass that fixes that, set from the Settings window's Storage tab (issue #235).
+        // The owner's ruling of 2026-11-28: after 7 days only the small files stay; after 365 days
+        // the whole recording goes; real deletion is the default (Preview is the safety valve).
 
-        /// <summary>Days before a recording's preserved originals (issue #83) are deleted.</summary>
-        public int HousekeepingPreservedOriginalDays { get; set; } = 30;
+        /// <summary>"Automatically clean up old recordings" - the master switch.</summary>
+        public bool HousekeepingEnabled { get; set; } = true;
+
+        /// <summary>False since issue #235: the pass deletes for real by default. Not in the UI; the
+        /// Storage tab's Preview button runs a report-only pass on demand instead.</summary>
+        public bool HousekeepingReportOnly { get; set; }
 
         /// <summary>
-        /// Days before a video recording's composed VIDEO expires and the recording decays to its
-        /// source of truth - transcript, walkthrough text, manifest, thumbnail (issue #59). Zero
-        /// disables it. The owner's ruling, 2026-09-19: thirty days, one-way, by design.
+        /// The LARGE-FILE age, in days (issue #235): "Delete video, audio and screenshots after N
+        /// days". Past it a recording keeps only its transcript, title, summary, walkthrough text,
+        /// manifest and thumbnail; its video or audio, preserved originals, composition inputs,
+        /// extracted frames and ffmpeg logs go, and so do AgentEyes' own captures of that age. 0 =
+        /// never. The name is kept from issue #59 (when it covered the video alone) so a config.json
+        /// from an earlier version still reads.
         /// </summary>
-        public int HousekeepingKeepVideoDays { get; set; } = 30;
+        public int HousekeepingKeepVideoDays { get; set; } = DefaultLargeFileDays;
+
+        /// <summary>
+        /// The WHOLE-RECORDING age, in days (issue #235): "Delete the whole recording, transcript
+        /// included, after N days". 0 = never; otherwise at least <see cref="HousekeepingKeepVideoDays"/>.
+        /// </summary>
+        public int HousekeepingDeleteRecordingDays { get; set; } = DefaultDeleteRecordingDays;
+
+        /// <summary>
+        /// Which housekeeping defaults this config has been brought up to (issue #235). 0 = written
+        /// before #235 (or never stamped); <see cref="CurrentHousekeepingDefaults"/> = up to date.
+        /// See <see cref="MigrateHousekeepingDefaults"/>.
+        /// </summary>
+        public int HousekeepingDefaultsVersion { get; set; }
+
+        /// <summary>True when this load stamped the housekeeping defaults, so Load writes it back.</summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        internal bool HousekeepingUpgradedOnLoad { get; private set; }
+
+        public const int DefaultLargeFileDays = 7;
+        public const int DefaultDeleteRecordingDays = 365;
+        public const int CurrentHousekeepingDefaults = 1;
+
+        // The defaults issue #235 superseded, for the one-time upgrade.
+        internal const int OldDefaultKeepVideoDays = 30;
+        internal const bool OldDefaultReportOnly = true;
 
         /// <summary>
         /// True extracts walkthrough frames to disk at packaging (the behaviour before issue #59).
@@ -195,18 +226,31 @@ namespace AgentEyes.App
         {
             Enabled = HousekeepingEnabled,
             ReportOnly = HousekeepingReportOnly,
-            PreservedOriginalDays = HousekeepingPreservedOriginalDays,
-            // Structural, not by value: an expiry sooner than the preserved-original window would
-            // delete the composed video while the RAW copies it was cleaned from are still
-            // protected - the recording would lose its regenerable form before its raw one. The
-            // clamp makes the nonsense config impossible rather than merely untested - but ZERO is
-            // the documented off switch for a one-way tier, and a clamp must never turn "off" back
-            // into "on".
-            KeepVideoDays = AgentEyes.Housekeeping.HousekeepingSettings.ClampKeepVideoDays(
-                HousekeepingKeepVideoDays, HousekeepingPreservedOriginalDays),
+            // Issue #235: ONE large-file age for every large file. The preserved originals and the
+            // video/audio expiry share it, so 7 days really means 7 days - the clamp that pushed the
+            // expiry up to a separate 30-day preserved-original window is gone with that window.
+            PreservedOriginalDays = HousekeepingKeepVideoDays,
+            KeepVideoDays = HousekeepingKeepVideoDays,
+            DeleteRecordingDays = HousekeepingDeleteRecordingDays,
+            CaptureFolders = CaptureCleanupFolders(),
+            ProtectedCaptureFolders = new[] { AgentEyes.CaptureService.ScreenshotsKnownFolder() },
             PreservedAudioMustBeBitExact = HousekeepingBitExactAudio,
             CeilingBytes = HousekeepingCeilingGb <= 0 ? 0 : (long)(HousekeepingCeilingGb * 1024 * 1024 * 1024),
         };
+
+        /// <summary>
+        /// The folders the capture cleanup may clean (issue #235): the dedicated Pictures\AgentEyes
+        /// folder always (it is AgentEyes' own), plus a custom capture folder when one is set. The
+        /// planner still refuses the Windows Screenshots folder if a custom folder points there.
+        /// </summary>
+        internal string[] CaptureCleanupFolders()
+        {
+            string dedicated = AgentEyes.CaptureService.DefaultSaveFolder();
+            string current = AgentEyes.CaptureService.ResolveSaveFolder(CaptureSaveFolder);
+            return AgentEyes.Housekeeping.HousekeepingCapturePlan.SameFolder(dedicated, current)
+                ? new[] { dedicated }
+                : new[] { dedicated, current };
+        }
 
         private static string FilePath => Path.Combine(AgentEyes.AppDataPaths.Root, "config.json");
 
@@ -234,10 +278,18 @@ namespace AgentEyes.App
             try
             {
                 if (File.Exists(FilePath))
-                    return FromJson(File.ReadAllText(FilePath));
+                {
+                    var cfg = FromJson(File.ReadAllText(FilePath));
+                    // Issue #235: write the one-time housekeeping upgrade back at once, so the stamp
+                    // is on disk and the upgrade is not re-run (and re-logged) on every start.
+                    if (cfg.HousekeepingUpgradedOnLoad) cfg.SaveWithoutBlockingTheUiThread();
+                    return cfg;
+                }
             }
             catch { }
-            return new Config();
+            // A fresh config already holds the current defaults; stamping it keeps a value the user
+            // later sets to an old default (30 days, say) from being "upgraded" on the next start.
+            return new Config { HousekeepingDefaultsVersion = CurrentHousekeepingDefaults };
         }
 
         /// <summary>Read a config.json's text, bringing settings from an older version forward.</summary>
@@ -245,6 +297,8 @@ namespace AgentEyes.App
         {
             var cfg = JsonSerializer.Deserialize<Config>(json) ?? new Config();
             cfg.MigrateAlwaysOnKeepSettings();
+            cfg.HousekeepingUpgradedOnLoad = cfg.HousekeepingDefaultsVersion < CurrentHousekeepingDefaults;
+            cfg.MigrateHousekeepingDefaults();
             return cfg;
         }
 
@@ -278,6 +332,39 @@ namespace AgentEyes.App
             AlwaysOnAfterMinutes = null;
             Log.Info($"[Config] MigrateAlwaysOnKeepSettings: v1.11 keep settings ({was}) -> keep before "
                      + $"{AlwaysOnKeepBeforeSeconds:0}s, keep after {AlwaysOnKeepAfterSeconds:0}s, silence gap {AlwaysOnSilenceGapSeconds:0}s");
+        }
+
+        /// <summary>
+        /// Issue #235, once per config: a value still at the OLD untouched default moves to the new
+        /// one - large-file age 30 -> 7, report-only true -> false - and the change is logged. Each
+        /// value is judged on its own: one the user set to anything else (45 days, say) is left
+        /// exactly as it is. The config is then stamped so this never runs on it again, which is
+        /// what lets a user deliberately choose 30 days afterwards. Returns true when it changed
+        /// anything.
+        /// </summary>
+        internal bool MigrateHousekeepingDefaults()
+        {
+            if (HousekeepingDefaultsVersion >= CurrentHousekeepingDefaults) return false;
+
+            var changes = new System.Collections.Generic.List<string>();
+            if (HousekeepingKeepVideoDays == OldDefaultKeepVideoDays)
+            {
+                HousekeepingKeepVideoDays = DefaultLargeFileDays;
+                changes.Add($"large-file days {OldDefaultKeepVideoDays} -> {DefaultLargeFileDays}");
+            }
+            if (HousekeepingReportOnly == OldDefaultReportOnly)
+            {
+                HousekeepingReportOnly = false;
+                changes.Add("report-only true -> false (real deletion)");
+            }
+            HousekeepingDefaultsVersion = CurrentHousekeepingDefaults;
+
+            Log.Info(changes.Count > 0
+                ? $"[Config] MigrateHousekeepingDefaults: upgraded to the issue #235 defaults: {string.Join(", ", changes)}; "
+                  + $"whole-recording days {HousekeepingDeleteRecordingDays}"
+                : $"[Config] MigrateHousekeepingDefaults: no old defaults to upgrade (large-file days "
+                  + $"{HousekeepingKeepVideoDays}, report-only {HousekeepingReportOnly}); stamped");
+            return changes.Count > 0;
         }
 
         /// <summary>
