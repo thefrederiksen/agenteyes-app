@@ -55,23 +55,25 @@ namespace AgentEyes.Housekeeping
                 return report;
             }
 
-            if (!Directory.Exists(root))
-            {
-                report.NotRun = $"the recordings root does not exist: {root}";
-                report.FinishedUtc = DateTime.UtcNow;
-                Log.Warn($"[Housekeeper] Run: trigger={trigger} - {report.NotRun}");
-                return report;
-            }
-
             Log.Info($"[Housekeeper] Run: trigger={trigger}, reportOnly={settings.ReportOnly}, root={root}");
 
             // Load every recording once: its manifest, its files, its age. Both the ceiling and the
             // planner need all three, and reading the tree twice would let it change underneath.
+            // A recordings root that does not exist yet is zero recordings, not a reason to skip the
+            // pass: the capture cleanup below is independent of it (Review Gate, PR #236) - someone
+            // who only ever used the Capture tab has captures and no recordings folder.
             var loaded = new List<LoadedRecording>();
-            foreach (string dir in Directory.GetDirectories(root))
+            if (Directory.Exists(root))
             {
-                var one = Load(dir, nowUtc);
-                if (one is not null) loaded.Add(one);
+                foreach (string dir in Directory.GetDirectories(root))
+                {
+                    var one = Load(dir, nowUtc);
+                    if (one is not null) loaded.Add(one);
+                }
+            }
+            else
+            {
+                Log.Info($"[Housekeeper] Run: the recordings root does not exist yet ({root}); 0 recordings");
             }
 
             var advanced = HousekeepingCeiling.Advance(
@@ -104,7 +106,10 @@ namespace AgentEyes.Housekeeping
 
                 int age = advanced.Contains(one.Name) ? settings.PreservedOriginalDays : one.AgeDays;
 
-                var steps = HousekeepingPlan.For(one.Manifest, one.Files, age, settings, out string? skip);
+                // The ceiling may advance the age for the large-file tiers, but the whole-recording
+                // delete always sees the real age (issue #235).
+                var steps = HousekeepingPlan.For(one.Manifest, one.Files, age, settings, out string? skip,
+                    trueAgeDays: one.AgeDays);
 
                 var recordingReport = new HousekeepingRecordingReport
                 {
@@ -125,7 +130,7 @@ namespace AgentEyes.Housekeeping
 
                     recordingReport.Steps.Add(settings.ReportOnly
                         ? Planned(step)
-                        : Apply(one.Path, step, settings));
+                        : Apply(one.Path, step, settings, nowUtc));
                 }
 
                 if (recordingReport.Steps.Count > 0 || skip is not null) report.Recordings.Add(recordingReport);
@@ -158,6 +163,7 @@ namespace AgentEyes.Housekeeping
                 HousekeepingKind.DeleteLog => step.Bytes,
                 HousekeepingKind.DeleteRecording => step.Bytes,
                 HousekeepingKind.DeleteCapture => step.Bytes,
+                HousekeepingKind.DeleteScreenshots => step.Bytes,
                 HousekeepingKind.TruncateLog => step.Bytes - step.KeepBytes,
                 _ => 0,
             },
@@ -166,7 +172,7 @@ namespace AgentEyes.Housekeeping
         };
 
         /// <summary>Carry one step out. Every failure is caught and recorded; none is fatal to the pass.</summary>
-        private static HousekeepingStepReport Apply(string dir, HousekeepingStep step, HousekeepingSettings settings)
+        private static HousekeepingStepReport Apply(string dir, HousekeepingStep step, HousekeepingSettings settings, DateTime nowUtc)
         {
             var result = new HousekeepingStepReport
             {
@@ -200,10 +206,15 @@ namespace AgentEyes.Housekeeping
                         break;
 
                     case HousekeepingKind.DeleteRecording:
-                        ApplyDeleteRecording(dir, step, result);
-                        // The folder - manifest included - is gone, so there is nowhere to record it;
-                        // the report and the log are the record.
-                        return result;
+                        ApplyDeleteRecording(dir, step, settings, nowUtc, result);
+                        // On success the folder - manifest included - is gone, so there is nowhere to
+                        // record it; the report and the log are the record. A refusal is recorded.
+                        if (result.Outcome == "done") return result;
+                        break;
+
+                    case HousekeepingKind.DeleteScreenshots:
+                        ApplyDeleteScreenshots(dir, result);
+                        break;
 
                     case HousekeepingKind.DeletePreservedOriginal:
                         // The manifest stops naming the file BEFORE the file leaves the disk. A crash
@@ -262,26 +273,140 @@ namespace AgentEyes.Housekeeping
         }
 
         /// <summary>
-        /// Delete a whole recording folder (issue #235). The planner identified it positively - a
-        /// direct child of the recordings root with a manifest that parsed and carries a real date -
-        /// and this re-checks the one thing that could have changed since: the manifest is still
-        /// there. A folder whose manifest has vanished is no longer provably a recording, and is left.
+        /// TEST SEAM (issue #235, Review Gate on PR #236): runs between the plan and the final
+        /// validation of a whole-recording delete, with the directory, so a test can change a safety
+        /// signal (Keep, a pending mux, a live capture) in exactly the window the review named.
         /// </summary>
-        private static void ApplyDeleteRecording(string dir, HousekeepingStep step, HousekeepingStepReport result)
+        internal static Action<string>? BeforeDeleteRecordingValidates;
+
+        /// <summary>
+        /// Delete a whole recording folder (issue #235).
+        ///
+        /// The plan was made from a snapshot taken at the start of the pass, and a pass can run for a
+        /// long time before it reaches this folder. So EVERY safety signal is refreshed here, under a
+        /// claim on the directory that is held across the delete:
+        ///   - the in-process work claim (RecordingWorkset) - refused if a capture, a pipeline or a
+        ///     stage owns the directory;
+        ///   - the cross-process capture lock (CaptureLock.Inspect) - refused if another process is
+        ///     writing, or if liveness cannot be determined;
+        ///   - the manifest, re-read: it must still exist, Keep must still be false, PendingMux must
+        ///     still be null, and CreatedUtc must still parse to an age at or past the
+        ///     whole-recording age.
+        /// Any doubt refuses; the recording is still there for the next pass.
+        /// </summary>
+        private static void ApplyDeleteRecording(
+            string dir, HousekeepingStep step, HousekeepingSettings settings, DateTime nowUtc, HousekeepingStepReport result)
         {
-            if (!File.Exists(Path.Combine(dir, ManifestStore.FileName)))
+            void Refuse(string why)
             {
                 result.Outcome = "refused";
-                result.Error = "the manifest is no longer there, so this folder is not provably a recording";
-                Log.Warn($"[Housekeeper] refusing to delete {dir}: {result.Error}");
+                result.Error = why;
+                Log.Warn($"[Housekeeper] refusing to delete the whole recording {dir}: {why}");
+            }
+
+            BeforeDeleteRecordingValidates?.Invoke(dir);
+
+            if (!RecordingWorkset.TryClaim(dir, RecordingWorkKind.FullPipeline, "housekeeping: delete the whole recording", out var ticket))
+            {
+                Refuse("another piece of work owns this recording right now (" + (RecordingWorkset.OwnerDescription(dir) ?? "unknown") + ")");
                 return;
             }
 
-            Directory.Delete(dir, recursive: true);
+            try
+            {
+                var live = CaptureLock.Inspect(dir);
+                if (live.Live)
+                {
+                    Refuse("a capture may still be writing here: " + live.Reason);
+                    return;
+                }
+
+                if (!File.Exists(Path.Combine(dir, ManifestStore.FileName)))
+                {
+                    Refuse("the manifest is no longer there, so this folder is not provably a recording");
+                    return;
+                }
+
+                var now = Manifest.Load(dir);
+                if (now.Keep) { Refuse("it was marked Keep after this pass planned it"); return; }
+                if (now.PendingMux is not null) { Refuse("a deferred mux is pending on it"); return; }
+                if (!DateTime.TryParse(now.CreatedUtc, CultureInfo.InvariantCulture,
+                        DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out DateTime created))
+                {
+                    Refuse($"CreatedUtc '{now.CreatedUtc}' is no longer a date");
+                    return;
+                }
+                int age = Math.Max(0, (int)(nowUtc - created).TotalDays);
+                if (settings.DeleteRecordingDays <= 0 || age < settings.DeleteRecordingDays)
+                {
+                    Refuse($"it is {age} days old, short of the {settings.DeleteRecordingDays}-day whole-recording age");
+                    return;
+                }
+
+                Directory.Delete(dir, recursive: true);
+            }
+            finally
+            {
+                RecordingWorkset.Release(ticket);
+            }
+
             result.Outcome = "done";
             result.BytesReclaimed = step.Bytes;
             Log.Info($"[Housekeeper] deleted the whole recording {Path.GetFileName(dir)}: "
                    + $"{step.Bytes / 1024.0 / 1024.0:N1} MB - {step.Reason}");
+        }
+
+        /// <summary>
+        /// Delete the screenshots taken during a recording (issue #235). The same ordering law as the
+        /// expiry: the walkthrough stops showing them and the manifest stops naming them BEFORE any
+        /// file leaves the disk, so an interrupted pass leaves references that still resolve.
+        /// Only <see cref="HousekeepingPlan.IsHandShotFile"/> names are touched.
+        /// </summary>
+        private static void ApplyDeleteScreenshots(string dir, HousekeepingStepReport result)
+        {
+            string shots = Path.Combine(dir, HousekeepingPlan.FramesDirectory);
+            var doomed = new List<(string Path, string Relative, long Bytes)>();
+            if (Directory.Exists(shots))
+            {
+                foreach (string file in Directory.EnumerateFiles(shots, "*", SearchOption.TopDirectoryOnly))
+                {
+                    string rel = Path.GetRelativePath(dir, file).Replace('\\', '/');
+                    if (!HousekeepingPlan.IsHandShotFile(rel)) continue;
+                    try { doomed.Add((file, rel, new FileInfo(file).Length)); }
+                    catch (IOException) { /* a file that vanishes mid-enumeration is not one to delete */ }
+                }
+            }
+
+            string page = Path.Combine(dir, FrameConversion.WalkthroughFile);
+            if (doomed.Count > 0 && File.Exists(page))
+            {
+                string html = File.ReadAllText(page);
+                string retired = WalkthroughRetirement.RetireHandShots(html, DateTime.UtcNow);
+                if (retired != html)
+                {
+                    string temp = page + ".housekeeping.tmp";
+                    File.WriteAllText(temp, retired);
+                    File.Move(temp, page, overwrite: true);
+                }
+            }
+
+            ManifestStore.Update(dir, m =>
+            {
+                m.Shots.RemoveAll(s => HousekeepingPlan.IsHandShotFile(s.File));
+                m.Files.RemoveAll(f => HousekeepingPlan.IsHandShotFile(f));
+            });
+
+            long reclaimed = 0;
+            foreach (var (path, _, bytes) in doomed)
+            {
+                try { File.Delete(path); reclaimed += bytes; }
+                catch (Exception ex) { Log.Warn($"[Housekeeper] could not delete {path}: {ex.Message}"); }
+            }
+
+            result.Outcome = "done";
+            result.BytesReclaimed = reclaimed;
+            Log.Info($"[Housekeeper] {Path.GetFileName(dir)}: {doomed.Count} screenshot(s) deleted, "
+                   + $"{reclaimed / 1024.0 / 1024.0:N1} MB reclaimed");
         }
 
         /// <summary>
@@ -293,18 +418,39 @@ namespace AgentEyes.Housekeeping
         private static void CleanCaptures(
             HousekeepingSettings settings, HousekeepingReport report, Func<bool> shouldYield, DateTime nowUtc)
         {
+            // Protected folders compared by IDENTITY, not spelling (Review Gate, PR #236): a junction
+            // or link that leads to the Windows Screenshots folder is that folder. A protected folder
+            // whose identity cannot be established makes every capture folder refuse (fail closed).
+            var protectedIds = new List<string>();
+            string? protectedError = null;
+            foreach (string p in settings.ProtectedCaptureFolders)
+            {
+                string? id = FolderIdentity.Resolve(p, out string? why);
+                if (id is null) protectedError ??= $"the protected folder {p} could not be resolved ({why})";
+                else protectedIds.Add(id);
+            }
+
             var seen = new List<string>();
             foreach (string folder in settings.CaptureFolders)
             {
                 if (string.IsNullOrWhiteSpace(folder)) continue;
-                if (seen.Any(f => HousekeepingCapturePlan.SameFolder(f, folder))) continue;
-                seen.Add(folder);
 
                 if (!Directory.Exists(folder))
                 {
                     Log.Info($"[Housekeeper] CleanCaptures: {folder} does not exist; nothing to clean");
                     continue;
                 }
+
+                string? folderId = FolderIdentity.Resolve(folder, out string? folderWhy);
+                if (folderId is null || protectedError is not null)
+                {
+                    string why = folderId is null ? $"its real location could not be resolved ({folderWhy})" : protectedError!;
+                    report.Captures.Add(new HousekeepingRecordingReport { Recording = folder, Skipped = "not cleaned: " + why });
+                    Log.Warn($"[Housekeeper] CleanCaptures: {folder} - not cleaned: {why}");
+                    continue;
+                }
+                if (seen.Any(f => HousekeepingCapturePlan.SameFolder(f, folderId))) continue;
+                seen.Add(folderId);
 
                 var files = new Dictionary<string, long>(StringComparer.Ordinal);
                 foreach (string path in Directory.EnumerateFiles(folder, "*", SearchOption.TopDirectoryOnly))
@@ -313,7 +459,7 @@ namespace AgentEyes.Housekeeping
                     catch (Exception ex) { Log.Warn($"[Housekeeper] CleanCaptures: could not size {path} - {ex.Message}"); }
                 }
 
-                var steps = HousekeepingCapturePlan.For(folder, files, nowUtc.ToLocalTime(), settings, out string? skip);
+                var steps = HousekeepingCapturePlan.For(folderId, protectedIds, files, nowUtc, TimeZoneInfo.Local, settings, out string? skip);
                 var folderReport = new HousekeepingRecordingReport { Recording = folder, Skipped = skip };
 
                 foreach (var step in steps)

@@ -46,6 +46,33 @@ namespace AgentEyes.Housekeeping
                 out takenLocal);
         }
 
+        /// <summary>
+        /// The instant a capture was taken, in UTC (Review Gate on PR #236). The name carries LOCAL
+        /// wall-clock time, and wall-clock subtraction across a daylight-saving change is off by an
+        /// hour - enough to delete a capture before its age has really passed. So the name's time is
+        /// placed on the timeline through <paramref name="zone"/>:
+        ///   - a time that never happened (the hour skipped in spring) is NOT a capture time this
+        ///     code can trust, so it returns false and the file is kept;
+        ///   - an ambiguous time (the hour repeated in autumn) takes the LATER of its two instants,
+        ///     which makes the file look younger - the direction that keeps.
+        /// </summary>
+        public static bool TryCaptureUtc(string fileName, TimeZoneInfo zone, out DateTime takenUtc)
+        {
+            takenUtc = default;
+            if (!TryParseCapture(fileName, out DateTime local)) return false;
+            var wall = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
+            if (zone.IsInvalidTime(wall)) return false;
+            if (zone.IsAmbiguousTime(wall))
+            {
+                // The smaller offset is the later instant (UTC = wall - offset).
+                TimeSpan smallest = zone.GetAmbiguousTimeOffsets(wall).Min();
+                takenUtc = DateTime.SpecifyKind(wall - smallest, DateTimeKind.Utc);
+                return true;
+            }
+            takenUtc = TimeZoneInfo.ConvertTimeToUtc(wall, zone);
+            return true;
+        }
+
         /// <summary>True when two folder paths name the same folder (full path, no trailing separator).</summary>
         public static bool SameFolder(string a, string b)
         {
@@ -61,15 +88,19 @@ namespace AgentEyes.Housekeeping
         /// <summary>
         /// Plan one capture folder.
         /// </summary>
-        /// <param name="folder">The folder, for the protected-folder check and the report.</param>
+        /// <param name="folder">The folder's resolved identity (FolderIdentity), for the protected check.</param>
+        /// <param name="protectedFolders">The protected folders' resolved identities.</param>
         /// <param name="topLevelFiles">File NAME (no directory) to size in bytes, top level only.</param>
-        /// <param name="nowLocal">The clock in local time, matching the names.</param>
+        /// <param name="nowUtc">The clock.</param>
+        /// <param name="zone">The time zone the capture names were written in.</param>
         /// <param name="settings">What the pass is allowed to do.</param>
         /// <param name="skipReason">Set when the whole folder is exempt, for the report.</param>
         public static IReadOnlyList<HousekeepingStep> For(
             string folder,
+            IReadOnlyList<string> protectedFolders,
             IReadOnlyDictionary<string, long> topLevelFiles,
-            DateTime nowLocal,
+            DateTime nowUtc,
+            TimeZoneInfo zone,
             HousekeepingSettings settings,
             out string? skipReason)
         {
@@ -82,7 +113,7 @@ namespace AgentEyes.Housekeeping
                 return steps;
             }
 
-            if (settings.ProtectedCaptureFolders.Any(p => SameFolder(p, folder)))
+            if (protectedFolders.Any(p => SameFolder(p, folder)))
             {
                 skipReason = "this is the Windows Screenshots folder, which other tools share; AgentEyes never cleans it";
                 return steps;
@@ -96,9 +127,9 @@ namespace AgentEyes.Housekeeping
 
             foreach (var entry in topLevelFiles.OrderBy(f => f.Key, StringComparer.Ordinal))
             {
-                if (!TryParseCapture(entry.Key, out DateTime taken)) continue;
+                if (!TryCaptureUtc(entry.Key, zone, out DateTime takenUtc)) continue;
 
-                int ageDays = (int)Math.Floor((nowLocal - taken).TotalDays);
+                int ageDays = (int)Math.Floor((nowUtc - takenUtc).TotalDays);
                 if (ageDays < settings.KeepVideoDays) continue;
 
                 steps.Add(new HousekeepingStep

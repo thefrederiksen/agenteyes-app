@@ -144,3 +144,43 @@ CenCon impact: none to the method. One new evidence-harness pattern: Pictures re
 `AppDataPaths` for test hosts.
 
 I believe this is finished.
+
+## Review Gate round 1 (Codex, REVIEW-236) and QA notes - fixes
+
+Every finding was fixed and has a regression test in `StorageSettingsTests`. A negative control showed
+the ceiling test fails without its fix.
+
+1. **Ceiling vs the whole-recording delete** (QA note 1, review #1). `HousekeepingPlan.For` takes
+   `trueAgeDays`, and the whole-recording tier keys on the real age only. With equal 30 / 30 ages, the
+   ceiling now takes a 10-day recording's large files and keeps its transcript.
+2. **`CaptureOwner` is provenance** (review #2). The planner no longer consults it, so a stopped 366-day
+   recording that still carries `CaptureOwner` is deleted.
+3. **Unreadable config** (review #3). `Config.LoadFrom` copies an unreadable existing `config.json` to
+   `config.json.unreadable-<stamp>`, logs an error, and returns a config with automatic clean-up OFF. Only
+   a missing file gets the fresh defaults.
+4. **Re-validation at delete time** (review #4). `ApplyDeleteRecording` does all of these before deleting:
+   - claims the directory (`RecordingWorkset`) and holds the claim across the delete;
+   - refuses a live or undetermined capture lock (`CaptureLock.Inspect`);
+   - re-reads the manifest and requires Keep false, no `PendingMux`, and a real age still past the
+     whole-recording age.
+
+   The `BeforeDeleteRecordingValidates` test seam proves each refusal: Keep, mux, capture lock and work
+   claim.
+5. **DST** (review #5). Capture age is measured in UTC, using the time zone. A skipped spring-forward time
+   is never deleted, and a repeated autumn time takes the later instant. Tested with Eastern time across
+   8 March and 1 November 2026.
+6. **No recordings root** (review #6). It now counts as zero recordings, and the capture pass still runs,
+   in both report-only and real passes.
+7. **Folder identity** (review #7). `FolderIdentity.Resolve` uses `GetFinalPathNameByHandle` on Windows. A
+   junction to the protected folder is refused, and an unresolvable folder is refused (fail closed).
+   Tested with a real `mklink /J` junction.
+8. **Screenshots taken during a recording** (review #8). The new step `DeleteScreenshots` runs at the
+   large-file age and covers only `shots/region_WxH.png`, `shots/region_XxY_WxH.png` and
+   `shots/monitorN_full.png`. The walkthrough image becomes a note and the manifest Shots/Files entries go
+   first. Any other image is kept. This supersedes #59's "hand-taken shots survive", and
+   `DecayEndToEndTests` was updated to match.
+   - Consequence to flag: a SHOT-mode recording past 7 days is left as just its manifest.
+9. **Misplaced doc summary in RestServer** (QA note 2). Fixed.
+
+Gate after these fixes: build 0 errors; AgentEyes.Tests 2672 passed, 16 skipped, 0 failed; DesktopApp 23
+passed; harness 52/52 PASS.

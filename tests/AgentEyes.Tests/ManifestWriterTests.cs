@@ -75,7 +75,7 @@ namespace AgentEyes.Tests
         /// recovery record); everything that changes SOME fields of an existing recording must be an
         /// Update, or it erases whatever it never read.
         ///
-        /// 32 call sites in 18 files: 23 Update, 9 Replace.
+        /// 33 call sites in 18 files: 24 Update, 9 Replace.
         /// </summary>
         private static readonly WriterFile[] ExpectedWriters =
         {
@@ -91,8 +91,9 @@ namespace AgentEyes.Tests
                 "Update: issue #107 - the headless Control API rename (the Linux app's Library) sets DisplayName"),
             new("src/AgentEyes.Core/Housekeeping/FrameConversion.cs", Updates: 1, Replaces: 0,
                 "Update: issues #55, #56 - converted frames are repointed in Shots and Files"),
-            new("src/AgentEyes.Core/Housekeeping/Housekeeper.cs", Updates: 6, Replaces: 0,
-                "Update x6: issues #55, #56, #59 - a deleted preserved original is struck from OriginalFiles, "
+            new("src/AgentEyes.Core/Housekeeping/Housekeeper.cs", Updates: 7, Replaces: 0,
+                "Update x7: issues #55, #56, #59, #235 - deleted screenshots are struck from Shots and Files, "
+                + "a deleted preserved original is struck from OriginalFiles, "
                 + "a deleted composition input is struck from Files, a transcoded one is renamed in place, "
                 + "an expired recording records its intent and stops naming what it lost, and every action is appended to "
                 + "the Housekeeping record"),
@@ -280,9 +281,9 @@ namespace AgentEyes.Tests
             var found = CountWriters(ProductionSources(), CodeOf);
 
             Assert.Equal(18, found.Count);                                  // files
-            Assert.Equal(23, found.Values.Sum(v => v.Updates));             // read-modify-write
+            Assert.Equal(24, found.Values.Sum(v => v.Updates));             // read-modify-write
             Assert.Equal(9, found.Values.Sum(v => v.Replaces));             // whole-content
-            Assert.Equal(32, found.Values.Sum(v => v.Updates + v.Replaces));
+            Assert.Equal(33, found.Values.Sum(v => v.Updates + v.Replaces));
         }
 
         [Fact]

@@ -593,10 +593,6 @@ namespace AgentEyes.App
         }
 
         /// <summary>
-        /// Run one pass now. Synchronous to the caller on purpose: the answer IS the report, and a
-        /// 202 with nothing in it would make the endpoint useless for verifying the behaviour.
-        /// </summary>
-        /// <summary>
         /// Issue #235: the Storage tab's "Preview what will be deleted" over the API - one REPORT-ONLY
         /// pass with the configured ages, whatever the configured mode. Changes nothing on disk.
         /// </summary>
@@ -609,6 +605,10 @@ namespace AgentEyes.App
             return HousekeepingPreviewNow.Invoke().GetAwaiter().GetResult();
         }
 
+        /// <summary>
+        /// Run one pass now. Synchronous to the caller on purpose: the answer IS the report, and a
+        /// 202 with nothing in it would make the endpoint useless for verifying the behaviour.
+        /// </summary>
         private object HousekeepingRun()
         {
             if (HousekeepingRunNow is null)

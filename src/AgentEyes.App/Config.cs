@@ -275,21 +275,64 @@ namespace AgentEyes.App
             // Loading the config is what brings its writer to life: every save in the process goes
             // through that one writer, and it must exist before anything can ask for one.
             Writer.Start();
+            var cfg = LoadFrom(FilePath);
+            // Issue #235: write the one-time housekeeping upgrade - or the fail-closed config that
+            // replaced an unreadable one - back at once, so it is on disk and not redone every start.
+            if (cfg.HousekeepingUpgradedOnLoad || cfg.LoadError is not null) cfg.SaveWithoutBlockingTheUiThread();
+            return cfg;
+        }
+
+        /// <summary>
+        /// Why the config file on disk could not be read, when it could not; null otherwise. Not saved.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        internal string? LoadError { get; private set; }
+
+        /// <summary>
+        /// Read the config at <paramref name="path"/>.
+        ///
+        /// No file: a fresh config with the current defaults, stamped so a value the user later sets
+        /// to an old default (30 days, say) is never "upgraded" on the next start.
+        ///
+        /// A file that EXISTS but cannot be read or parsed (Review Gate on PR #236): since issue #235
+        /// the fresh defaults delete for real, so falling back to them would silently forget a user's
+        /// "clean-up off" or "0 days" and arm deletion. Instead the unreadable file is copied aside
+        /// (config.json.unreadable-yyyyMMdd-HHmmss) so nothing the user had is lost, the failure is
+        /// logged as an error, and the config that comes back has automatic clean-up OFF. The user
+        /// turns it back on in Settings, Storage, once they have looked.
+        /// </summary>
+        internal static Config LoadFrom(string path)
+        {
+            if (!File.Exists(path))
+                return new Config { HousekeepingDefaultsVersion = CurrentHousekeepingDefaults };
+
             try
             {
-                if (File.Exists(FilePath))
-                {
-                    var cfg = FromJson(File.ReadAllText(FilePath));
-                    // Issue #235: write the one-time housekeeping upgrade back at once, so the stamp
-                    // is on disk and the upgrade is not re-run (and re-logged) on every start.
-                    if (cfg.HousekeepingUpgradedOnLoad) cfg.SaveWithoutBlockingTheUiThread();
-                    return cfg;
-                }
+                return FromJson(File.ReadAllText(path));
             }
-            catch { }
-            // A fresh config already holds the current defaults; stamping it keeps a value the user
-            // later sets to an old default (30 days, say) from being "upgraded" on the next start.
-            return new Config { HousekeepingDefaultsVersion = CurrentHousekeepingDefaults };
+            catch (Exception ex)
+            {
+                string aside = path + ".unreadable-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+                string kept;
+                try
+                {
+                    File.Copy(path, aside, overwrite: false);
+                    kept = "the unreadable file was kept as " + aside;
+                }
+                catch (Exception copyEx)
+                {
+                    kept = "the unreadable file could NOT be copied aside (" + copyEx.Message + ")";
+                }
+                string why = $"{path} could not be read ({ex.GetType().Name}: {ex.Message}); {kept}. "
+                           + "Automatic clean-up is OFF until it is turned back on in Settings, Storage.";
+                Log.Error("[Config] LoadFrom FAILED: " + why, ex);
+                return new Config
+                {
+                    HousekeepingEnabled = false,
+                    HousekeepingDefaultsVersion = CurrentHousekeepingDefaults,
+                    LoadError = why,
+                };
+            }
         }
 
         /// <summary>Read a config.json's text, bringing settings from an older version forward.</summary>

@@ -210,6 +210,38 @@ namespace AgentEyes.Tests
         }
 
         [Fact]
+        public void Plan_CeilingAdvancedAge_NeverDeletesTheWholeRecording()
+        {
+            // QA note on PR #236: the footprint ceiling advances a recording's age to the large-file age.
+            // With equal ages (which validation allows) that advanced age reached the whole-recording
+            // tier and would delete a young recording's transcript. The delete keys on the real age.
+            var s = new HousekeepingSettings { KeepVideoDays = 7, PreservedOriginalDays = 7, DeleteRecordingDays = 7 };
+
+            var steps = HousekeepingPlan.For(VideoManifest(), VideoDisk(), 7, s, out _, trueAgeDays: 2);
+
+            Assert.DoesNotContain(steps, st => st.Kind == HousekeepingKind.DeleteRecording);
+            Assert.Contains(steps, st => st.Kind == HousekeepingKind.ExpireRecording);
+        }
+
+        [Fact]
+        public void Run_CeilingWithEqualAges_KeepsTheTranscriptOfAYoungerRecording()
+        {
+            // The ceiling never advances anything younger than HousekeepingCeiling.MinProtectedDays (7),
+            // so the case is a 10-day-old recording under equal 30 / 30 ages: advanced to 30, it must
+            // lose its large files and keep its transcript.
+            string root = Path.Combine(_temp, "Videos-AgentEyes");
+            Directory.CreateDirectory(root);
+            string young = Fabricate(root, "r010", 10);
+            var s = new HousekeepingSettings { KeepVideoDays = 30, PreservedOriginalDays = 30, DeleteRecordingDays = 30, CeilingBytes = 1 };
+
+            Housekeeper.Run(root, s, "test", () => false, Now);
+
+            Assert.True(Directory.Exists(young));
+            Assert.Contains("transcript.txt", FilesIn(young));
+            Assert.DoesNotContain("recording.mp4", FilesIn(young));
+        }
+
+        [Fact]
         public void Plan_WholeRecordingAgeZero_IsNever()
         {
             var s = new HousekeepingSettings { DeleteRecordingDays = 0 };
@@ -230,15 +262,17 @@ namespace AgentEyes.Tests
         }
 
         [Fact]
-        public void Plan_WholeRecordingAge_CaptureClaim_LeansToKeep()
+        public void Plan_WholeRecordingAge_HistoricalCaptureOwner_IsStillDeleted()
         {
+            // Review Gate on PR #236: every stopped recording keeps Manifest.CaptureOwner as provenance
+            // (RecordingService writes it at start; nothing clears it). It is not liveness, so it must
+            // not keep a 366-day recording forever. Liveness is checked by the runner (CaptureLock).
             var m = VideoManifest();
-            m.CaptureOwner = new Manifest.CaptureOwnerInfo { Host = "x", Pid = 1 };
+            m.CaptureOwner = new Manifest.CaptureOwnerInfo { Host = "x", Pid = 1, ProcessStartUtc = Now.AddDays(-366) };
 
-            var steps = HousekeepingPlan.For(m, VideoDisk(), 400, new HousekeepingSettings(), out string? skip);
+            var steps = HousekeepingPlan.For(m, VideoDisk(), 366, new HousekeepingSettings(), out _);
 
-            Assert.Empty(steps);
-            Assert.Contains("capture claim", skip);
+            Assert.Equal(HousekeepingKind.DeleteRecording, Assert.Single(steps).Kind);
         }
 
         // ---- Keep ------------------------------------------------------------------------------
@@ -315,7 +349,7 @@ namespace AgentEyes.Tests
                 [CaptureName(nowLocal.AddDays(-8))] = 300,
             };
 
-            var steps = HousekeepingCapturePlan.For(@"C:\pics\AgentEyes", files, nowLocal, new HousekeepingSettings(), out _);
+            var steps = HousekeepingCapturePlan.For(@"C:\pics\AgentEyes", NoProtected, files, Now, TimeZoneInfo.Local, new HousekeepingSettings(), out _);
 
             Assert.Equal(2, steps.Count);
             Assert.All(steps, s => Assert.Equal(HousekeepingKind.DeleteCapture, s.Kind));
@@ -333,7 +367,7 @@ namespace AgentEyes.Tests
                 ["notes.txt"] = 100,
             };
 
-            Assert.Empty(HousekeepingCapturePlan.For(@"C:\pics\AgentEyes", files, nowLocal, new HousekeepingSettings(), out _));
+            Assert.Empty(HousekeepingCapturePlan.For(@"C:\pics\AgentEyes", NoProtected, files, Now, TimeZoneInfo.Local, new HousekeepingSettings(), out _));
         }
 
         [Fact]
@@ -341,9 +375,8 @@ namespace AgentEyes.Tests
         {
             var nowLocal = Now.ToLocalTime();
             var files = new Dictionary<string, long> { [CaptureName(nowLocal.AddDays(-30))] = 100 };
-            var s = new HousekeepingSettings { ProtectedCaptureFolders = new[] { @"C:\Users\x\Pictures\Screenshots\" } };
-
-            var steps = HousekeepingCapturePlan.For(@"C:\Users\x\Pictures\Screenshots", files, nowLocal, s, out string? skip);
+            var steps = HousekeepingCapturePlan.For(@"C:\Users\x\Pictures\Screenshots",
+                new[] { @"C:\Users\x\Pictures\Screenshots\" }, files, Now, TimeZoneInfo.Local, new HousekeepingSettings(), out string? skip);
 
             Assert.Empty(steps);
             Assert.Contains("Screenshots", skip);
@@ -355,8 +388,262 @@ namespace AgentEyes.Tests
             var nowLocal = Now.ToLocalTime();
             var files = new Dictionary<string, long> { [CaptureName(nowLocal.AddDays(-300))] = 100 };
 
-            Assert.Empty(HousekeepingCapturePlan.For(@"C:\pics\AgentEyes", files, nowLocal,
+            Assert.Empty(HousekeepingCapturePlan.For(@"C:\pics\AgentEyes", NoProtected, files, Now, TimeZoneInfo.Local,
                 new HousekeepingSettings { KeepVideoDays = 0 }, out _));
+        }
+
+        private static readonly IReadOnlyList<string> NoProtected = Array.Empty<string>();
+
+        // ---- capture age across daylight saving (Review Gate on PR #236) -----------------------
+
+        private static TimeZoneInfo Eastern() => TimeZoneInfo.FindSystemTimeZoneById("Eastern Standard Time");
+
+        [Fact]
+        public void CapturePlan_SpringForward_SixDaysTwentyThreeHours_IsKept()
+        {
+            // Named 01:30 on 8 March 2026 (EST, 06:30 UTC). Checked at 01:30 on 15 March (EDT, 05:30
+            // UTC): seven local days but six days 23 hours elapsed. Must be kept.
+            var zone = Eastern();
+            string name = CaptureName(new DateTime(2026, 3, 8, 1, 30, 0));
+            var files = new Dictionary<string, long> { [name] = 100 };
+            var nowUtc = new DateTime(2026, 3, 15, 5, 30, 0, DateTimeKind.Utc);
+
+            Assert.Empty(HousekeepingCapturePlan.For(@"C:\pics\AgentEyes", NoProtected, files, nowUtc, zone, new HousekeepingSettings(), out _));
+            Assert.Single(HousekeepingCapturePlan.For(@"C:\pics\AgentEyes", NoProtected, files, nowUtc.AddHours(1), zone, new HousekeepingSettings(), out _));
+        }
+
+        [Fact]
+        public void TryCaptureUtc_SkippedSpringHour_IsNotTrusted()
+        {
+            // 02:30 on 8 March 2026 never happened in Eastern time.
+            Assert.False(HousekeepingCapturePlan.TryCaptureUtc(CaptureName(new DateTime(2026, 3, 8, 2, 30, 0)), Eastern(), out _));
+        }
+
+        [Fact]
+        public void TryCaptureUtc_RepeatedAutumnHour_TakesTheLaterInstant()
+        {
+            // 01:30 on 1 November 2026 happens twice: 05:30 UTC (EDT) and 06:30 UTC (EST). The later
+            // instant makes the capture younger - the direction that keeps.
+            Assert.True(HousekeepingCapturePlan.TryCaptureUtc(CaptureName(new DateTime(2026, 11, 1, 1, 30, 0)), Eastern(), out var utc));
+            Assert.Equal(new DateTime(2026, 11, 1, 6, 30, 0, DateTimeKind.Utc), utc);
+        }
+
+        // ---- the screenshots taken during a recording (Review Gate on PR #236) -----------------
+
+        [Theory]
+        [InlineData("shots/region_200x100.png", true)]
+        [InlineData("shots/region_10x20_200x100.png", true)]
+        [InlineData("shots/monitor1_full.png", true)]
+        [InlineData("shots/monitor12_full.png", true)]
+        [InlineData("shots/frame_001.png", false)]
+        [InlineData("shots/holiday.png", false)]
+        [InlineData("shots/region_200x100.jpg", false)]
+        [InlineData("region_200x100.png", false)]
+        [InlineData("shots/sub/region_200x100.png", false)]
+        public void IsHandShotFile_OnlyAgentEyesOwnNames(string path, bool expected)
+        {
+            Assert.Equal(expected, HousekeepingPlan.IsHandShotFile(path));
+        }
+
+        [Fact]
+        public void Plan_PastTheLargeFileAge_PlansTheHandTakenScreenshots()
+        {
+            var disk = VideoDisk();
+            disk["shots/region_200x100.png"] = 70_000;
+            disk["shots/monitor1_full.png"] = 900_000;
+            disk["shots/holiday.png"] = 5_000;
+
+            var step = Assert.Single(Plan(VideoManifest(), disk, 8), s => s.Kind == HousekeepingKind.DeleteScreenshots);
+            Assert.Equal(970_000, step.Bytes);
+            Assert.Empty(Plan(VideoManifest(), disk, 6).Where(s => s.Kind == HousekeepingKind.DeleteScreenshots));
+        }
+
+        // ---- the whole-recording delete re-validates at execution (Review Gate on PR #236) ------
+
+        private string FabricateOld(out string root)
+        {
+            root = Path.Combine(_temp, "Videos-AgentEyes");
+            Directory.CreateDirectory(root);
+            return Fabricate(root, "r400", 400);
+        }
+
+        private HousekeepingReport RunWithSeam(string root, Action<string> seam)
+        {
+            Housekeeper.BeforeDeleteRecordingValidates = seam;
+            try { return Housekeeper.Run(root, new HousekeepingSettings(), "test", () => false, Now); }
+            finally { Housekeeper.BeforeDeleteRecordingValidates = null; }
+        }
+
+        [Fact]
+        public void Run_DeleteRecording_MarkedKeepAfterPlanning_IsRefused()
+        {
+            string dir = FabricateOld(out string root);
+
+            var report = RunWithSeam(root, d => ManifestStore.Update(d, m => m.Keep = true));
+
+            Assert.True(Directory.Exists(dir));
+            Assert.Contains(report.Recordings.Single().Steps, s => s.Outcome == "refused" && s.Error!.Contains("Keep"));
+        }
+
+        [Fact]
+        public void Run_DeleteRecording_MuxPendingAfterPlanning_IsRefused()
+        {
+            string dir = FabricateOld(out string root);
+
+            var report = RunWithSeam(root, d => ManifestStore.Update(d, m => m.PendingMux = new Manifest.PendingMuxInfo { Mode = "video", Source = "mic" }));
+
+            Assert.True(Directory.Exists(dir));
+            Assert.Contains(report.Recordings.Single().Steps, s => s.Outcome == "refused" && s.Error!.Contains("mux"));
+        }
+
+        [Fact]
+        public void Run_DeleteRecording_CaptureStartedAfterPlanning_IsRefused()
+        {
+            string dir = FabricateOld(out string root);
+            CaptureLock? held = null;
+            try
+            {
+                var report = RunWithSeam(root, d => held = CaptureLock.TryAcquire(d, "test capture", out _));
+
+                Assert.NotNull(held);
+                Assert.True(Directory.Exists(dir));
+                Assert.Contains(report.Recordings.Single().Steps, s => s.Outcome == "refused");
+            }
+            finally
+            {
+                held?.Dispose();
+            }
+        }
+
+        [Fact]
+        public void Run_DeleteRecording_WorkClaimedAfterPlanning_IsRefused()
+        {
+            string dir = FabricateOld(out string root);
+            RecordingClaimTicket ticket = default;
+            try
+            {
+                var report = RunWithSeam(root, d => RecordingWorkset.TryClaim(d, RecordingWorkKind.Stage, "test stage", out ticket));
+
+                Assert.True(Directory.Exists(dir));
+                Assert.Contains(report.Recordings.Single().Steps, s => s.Outcome == "refused" && s.Error!.Contains("owns"));
+            }
+            finally
+            {
+                RecordingWorkset.Release(ticket);
+            }
+        }
+
+        [Fact]
+        public void Run_DeleteRecording_StoppedRecordingWithProvenanceOnly_IsDeleted()
+        {
+            string dir = FabricateOld(out string root);
+            ManifestStore.Update(dir, m => m.CaptureOwner = new Manifest.CaptureOwnerInfo { Host = Environment.MachineName, Pid = 4242, ProcessStartUtc = Now.AddDays(-400) });
+
+            var report = Housekeeper.Run(root, new HousekeepingSettings(), "test", () => false, Now);
+
+            Assert.False(Directory.Exists(dir));
+            Assert.Equal("done", report.Recordings.Single().Steps.Single().Outcome);
+        }
+
+        // ---- a missing recordings root still cleans captures (Review Gate on PR #236) -----------
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Run_NoRecordingsRoot_StillHandlesCaptures(bool reportOnly)
+        {
+            string root = Path.Combine(_temp, "Videos-never-created");
+            string pics = Path.Combine(_temp, "Pictures-AgentEyes");
+            Directory.CreateDirectory(pics);
+            string old = Path.Combine(pics, CaptureName(Now.ToLocalTime().AddDays(-8)));
+            File.WriteAllBytes(old, new byte[100]);
+
+            var report = Housekeeper.Run(root, new HousekeepingSettings { ReportOnly = reportOnly, CaptureFolders = new[] { pics } }, "test", () => false, Now);
+
+            Assert.Null(report.NotRun);
+            Assert.Single(report.Captures.Single().Steps);
+            Assert.Equal(reportOnly, File.Exists(old));
+        }
+
+        // ---- the Screenshots folder through a junction (Review Gate on PR #236) -----------------
+
+        [Fact]
+        public void Run_CaptureFolderIsAJunctionToTheProtectedFolder_IsRefused()
+        {
+            string root = Path.Combine(_temp, "Videos-AgentEyes");
+            string shots = Path.Combine(_temp, "Screenshots");
+            string alias = Path.Combine(_temp, "alias-to-screenshots");
+            Directory.CreateDirectory(shots);
+            string old = Path.Combine(shots, CaptureName(Now.ToLocalTime().AddDays(-30)));
+            File.WriteAllBytes(old, new byte[100]);
+            var mk = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{alias}\" \"{shots}\"")
+            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+            mk.WaitForExit();
+            Assert.True(Directory.Exists(Path.Combine(alias)), "the junction was not created");
+
+            try
+            {
+                var report = Housekeeper.Run(root, new HousekeepingSettings
+                {
+                    CaptureFolders = new[] { alias },
+                    ProtectedCaptureFolders = new[] { shots },
+                }, "test", () => false, Now);
+
+                Assert.True(File.Exists(old));
+                Assert.Contains(report.Captures, c => c.Skipped != null && c.Steps.Count == 0);
+            }
+            finally
+            {
+                Directory.Delete(alias); // removes the junction, never its target's contents
+            }
+        }
+
+        [Fact]
+        public void FolderIdentity_JunctionAndTarget_AreTheSameFolder()
+        {
+            string target = Path.Combine(_temp, "real");
+            string alias = Path.Combine(_temp, "alias");
+            Directory.CreateDirectory(target);
+            var mk = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{alias}\" \"{target}\"")
+            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+            mk.WaitForExit();
+            try
+            {
+                string? a = FolderIdentity.Resolve(alias, out _);
+                string? t = FolderIdentity.Resolve(target, out _);
+                Assert.NotNull(a);
+                Assert.True(HousekeepingCapturePlan.SameFolder(a!, t!), $"{a} vs {t}");
+            }
+            finally
+            {
+                Directory.Delete(alias);
+            }
+        }
+
+        // ---- an unreadable config never arms deletion (Review Gate on PR #236) ------------------
+
+        [Fact]
+        public void LoadFrom_UnreadableExistingConfig_TurnsCleanupOffAndKeepsTheFile()
+        {
+            string path = Path.Combine(_temp, "config.json");
+            File.WriteAllText(path, "{ \"HousekeepingEnabled\": false, \"HousekeepingKeepVideoDays\": 0, ");
+
+            var c = AgentEyes.App.Config.LoadFrom(path);
+
+            Assert.False(c.HousekeepingEnabled);
+            Assert.False(c.HousekeepingSettings().Enabled);
+            Assert.NotNull(c.LoadError);
+            Assert.Single(Directory.GetFiles(_temp, "config.json.unreadable-*"));
+        }
+
+        [Fact]
+        public void LoadFrom_NoFile_IsTheFreshDefaults()
+        {
+            var c = AgentEyes.App.Config.LoadFrom(Path.Combine(_temp, "absent.json"));
+
+            Assert.True(c.HousekeepingEnabled);
+            Assert.Null(c.LoadError);
+            Assert.Equal(AgentEyes.App.Config.CurrentHousekeepingDefaults, c.HousekeepingDefaultsVersion);
         }
 
         // ---- end to end over fabricated recordings (AC4 - AC7, AC9, AC10) -----------------------
@@ -432,8 +719,10 @@ namespace AgentEyes.Tests
             var after8 = FilesIn(d8);
             foreach (string gone in new[] { "recording.mp4", "recording.original.mp4", "system.original.wv", "raw.mp4.ffmpeg.log", "shots/frame_001.png" })
                 Assert.DoesNotContain(gone, after8);
-            foreach (string kept in new[] { "transcript.txt", "transcript.json", "thumb.jpg", "manifest.json", "walkthrough.html", "shots/region_200x100.png" })
+            foreach (string kept in new[] { "transcript.txt", "transcript.json", "thumb.jpg", "manifest.json", "walkthrough.html" })
                 Assert.Contains(kept, after8);
+            // Review Gate on PR #236: the screenshot taken during the recording goes at the large-file age.
+            Assert.DoesNotContain("shots/region_200x100.png", after8);
             var m8 = Manifest.Load(d8);
             Assert.Null(m8.VideoFile);
             Assert.Equal("A video", m8.Title);

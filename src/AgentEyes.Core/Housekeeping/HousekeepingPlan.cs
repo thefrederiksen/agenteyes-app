@@ -46,6 +46,11 @@ namespace AgentEyes.Housekeeping
         /// Delete one of AgentEyes' own Capture-tab screenshots (AgentEyes_*.png) once it has
         /// reached the large-file age (issue #235). Planned by <see cref="HousekeepingCapturePlan"/>.</summary>
         DeleteCapture,
+
+        /// <summary>
+        /// Delete the screenshots AgentEyes took DURING a recording (shots/region_*.png,
+        /// shots/monitorN_full.png) once it has reached the large-file age (issue #235).</summary>
+        DeleteScreenshots,
     }
 
     /// <summary>
@@ -154,6 +159,27 @@ namespace AgentEyes.Housekeeping
                     || name.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase));
         }
 
+        // The exact names AgentEyes writes for a screenshot taken DURING a recording
+        // (RecordingService and the CLI): shots/region_WxH.png, shots/region_XxY_WxH.png and
+        // shots/monitorN_full.png. Anchored; nothing else in shots/ matches.
+        private static readonly System.Text.RegularExpressions.Regex HandShotName = new(
+            @"^(region_\d+x\d+(_\d+x\d+)?|monitor\d+_full)\.png$",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// True for a screenshot AgentEyes itself took during a recording (issue #235): the large-file
+        /// age deletes these. Exact name shapes only, under shots/ - an image of any other name is
+        /// never matched.
+        /// </summary>
+        public static bool IsHandShotFile(string relativePath)
+        {
+            if (string.IsNullOrEmpty(relativePath)) return false;
+            string p = relativePath.Replace('\\', '/');
+            if (!p.StartsWith(FramesDirectory + "/", StringComparison.OrdinalIgnoreCase)) return false;
+            string name = p.Substring(FramesDirectory.Length + 1);
+            return HandShotName.IsMatch(name);
+        }
+
         /// <summary>
         /// The suffix of an ffmpeg log. These are progress output - one real recording's was 3.6 MB -
         /// and only the tail has ever been read, because that is where a failure is.
@@ -185,12 +211,17 @@ namespace AgentEyes.Housekeeping
         /// footprint ceiling can legitimately age a recording forward (see #55).</param>
         /// <param name="settings">What the pass is allowed to do.</param>
         /// <param name="skipReason">Set when the whole recording is exempt, for the report.</param>
+        /// <param name="trueAgeDays">The recording's REAL age when <paramref name="ageDays"/> was
+        /// advanced by the footprint ceiling; null when they are the same. The whole-recording delete
+        /// (issue #235) is keyed on this, never on an advanced age: the ceiling may take a recording's
+        /// large files early, but it must never delete a recording's transcript.</param>
         public static IReadOnlyList<HousekeepingStep> For(
             Manifest manifest,
             IReadOnlyDictionary<string, long> filesOnDisk,
             int ageDays,
             HousekeepingSettings settings,
-            out string? skipReason)
+            out string? skipReason,
+            int? trueAgeDays = null)
         {
             var steps = new List<HousekeepingStep>();
             skipReason = null;
@@ -217,20 +248,18 @@ namespace AgentEyes.Housekeeping
             // ---- The whole recording (issue #235) ---------------------------------------------
             // Past the whole-recording age the folder goes, transcript included - the owner's ruling
             // of 2026-11-28. It is checked right after the pin so nothing below plans work on a
-            // recording that is about to disappear. Two positive conditions besides the age: no
+            // recording that is about to disappear. One positive condition besides the age here: no
             // deferred mux (the raw files are then the recording and something is still owed on
-            // them), and no capture claim on the manifest (a claim means a process says it is still
-            // writing here). Either one leans to keep.
-            if (settings.DeleteRecordingDays > 0 && ageDays >= settings.DeleteRecordingDays)
+            // them). Manifest.CaptureOwner is NOT consulted - it is the durable provenance every
+            // recording keeps after its capture stops, not a liveness signal (Review Gate, PR #236).
+            // Liveness is the runner's job: it claims the directory, probes the capture lock and
+            // re-reads the manifest immediately before deleting (Housekeeper.ApplyDeleteRecording).
+            int wholeRecordingAge = trueAgeDays ?? ageDays;
+            if (settings.DeleteRecordingDays > 0 && wholeRecordingAge >= settings.DeleteRecordingDays)
             {
                 if (muxPending)
                 {
-                    skipReason = $"{ageDays} days old, but a deferred mux is still pending; not deleting";
-                    return steps;
-                }
-                if (manifest.CaptureOwner is not null)
-                {
-                    skipReason = $"{ageDays} days old, but the manifest still carries a capture claim; not deleting";
+                    skipReason = $"{wholeRecordingAge} days old, but a deferred mux is still pending; not deleting";
                     return steps;
                 }
 
@@ -241,7 +270,7 @@ namespace AgentEyes.Housekeeping
                     Kind = HousekeepingKind.DeleteRecording,
                     File = "",
                     Bytes = total,
-                    Reason = $"{ageDays} days old; the whole recording, transcript included, is deleted "
+                    Reason = $"{wholeRecordingAge} days old; the whole recording, transcript included, is deleted "
                            + $"after {settings.DeleteRecordingDays} days",
                 });
                 return steps;
@@ -326,6 +355,35 @@ namespace AgentEyes.Housekeeping
                     KeepBytes = settings.LogTailBytes,
                     Reason = "ffmpeg progress output; only the tail has diagnostic value",
                 });
+            }
+
+            // ---- The hand-taken screenshots (issue #235, Review Gate on PR #236) -------------------
+            // "Delete video, audio and screenshots after N days": past the large-file age the
+            // screenshots taken during a recording go too, not only the extracted frames. ONE step
+            // for the set. Only AgentEyes' own exact name shapes (IsHandShotFile); any other image in
+            // shots/ is left alone by construction.
+            if (largeFilesDue)
+            {
+                long shotBytes = 0;
+                int shotCount = 0;
+                foreach (var entry in filesOnDisk)
+                {
+                    if (!IsHandShotFile(entry.Key)) continue;
+                    shotBytes += entry.Value;
+                    shotCount++;
+                }
+
+                if (shotCount > 0)
+                {
+                    steps.Add(new HousekeepingStep
+                    {
+                        Kind = HousekeepingKind.DeleteScreenshots,
+                        File = FramesDirectory,
+                        Bytes = shotBytes,
+                        Reason = $"{shotCount} screenshot(s) taken during the recording, {ageDays} days old; "
+                               + $"screenshots go with the large files after {settings.KeepVideoDays} days",
+                    });
+                }
             }
 
             // ---- Tier 2: the extracted walkthrough frames --------------------------------------
