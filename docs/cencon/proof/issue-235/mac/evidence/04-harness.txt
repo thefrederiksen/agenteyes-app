@@ -1,11 +1,12 @@
-[harness] issue #235 macOS verification, 2026-11-28 17:18:49 -05:00
-[harness] pid=96710 os=Unix 26.5.2 arch=Arm64
+[guard] scratch ready and stamped: /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness
+[harness] issue #235 macOS verification, 2026-11-28 18:35:55 -05:00
+[harness] pid=26427 os=Unix 26.5.2 arch=Arm64
 [harness] runtime=.NET 8.0.34
 [harness] isMacOS=True
-[harness] redirected: LocalAppData root = /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/LocalAppData/AgentEyes
-[harness] redirected: recordings root   = /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Videos/AgentEyes
-[harness] redirected: Pictures          = /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures
-[harness] redirected: capture default   = /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes
+[harness] redirected: LocalAppData root = /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/LocalAppData/AgentEyes
+[harness] redirected: recordings root   = /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Videos/AgentEyes
+[harness] redirected: Pictures          = /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures
+[harness] redirected: capture default   = /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes
 
 ==== M1: the settings a macOS host gets with nothing configured ====
 Enabled=True ReportOnly=False KeepVideoDays=7 PreservedOriginalDays=7 DeleteRecordingDays=365 CaptureFolders=0 ProtectedCaptureFolders=0
@@ -38,13 +39,13 @@ RepairService as HeadlessHost wires it: ReportOnly=False KeepVideoDays=7 DeleteR
 [OK]   M2 the refusal names both ages
 
 ==== M3-M7: a fabricated library under the redirected recordings root ====
-this volume is case-INsensitive (Directory.Exists on an upper-cased spelling of /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes = True)
-CaptureFolders      = /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes | /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes | /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/LinkToSharedShots | /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/NeverCreated
-ProtectedCaptureFolders = /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/SharedShots
+this volume is case-INsensitive (Directory.Exists on an upper-cased spelling of /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes = True)
+CaptureFolders      = /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes | /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes | /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/LinkToSharedShots | /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/NeverCreated
+ProtectedCaptureFolders = /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/SharedShots
 
 ==== M8: the report-only pass (what the Storage tab's Preview button runs) ====
 trigger=mac-harness-preview reportOnly=True examined=8 yielded=False
-  8 recording(s), 18 action(s), would reclaim 198 MB
+  8 recording(s), 17 action(s), would reclaim 197 MB
   r364-video (364 d)
       planned DeleteLog raw.mp4.ffmpeg.log  41,000 B  ffmpeg progress output, 364 days old; logs go with the large files after 7 days
       planned DeletePreservedOriginal recording.original.mp4  12,600,000 B  preserved original, 364 days old; the comparison window is 7 days
@@ -67,12 +68,11 @@ trigger=mac-harness-preview reportOnly=True examined=8 yielded=False
       planned DeletePreservedOriginal recording.original.mp4  12,600,000 B  preserved original, 8 days old; the comparison window is 7 days
       planned DeletePreservedOriginal system.original.wv  12,800,000 B  preserved original, 8 days old; the comparison window is 7 days
       planned ExpireRecording recording.mp4  15,400,000 B  8 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days; 2 extracted frame(s) go with it
-  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes
-      planned DeleteCapture AgentEyes_2026-11-20_171849_1920x1080.png  250,000 B  an AgentEyes capture taken 8 days ago; captures go with the large files after 7 days
-      planned DeleteCapture AgentEyes_2026-11-21_171849_1600x900.png  200,000 B  an AgentEyes capture taken 7 days ago; captures go with the large files after 7 days
-  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/LinkToSharedShots
-      planned DeleteCapture AgentEyes_2026-10-19_171849_2560x1440.png  310,000 B  an AgentEyes capture taken 40 days ago; captures go with the large files after 7 days
-  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/NeverCreated  skipped: the folder does not exist yet
+  capture folder /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes
+      planned DeleteCapture AgentEyes_2026-11-20_183556_1920x1080.png  250,000 B  an AgentEyes capture taken 8 days ago; captures go with the large files after 7 days
+      planned DeleteCapture AgentEyes_2026-11-21_183556_1600x900.png  200,000 B  an AgentEyes capture taken 7 days ago; captures go with the large files after 7 days
+  capture folder /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/LinkToSharedShots  skipped: this is the Windows Screenshots folder, which other tools share; AgentEyes never cleans it
+  capture folder /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/NeverCreated  skipped: the folder does not exist yet
 
 [OK]   M8 the preview ran
 [OK]   M8 the preview is marked report-only
@@ -86,7 +86,7 @@ trigger=mac-harness-preview reportOnly=True examined=8 yielded=False
 
 ==== M3-M7, M9-M11: the real pass, on the settings a macOS host actually has ====
 trigger=mac-harness-apply reportOnly=False examined=8 yielded=False
-  8 recording(s), 18 action(s), reclaimed 198 MB
+  8 recording(s), 17 action(s), reclaimed 197 MB
   r364-video (364 d)
       done DeleteLog raw.mp4.ffmpeg.log  41,000 B  ffmpeg progress output, 364 days old; logs go with the large files after 7 days
       done DeletePreservedOriginal recording.original.mp4  12,600,000 B  preserved original, 364 days old; the comparison window is 7 days
@@ -109,17 +109,16 @@ trigger=mac-harness-apply reportOnly=False examined=8 yielded=False
       done DeletePreservedOriginal recording.original.mp4  12,600,000 B  preserved original, 8 days old; the comparison window is 7 days
       done DeletePreservedOriginal system.original.wv  12,800,000 B  preserved original, 8 days old; the comparison window is 7 days
       done ExpireRecording recording.mp4  15,400,000 B  8 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days; 2 extracted frame(s) go with it
-  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes
-      done DeleteCapture AgentEyes_2026-11-20_171849_1920x1080.png  250,000 B  an AgentEyes capture taken 8 days ago; captures go with the large files after 7 days
-      done DeleteCapture AgentEyes_2026-11-21_171849_1600x900.png  200,000 B  an AgentEyes capture taken 7 days ago; captures go with the large files after 7 days
-  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/LinkToSharedShots
-      done DeleteCapture AgentEyes_2026-10-19_171849_2560x1440.png  310,000 B  an AgentEyes capture taken 40 days ago; captures go with the large files after 7 days
-  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/NeverCreated  skipped: the folder does not exist yet
+  capture folder /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes
+      done DeleteCapture AgentEyes_2026-11-20_183556_1920x1080.png  250,000 B  an AgentEyes capture taken 8 days ago; captures go with the large files after 7 days
+      done DeleteCapture AgentEyes_2026-11-21_183556_1600x900.png  200,000 B  an AgentEyes capture taken 7 days ago; captures go with the large files after 7 days
+  capture folder /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/LinkToSharedShots  skipped: this is the Windows Screenshots folder, which other tools share; AgentEyes never cleans it
+  capture folder /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/NeverCreated  skipped: the folder does not exist yet
 
 [OK]   M3 the pass ran
 [OK]   M3 the pass is not marked report-only
 [OK]   M3 the pass reclaimed more than 0 bytes
-reclaimed 197.7 MB
+reclaimed 197.4 MB
 [OK]   M3 r008-video lost recording.mp4
 [OK]   M3 r008-video lost recording.original.mp4
 [OK]   M3 r008-video lost system.original.wv
@@ -160,22 +159,22 @@ r400-keep report: skipped=pinned: manifest Keep is true steps=0
 [OK]   M9 a .jpg with the capture stamp is kept
 [OK]   M9 another tool's screenshot is kept
 [OK]   M9 a capture inside a subfolder is kept
-[FAIL] M10 the 40-day capture in the protected folder survives
-[FAIL] M10 the protected folder is unchanged
-the symlinked alias: skipped= steps=1
-[FAIL] M10 the symlinked alias is refused as the protected folder
-[FAIL] M10 the symlinked alias deleted nothing
+[OK]   M10 the 40-day capture in the protected folder survives
+[OK]   M10 the protected folder is unchanged
+the symlinked alias: skipped=this is the Windows Screenshots folder, which other tools share; AgentEyes never cleans it steps=0
+[OK]   M10 the symlinked alias is refused as the protected folder
+[OK]   M10 the symlinked alias deleted nothing
 [OK]   M11 SameFolder is case-insensitive on macOS
 [OK]   M9 a capture folder that does not exist is reported, not skipped silently
 [OK]   M9 the same folder listed twice is cleaned once
 
 ==== M11: the protected folder named in a different case ====
-capture folder  = /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/CaseShots
-protected as    = /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/CASESHOTS
+capture folder  = /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/CaseShots
+protected as    = /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/CASESHOTS
 trigger=mac-harness-case reportOnly=False examined=6 yielded=False
   6 recording(s), 0 action(s), reclaimed 0 MB
   r400-keep (400 d)  skipped: pinned: manifest Keep is true
-  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/CaseShots  skipped: this is the Windows Screenshots folder, which other tools share; AgentEyes never cleans it
+  capture folder /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/CaseShots  skipped: this is the Windows Screenshots folder, which other tools share; AgentEyes never cleans it
 
 [OK]   M11 the folder is refused although the protected list spells it differently
 [OK]   M11 the 30-day capture in it survives
@@ -184,9 +183,9 @@ trigger=mac-harness-case reportOnly=False examined=6 yielded=False
 trigger=mac-harness-apply-2 reportOnly=False examined=6 yielded=False
   6 recording(s), 0 action(s), reclaimed 0 MB
   r400-keep (400 d)  skipped: pinned: manifest Keep is true
-  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes
-  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/LinkToSharedShots
-  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/NeverCreated  skipped: the folder does not exist yet
+  capture folder /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes
+  capture folder /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/LinkToSharedShots  skipped: this is the Windows Screenshots folder, which other tools share; AgentEyes never cleans it
+  capture folder /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/NeverCreated  skipped: the folder does not exist yet
 
 [OK]   M12 the second pass reclaimed nothing
 [OK]   M12 the second pass changed no recording
@@ -200,6 +199,41 @@ trigger=mac-harness-off reportOnly=False examined=0 yielded=False
 [OK]   M13 a disabled pass says why it did not run
 [OK]   M13 a disabled pass changed nothing
 
-[harness] scratch root kept for inspection: /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness
+==== M14: the harness's own delete guard refuses every real folder ====
+  the real recordings root: /Users/<user>/Movies/AgentEyes (exists: True)
+    -> REFUSED: the scratch path /Users/<user>/Movies/AgentEyes is one of this user's real data folders, or a parent or a child of one (/Users/<user>/Movies). This harness deletes its scratch directory whole, so it does not accept a path that could be a real one. Name a path under $TMPDIR instead.
+[OK]   M14 the guard refuses the real recordings root
+[OK]   M14 the real recordings root is still there after the refusal
+  the real captures folder: /Users/<user>/Pictures/AgentEyes (exists: False)
+    -> REFUSED: the scratch path /Users/<user>/Pictures/AgentEyes is one of this user's real data folders, or a parent or a child of one (/Users/<user>/Pictures). This harness deletes its scratch directory whole, so it does not accept a path that could be a real one. Name a path under $TMPDIR instead.
+[OK]   M14 the guard refuses the real captures folder
+[OK]   M14 the real captures folder is still there after the refusal
+  the real application-support folder: /Users/<user>/Library/Application Support/AgentEyes (exists: True)
+    -> REFUSED: the scratch path /Users/<user>/Library/Application Support/AgentEyes is one of this user's real data folders, or a parent or a child of one (/Users/<user>/Library/Application Support). This harness deletes its scratch directory whole, so it does not accept a path that could be a real one. Name a path under $TMPDIR instead.
+[OK]   M14 the guard refuses the real application-support folder
+[OK]   M14 the real application-support folder is still there after the refusal
+  the home directory: /Users/<user> (exists: True)
+    -> REFUSED: the scratch path /Users/<user> is one of this user's real data folders, or a parent or a child of one (/Users/<user>/Movies). This harness deletes its scratch directory whole, so it does not accept a path that could be a real one. Name a path under $TMPDIR instead.
+[OK]   M14 the guard refuses the home directory
+[OK]   M14 the home directory is still there after the refusal
+  a parent of the home directory: /Users (exists: True)
+    -> REFUSED: the scratch path /Users is one of this user's real data folders, or a parent or a child of one (/Users/<user>/Movies). This harness deletes its scratch directory whole, so it does not accept a path that could be a real one. Name a path under $TMPDIR instead.
+[OK]   M14 the guard refuses a parent of the home directory
+[OK]   M14 a parent of the home directory is still there after the refusal
+  the volume root: / (exists: True)
+    -> REFUSED: the scratch path / is this user's home directory or the volume root, or a parent of one (/). This harness deletes its scratch directory whole, so it does not accept a path that could be a real one. Name a path under $TMPDIR instead.
+[OK]   M14 the guard refuses the volume root
+[OK]   M14 the volume root is still there after the refusal
+  an existing directory with no stamp: /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/not-ours
+    -> REFUSED: /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/not-ours exists and does not carry this harness's stamp file (.agenteyes-mac-proof-scratch), so it holds something this harness did not create. It will NOT be deleted. Remove it yourself, or name a scratch path that does not exist yet.
+[OK]   M14 the guard refuses a directory it did not stamp
+[OK]   M14 the file in that directory is still there
+[OK]   M14 --remove-scratch refuses it too
+[guard] scratch ready and stamped: /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/guard-reset
+[guard] deleted the stamped scratch directory an earlier run left: /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/guard-reset
+[guard] scratch ready and stamped: /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/guard-reset
+[OK]   M14 a directory the guard stamped is reset whole on the next run
 
-[harness] RESULT: 4 of 80 check(s) FAILED
+[harness] scratch root kept for inspection: /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness
+
+[harness] RESULT: all 96 check(s) PASS

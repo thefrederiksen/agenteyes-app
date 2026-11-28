@@ -1,8 +1,23 @@
---- the installed recorder service ---
-57124 07-19:50:06 /Users/<user>/Library/Application Support/AgentEyes/bin/agenteyes serve
+--- the installed recorder service, as a process ---
+  57124 07-21:07:05 /Users/<user>/Library/Application Support/AgentEyes/bin/agenteyes serve
 
---- what its housekeeping pass is doing today (its own log, read only) ---
-17:18:50.028 [pid 96729] [INFO] [Housekeeper] Run: trigger=cli, reportOnly=True, root=/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T//agenteyes-235-mac/cli-root
-17:18:50.074 [pid 96729] [INFO] [Housekeeper] Run: trigger=cli done - 4 recording(s), 8 action(s), would reclaim 78 MB
-17:18:50.147 [pid 96733] [INFO] [Housekeeper] Run: trigger=cli --apply, reportOnly=False, root=/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T//agenteyes-235-mac/cli-root
-17:18:50.265 [pid 96733] [INFO] [Housekeeper] Run: trigger=cli --apply done - 4 recording(s), 5 action(s), reclaimed 78 MB
+--- the version of the installed build, from its own deps.json ---
+  agenteyes 1.12.0
+
+--- its housekeeping pass, from its own log: trigger=repair-pass lines ONLY, so this
+    proof run's own CLI passes (trigger=cli) cannot be read as the service's ---
+  log file: /Users/<user>/Library/Application Support/AgentEyes/logs/AgentEyes-20261128.log
+  pass starts today: 74
+  reportOnly on every one of them: True
+  root on every one of them      : /Users/<user>/Movies/AgentEyes
+  written by pid(s)              : 57124
+  the running service's pid(s)   : 57124
+
+  first two and the last, verbatim (the 'done' lines are left out on purpose: they carry
+  the real library's recording count and byte totals):
+    00:14:07.149 [pid 57124] [INFO] [Housekeeper] Run: trigger=repair-pass, reportOnly=True, root=/Users/<user>/Movies/AgentEyes
+    00:29:07.147 [pid 57124] [INFO] [Housekeeper] Run: trigger=repair-pass, reportOnly=True, root=/Users/<user>/Movies/AgentEyes
+    18:29:07.289 [pid 57124] [INFO] [Housekeeper] Run: trigger=repair-pass, reportOnly=True, root=/Users/<user>/Movies/AgentEyes
+
+  gaps between consecutive starts: 73, min 15.0 min, max 15.0 min
+  [OK] the INSTALLED service (pid 57124) ran the housekeeping pass 74 times today, 15 minutes apart, reportOnly=True, against its own recordings root

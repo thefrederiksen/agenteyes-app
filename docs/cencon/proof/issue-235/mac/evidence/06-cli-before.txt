@@ -1,3 +1,4 @@
+./.agenteyes-mac-proof-scratch
 ./r006-video/manifest.json
 ./r006-video/raw.mp4.ffmpeg.log
 ./r006-video/recording.mp4

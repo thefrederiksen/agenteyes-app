@@ -1,16 +1,32 @@
 #!/usr/bin/env bash
 # Issue #235 - the macOS verification run, start to finish. One command, no arguments.
 #
-# It regenerates every file in evidence/ from the checkout it is run in, so the proof can be
-# re-taken rather than believed. Nothing outside the scratch directory is written: the harness
-# redirects every AgentEyes data folder before any path is resolved, and the CLI runs are pointed at
-# a fabricated root with an explicit positional argument.
+# It regenerates EVERY file in evidence/ from the checkout it is run in, so the proof can be
+# re-taken rather than believed: the directory is emptied first, so a file left by an older run
+# cannot be carried forward as though this run had produced it.
 #
 #   usage: docs/cencon/proof/issue-235/mac/run-mac-proof.sh [scratch-dir]
 #
-# Exit 0 only when the macOS gate (build + tests/AgentEyes.Tests.Mac) and all of the harness's
-# checks pass. The two read-only surveys of the machine's own installed service are recorded
-# whatever they say - they are measurements, not checks.
+# Nothing outside the scratch directory is written. Three things keep that true, and the first is
+# the one the Review Gate's finding on PR #242 was about:
+#
+#   * This script never deletes a path it was given. Every scratch directory is created and removed
+#     by the harness's own delete guard (--prepare-scratch / --remove-scratch), which refuses a path
+#     that is, holds or sits inside one of the user's real folders, and refuses to empty a directory
+#     it did not stamp. The guard runs BEFORE the isolation redirect, because a redirect cannot
+#     protect a path that was already deleted on the way to installing it. The guard's own refusals
+#     are checks M14 in evidence/04.
+#   * The harness redirects every AgentEyes data folder into the scratch directory before any path
+#     is resolved.
+#   * The CLI runs are pointed at a fabricated root with an explicit positional argument.
+#
+# The one disclosed side effect: a CLI run still appends ordinary log lines to the real
+# ~/Library/Application Support/AgentEyes/logs, because overriding HOME does not move .NET's special
+# folders on macOS. It writes no recording and no capture there. This is also why the service
+# measurement below reads only trigger=repair-pass lines, and why it is taken BEFORE the CLI runs.
+#
+# Exit 0 only when the macOS gate (build + tests/AgentEyes.Tests.Mac), the expected number of
+# harness checks, and the installed-service measurement all pass.
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -20,11 +36,12 @@ out="$here/evidence"
 dotnet="${DOTNET:-$HOME/.dotnet/dotnet}"
 command -v dotnet >/dev/null 2>&1 && dotnet="$(command -v dotnet)"
 
-mkdir -p "$out"
-rm -rf "$scratch"
-mkdir -p "$scratch/cli-home"
-fail=0
+# The number of checks the harness is expected to run. It is written down HERE on purpose: the gate
+# below demands this exact count, so a check that stops running - or a sweep that silently finds
+# nothing to check - fails the run instead of reporting "all N pass" with a smaller N.
+expected_checks=96
 
+fail=0
 say() { echo; echo "######## $* ########"; }
 
 # Everything written here is published on a public repository, so the owner's home path is replaced
@@ -34,6 +51,15 @@ say() { echo; echo "######## $* ########"; }
 home_placeholder="/Users""/<user>"
 scrub() { sed -e "s|$HOME|$home_placeholder|g"; }
 
+# evidence/ is this script's own output directory inside the repository, and it is emptied so that
+# every file in it comes from THIS run. It is the only directory this script removes, it is named by
+# this script rather than by the caller, and git holds the previous contents.
+case "$out" in
+  */docs/cencon/proof/issue-235/mac/evidence) rm -rf "$out" ;;
+  *) echo "[FAIL] refusing to empty an unexpected evidence directory: $out"; exit 1 ;;
+esac
+mkdir -p "$out"
+
 say "0. the machine"
 {
   echo "date:    $(date '+%Y-%m-%d %H:%M:%S %z')"
@@ -42,10 +68,23 @@ say "0. the machine"
   echo "dotnet:  $("$dotnet" --version)"
   echo "commit:  $(cd "$repo" && git rev-parse HEAD)"
   echo "branch:  $(cd "$repo" && git rev-parse --abbrev-ref HEAD)"
+  # The product code under test is main. The commit above is this proof branch, which carries only
+  # documents - so it is the line below that says which build of the product was measured.
+  echo "main:    $(cd "$repo" && git rev-parse origin/main 2>/dev/null || echo '(no origin/main)')"
+  echo "tree:    $(cd "$repo" && git status --porcelain | wc -l | tr -d ' ') modified or untracked path(s) at the time of the run"
 } | scrub | tee "$out/00-machine.txt"
 
-say "1. the macOS gate: build AgentEyes.Core (net8.0) and run tests/AgentEyes.Tests.Mac"
-"$dotnet" build "$repo/src/AgentEyes.Core/AgentEyes.Core.csproj" -c Release -f net8.0 2>&1 \
+say "1. MEASUREMENT (read-only): the service installed on this machine, taken BEFORE the CLI runs"
+python3 -I "$here/survey-service.py" 2>&1 | scrub | tee "$out/11-installed-service.txt"
+grep -q "\[OK\] the INSTALLED service" "$out/11-installed-service.txt" \
+  || { echo "[FAIL] the installed service's own periodic pass is not evidenced by this run"; fail=1; }
+
+python3 -I "$here/survey-library.py" 2>&1 | scrub | tee "$out/12-library-survey.txt"
+
+say "2. the macOS gate: build AgentEyes.Core (net8.0) and run tests/AgentEyes.Tests.Mac"
+# --no-incremental on purpose: an up-to-date build prints "Build succeeded" without compiling a
+# line, which is not evidence that this checkout compiles.
+"$dotnet" build "$repo/src/AgentEyes.Core/AgentEyes.Core.csproj" -c Release -f net8.0 --no-incremental 2>&1 \
   | scrub | tee "$out/01-core-build.txt"
 grep -q "Build succeeded" "$out/01-core-build.txt" || { echo "[FAIL] AgentEyes.Core did not build"; fail=1; }
 
@@ -53,21 +92,24 @@ grep -q "Build succeeded" "$out/01-core-build.txt" || { echo "[FAIL] AgentEyes.C
   | scrub | tee "$out/02-mac-tests.txt"
 grep -qE "^Passed!" "$out/02-mac-tests.txt" || { echo "[FAIL] the macOS test suite is not green"; fail=1; }
 
-say "2. the harness"
+say "3. the harness, and the scratch directory its delete guard creates"
 "$dotnet" build "$here/harness/MacStorageHarness.csproj" -c Release 2>&1 | scrub | tail -5
 harness="$here/harness/bin/Release/net8.0/AgentEyes.Tests.Mac.dll"
+"$dotnet" "$harness" --prepare-scratch "$scratch" || { echo "[FAIL] the delete guard refused the scratch path"; exit 1; }
+mkdir -p "$scratch/cli-home"
 
-say "3. where macOS puts things (path resolution only - nothing is read or written)"
+say "4. where macOS puts things (path resolution only - nothing is read or written)"
 "$dotnet" "$harness" --real-paths 2>&1 | scrub | tee "$out/03-real-paths.txt"
 
-say "4. the 80 checks, in a redirected scratch library"
+say "5. the $expected_checks checks, in a redirected scratch library"
 "$dotnet" "$harness" "$scratch/harness" 2>&1 | scrub | tee "$out/04-harness.txt"
-grep -q "RESULT: all" "$out/04-harness.txt" || { echo "[FAIL] a harness check failed"; fail=1; }
+grep -qxF "[harness] RESULT: all $expected_checks check(s) PASS" "$out/04-harness.txt" \
+  || { echo "[FAIL] the harness did not report exactly $expected_checks passing checks"; fail=1; }
 for f in listing-1-before.txt listing-2-after.txt preview-report.txt apply-report.txt; do
   [ -f "$scratch/harness/out/$f" ] && scrub < "$scratch/harness/out/$f" > "$out/05-$f"
 done
 
-say "5. the shipped CLI: agenteyes housekeep on macOS"
+say "6. the shipped CLI: agenteyes housekeep on macOS"
 cli="$repo/src/AgentEyes.Core/bin/Release/net8.0/agenteyes.dll"
 "$dotnet" "$harness" --fabricate "$scratch/cli-root" 2>&1 | scrub
 (cd "$scratch/cli-root" && find . -type f | sort) | scrub > "$out/06-cli-before.txt"
@@ -86,7 +128,7 @@ cli="$repo/src/AgentEyes.Core/bin/Release/net8.0/agenteyes.dll"
 (cd "$scratch/cli-root" && find . -type f | sort) | scrub > "$out/08-cli-after.txt"
 diff "$out/06-cli-before.txt" "$out/08-cli-after.txt" > "$out/09-cli-diff.txt"
 
-say "6. PROBE: FolderIdentity on macOS, under a canonical base and under the ordinary temp base"
+say "7. PROBE: FolderIdentity on macOS, under a canonical base and under the ordinary temp base"
 {
   echo "=== a canonical base: /private/tmp ==="
   "$dotnet" "$harness" --probe-identity "/private/tmp/agenteyes-235-identity" 2>&1
@@ -97,30 +139,15 @@ say "6. PROBE: FolderIdentity on macOS, under a canonical base and under the ord
   echo "=== the two symlinks every Mac has ==="
   ls -ld /var /tmp
 } | scrub | tee "$out/06b-probe-folder-identity.txt"
-rm -rf /private/tmp/agenteyes-235-identity
+"$dotnet" "$harness" --remove-scratch "/private/tmp/agenteyes-235-identity" | scrub
 
-say "7. PROBE: what the large-file tier does to a recording with no transcript"
+say "8. PROBE: what the large-file tier does to a recording with no transcript"
 "$dotnet" "$harness" --probe-untranscribed "$scratch/probe" 2>&1 | scrub | tee "$out/10-probe-untranscribed.txt"
-
-say "8. SURVEY (read-only): this machine's own library and its running service"
-{
-  echo "--- the installed recorder service ---"
-  ps -o pid,etime,command -ax | grep "agenteyes serve" | grep -v grep || echo "(not running)"
-  echo
-  echo "--- what its housekeeping pass is doing today (its own log, read only) ---"
-  log="$HOME/Library/Application Support/AgentEyes/logs/AgentEyes-$(date +%Y%m%d).log"
-  if [ -f "$log" ]; then
-    grep "\[Housekeeper\] Run:" "$log" | tail -4
-  else
-    echo "(no log for today at the installed data folder)"
-  fi
-} 2>&1 | scrub | tee "$out/11-installed-service.txt"
-
-python3 -I "$here/survey-library.py" 2>&1 | scrub | tee "$out/12-library-survey.txt"
 
 say "result"
 if [ "$fail" -eq 0 ]; then
-  echo "[OK] the macOS gate and every harness check passed. Evidence in $out"
+  echo "[OK] the macOS gate, all $expected_checks harness checks and the service measurement passed."
+  echo "     Evidence in $out"
 else
   echo "[FAIL] something above did not pass. Evidence in $out"
 fi

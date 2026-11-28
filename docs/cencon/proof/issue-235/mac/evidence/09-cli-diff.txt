@@ -1,11 +1,11 @@
-14,19d13
+15,20d14
 < ./r008-video/raw.mp4.ffmpeg.log
 < ./r008-video/recording.mp4
 < ./r008-video/recording.original.mp4
 < ./r008-video/shots/frame_001.png
 < ./r008-video/shots/frame_002.png
 < ./r008-video/system.original.wv
-25,36d18
+26,37d19
 < ./r366-video/manifest.json
 < ./r366-video/raw.mp4.ffmpeg.log
 < ./r366-video/recording.mp4

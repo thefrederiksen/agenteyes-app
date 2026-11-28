@@ -92,14 +92,14 @@ r400-keep/transcript.txt  4,000
 r400-keep/walkthrough.html  77
 
 == Pictures/AgentEyes ==
-AGENTEYES_2026-11-19_171849_1920x1080.png  80,000
-AgentEyes_2026-11-20_171849_1920x1080.jpg  70,000
-AgentEyes_2026-11-20_171849_1920x1080.png  250,000
-AgentEyes_2026-11-21_171849_1600x900.png  200,000
-AgentEyes_2026-11-22_171849_1280x720.png  150,000
-holiday-AgentEyes_2026-11-20_171849_1920x1080.png  90,000
+AGENTEYES_2026-11-19_183556_1920x1080.png  80,000
+AgentEyes_2026-11-20_183556_1920x1080.jpg  70,000
+AgentEyes_2026-11-20_183556_1920x1080.png  250,000
+AgentEyes_2026-11-21_183556_1600x900.png  200,000
+AgentEyes_2026-11-22_183556_1280x720.png  150,000
+holiday-AgentEyes_2026-11-20_183556_1920x1080.png  90,000
 not-agenteyes-holiday.png  50,000
-subfolder/AgentEyes_2026-11-20_171849_1920x1080.png  60,000
+subfolder/AgentEyes_2026-11-20_183556_1920x1080.png  60,000
 
 == the protected folder ==
-AgentEyes_2026-10-19_171849_2560x1440.png  310,000
+AgentEyes_2026-10-19_183556_2560x1440.png  310,000

@@ -1,9 +1,12 @@
   Determining projects to restore...
   All projects are up-to-date for restore.
+/Users/<user>/ReposFred/agenteyes-mac235/src/AgentEyes.Core/AlwaysOn/AlwaysOnEngine.cs(901,47): warning CS8602: Dereference of a possibly null reference. [/Users/<user>/ReposFred/agenteyes-mac235/src/AgentEyes.Core/AgentEyes.Core.csproj::TargetFramework=net8.0]
   AgentEyes.Core -> /Users/<user>/ReposFred/agenteyes-mac235/src/AgentEyes.Core/bin/Release/net8.0/agenteyes.dll
 
 Build succeeded.
-    0 Warning(s)
+
+/Users/<user>/ReposFred/agenteyes-mac235/src/AgentEyes.Core/AlwaysOn/AlwaysOnEngine.cs(901,47): warning CS8602: Dereference of a possibly null reference. [/Users/<user>/ReposFred/agenteyes-mac235/src/AgentEyes.Core/AgentEyes.Core.csproj::TargetFramework=net8.0]
+    1 Warning(s)
     0 Error(s)
 
-Time Elapsed 00:00:00.12
+Time Elapsed 00:00:00.43

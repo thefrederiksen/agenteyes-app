@@ -1,3 +1,4 @@
+[guard] scratch ready and stamped: /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/probe
 BEFORE:
 u008-audio/audio.wav  2,300,000
 u008-audio/manifest.json  459

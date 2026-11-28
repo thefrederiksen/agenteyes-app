@@ -9,16 +9,28 @@
 // settings, so the pass runs on the Core defaults. This harness exercises all of them on macOS,
 // against the real AgentEyes.Core assembly.
 //
-// Isolation: before anything in the process resolves a path, every AgentEyes data folder
-// (LocalAppData, Videos, Pictures) is redirected into a scratch folder with the test host's own
-// mechanism, AppDataPaths.RedirectForThisProcess, which throws if any path was handed out first.
-// The owner's real library - 94 recordings in ~/Movies/AgentEyes on this machine - is never
-// enumerated, let alone written to. The only reads of real paths are in --real-paths mode below,
-// which resolves path STRINGS and does no I/O at all.
+// Isolation, in the order it has to happen:
+//
+//   1. The scratch path goes through PrepareScratch - the delete guard at the bottom of this file.
+//      It refuses a path that is, holds or sits inside one of this user's real folders, and refuses
+//      to empty a directory this harness did not stamp. It runs FIRST because a redirect cannot
+//      protect a path that was already deleted on the way to installing it.
+//   2. Every AgentEyes data folder (LocalAppData, Videos, Pictures) is then redirected into that
+//      scratch folder with the product's own AppDataPaths.RedirectForThisProcess, which throws if
+//      any path was handed out beforehand.
+//
+// The real library is never enumerated, let alone written to. The only reads of real paths are in
+// --real-paths mode below, which resolves path STRINGS and does no I/O at all, and in the guard,
+// which resolves the folders it protects.
 //
 // Usage:
-//   AgentEyes.Tests.Mac --real-paths        print the real macOS paths (no I/O, nothing touched)
-//   AgentEyes.Tests.Mac <scratch-root>      run every check in a redirected scratch folder
+//   AgentEyes.Tests.Mac --real-paths               the real macOS paths (no I/O, nothing touched)
+//   AgentEyes.Tests.Mac <scratch-root>             every check, in a redirected scratch folder
+//   AgentEyes.Tests.Mac --fabricate <root>         a library for the shipped CLI to be pointed at
+//   AgentEyes.Tests.Mac --probe-identity <dir>     FolderIdentity on a symlinked alias
+//   AgentEyes.Tests.Mac --probe-untranscribed <d>  the large-file tier on an untranscribed recording
+//   AgentEyes.Tests.Mac --prepare-scratch <dir>    create and stamp a scratch directory (guarded)
+//   AgentEyes.Tests.Mac --remove-scratch <dir>     remove a scratch directory this harness stamped
 using System.Globalization;
 using System.Text;
 using AgentEyes;
@@ -31,21 +43,42 @@ internal static class Program
     private static int _failures;
     private static int _checks;
 
+    /// <summary>
+    /// A refusal from the delete guard, or a redirect the product itself rejected, is a one-line
+    /// message and exit code 3 - not a stack trace. Both are the instrument working, and the runner
+    /// script asserts the refusal, so it has to be readable.
+    /// </summary>
     private static int Main(string[] args)
+    {
+        try
+        {
+            return Dispatch(args);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        {
+            Console.Error.WriteLine("[harness] " + ex.Message);
+            return 3;
+        }
+    }
+
+    private static int Dispatch(string[] args)
     {
         if (args.Length == 1 && args[0] == "--real-paths") return RealPaths();
         if (args.Length == 2 && args[0] == "--fabricate") return FabricateOnly(args[1]);
         if (args.Length == 2 && args[0] == "--probe-untranscribed") return ProbeUntranscribed(args[1]);
         if (args.Length == 2 && args[0] == "--probe-identity") return ProbeIdentity(args[1]);
+        if (args.Length == 2 && args[0] == "--prepare-scratch") return PrepareScratchOnly(args[1]);
+        if (args.Length == 2 && args[0] == "--remove-scratch") return RemoveScratchOnly(args[1]);
         if (args.Length != 1)
         {
-            Console.Error.WriteLine("usage: AgentEyes.Tests.Mac (--real-paths | --fabricate <root> | <scratch-root>)");
+            Console.Error.WriteLine(
+                "usage: AgentEyes.Tests.Mac (--real-paths | --fabricate <root> | --probe-identity <dir>"
+                + " | --probe-untranscribed <dir> | --prepare-scratch <dir> | --remove-scratch <dir>"
+                + " | <scratch-root>)");
             return 2;
         }
 
-        string scratch = Path.GetFullPath(args[0]);
-        if (Directory.Exists(scratch)) Directory.Delete(scratch, recursive: true);
-        Directory.CreateDirectory(scratch);
+        string scratch = PrepareScratch(args[0]);
 
         AppDataPaths.RedirectForThisProcess(
             Path.Combine(scratch, "LocalAppData"),
@@ -109,9 +142,7 @@ internal static class Program
     /// </summary>
     private static int FabricateOnly(string root)
     {
-        root = Path.GetFullPath(root);
-        if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
-        Directory.CreateDirectory(root);
+        root = PrepareScratch(root);
         DateTime now = DateTime.UtcNow;
         Fabricate(root, "r006-video", now.AddDays(-6));
         Fabricate(root, "r008-video", now.AddDays(-8));
@@ -136,10 +167,9 @@ internal static class Program
     /// </summary>
     private static int ProbeIdentity(string baseDir)
     {
-        baseDir = Path.GetFullPath(baseDir);
+        baseDir = PrepareScratch(baseDir);
         string real = Path.Combine(baseDir, "SharedShots");
         string link = Path.Combine(baseDir, "LinkToSharedShots");
-        if (Directory.Exists(link)) Directory.Delete(link);
         Directory.CreateDirectory(real);
         Directory.CreateSymbolicLink(link, real);
 
@@ -168,14 +198,12 @@ internal static class Program
     /// 'transcribed' flag - but the expiry condition does not consult it. This prints what really
     /// happens, so the answer is measured rather than read off the source.
     ///
-    /// It matters most on macOS: this machine's recorder service reports 81 recordings pending
-    /// transcription, and macOS has no Storage tab to raise the age or turn the pass off.
+    /// It matters most on macOS, where there is no Storage tab to raise the age or turn the pass off.
+    /// What it means for the recordings really on this machine is measured by survey-library.py.
     /// </summary>
     private static int ProbeUntranscribed(string scratch)
     {
-        scratch = Path.GetFullPath(scratch);
-        if (Directory.Exists(scratch)) Directory.Delete(scratch, recursive: true);
-        Directory.CreateDirectory(scratch);
+        scratch = PrepareScratch(scratch);
         AppDataPaths.RedirectForThisProcess(
             Path.Combine(scratch, "LocalAppData"),
             Path.Combine(scratch, "Videos"),
@@ -533,6 +561,66 @@ internal static class Program
         Check("M13 a disabled pass says why it did not run", offReport.NotRun is not null);
         Check("M13 a disabled pass changed nothing", ListTree(root) == libraryAfter && ListTree(pics) == picsAfter);
 
+        // ---- M14: the delete guard this harness itself runs behind ------------------------
+        // Review Gate on PR #242: every mode used to delete a caller-supplied path BEFORE the
+        // isolation redirect was installed, so the documented optional scratch argument could name
+        // the real recordings root and erase it. The guard now runs first. These checks are here,
+        // inside the one command that re-takes the proof, because a guard nobody has watched refuse
+        // anything is not a guard - and the folders it refuses are the REAL ones, resolved live:
+        // GetFolderPath does not consult the redirect, which is exactly why the guard can protect
+        // them from a process that is otherwise fully redirected.
+        Say("");
+        Say("==== M14: the harness's own delete guard refuses every real folder ====");
+        foreach (var (what, path) in new (string What, string Path)[]
+                 {
+                     ("the real recordings root", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), AppDataPaths.ProductFolder)),
+                     ("the real captures folder", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures, Environment.SpecialFolderOption.DoNotVerify), AppDataPaths.ProductFolder)),
+                     ("the real application-support folder", Path.Combine(AppDataPaths.MachineLocalAppData, AppDataPaths.ProductFolder)),
+                     ("the home directory", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)),
+                     ("a parent of the home directory", Path.GetDirectoryName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))!),
+                     ("the volume root", "/"),
+                 })
+        {
+            bool thereBefore = Directory.Exists(path);
+            string? guardRefusal = null;
+            try { PrepareScratch(path); }
+            catch (InvalidOperationException ex) { guardRefusal = ex.Message; }
+            Say($"  {what}: {path} (exists: {thereBefore})");
+            Say($"    -> {guardRefusal ?? "NOT REFUSED - the guard let it through"}");
+            Check($"M14 the guard refuses {what}",
+                guardRefusal is not null && guardRefusal.StartsWith("REFUSED:", StringComparison.Ordinal));
+            Check($"M14 {what} is still there after the refusal", Directory.Exists(path) == thereBefore);
+        }
+
+        // A directory the guard did not stamp is somebody's data: refused whole, not emptied.
+        string unstamped = Path.Combine(scratch, "not-ours");
+        Directory.CreateDirectory(unstamped);
+        File.WriteAllText(Path.Combine(unstamped, "somebody-elses.txt"), "data this harness did not create");
+        string? stampRefusal = null;
+        try { PrepareScratch(unstamped); }
+        catch (InvalidOperationException ex) { stampRefusal = ex.Message; }
+        Say($"  an existing directory with no stamp: {unstamped}");
+        Say($"    -> {stampRefusal ?? "NOT REFUSED - the guard emptied it"}");
+        Check("M14 the guard refuses a directory it did not stamp",
+            stampRefusal is not null && stampRefusal.Contains(ScratchStamp, StringComparison.Ordinal));
+        Check("M14 the file in that directory is still there",
+            File.Exists(Path.Combine(unstamped, "somebody-elses.txt")));
+        string? removeRefusal = null;
+        try { RemoveScratchOnly(unstamped); }
+        catch (InvalidOperationException ex) { removeRefusal = ex.Message; }
+        Check("M14 --remove-scratch refuses it too",
+            removeRefusal is not null && File.Exists(Path.Combine(unstamped, "somebody-elses.txt")));
+
+        // And the guard still lets the harness do its job: a directory it stamped is reset whole.
+        string ours = Path.Combine(scratch, "guard-reset");
+        PrepareScratch(ours);
+        File.WriteAllText(Path.Combine(ours, "left-over.txt"), "from an earlier run");
+        PrepareScratch(ours);
+        Check("M14 a directory the guard stamped is reset whole on the next run",
+            Directory.Exists(ours)
+            && !File.Exists(Path.Combine(ours, "left-over.txt"))
+            && File.Exists(Path.Combine(ours, ScratchStamp)));
+
         Say("");
         Say($"[harness] scratch root kept for inspection: {scratch}");
     }
@@ -671,6 +759,220 @@ internal static class Program
         section.Split('\n').Any(l => l.Split("  ")[0].EndsWith("/" + rel, StringComparison.Ordinal));
 
     // ---- output --------------------------------------------------------------------------------
+
+    // ===================================================================================
+    //  THE DELETE GUARD - every mode above goes through it before anything is removed.
+    // ===================================================================================
+
+    /// <summary>The file this harness drops in a scratch directory it created, so a later run can
+    /// tell its own scratch from somebody's data BEFORE it deletes anything.</summary>
+    private const string ScratchStamp = ".agenteyes-mac-proof-scratch";
+
+    /// <summary>How many symbolic links one path may lead through before the walk gives up.</summary>
+    private const int MaxLinksFollowed = 64;
+
+    /// <summary>
+    /// The only place this harness creates a scratch directory, and the only place it deletes
+    /// anything. It runs BEFORE the isolation redirect, because the redirect cannot protect a path
+    /// that is already deleted on the way to installing it - which was the defect the Review Gate
+    /// found in PR #242: every mode took a caller-supplied path and recursively deleted it first, so
+    /// naming the real recordings root as the documented optional scratch argument erased the real
+    /// library before AppDataPaths could refuse anything.
+    ///
+    /// Two conditions, both of which must hold, and neither of which is an absence:
+    ///
+    /// 1. The path is not one of this user's real folders, inside one, or a parent of one. The real
+    ///    folders are resolved HERE, with Environment.GetFolderPath and
+    ///    AppDataPaths.MachineLocalAppData - never through AppDataPaths' redirectable getters, which
+    ///    mark a path as handed out and would make RedirectForThisProcess refuse to install.
+    /// 2. Either the directory does not exist, or it carries this harness's own stamp file. A
+    ///    directory holding anything this harness did not create is refused outright rather than
+    ///    emptied: the caller removes it themselves or names a path that does not exist yet.
+    /// </summary>
+    private static string PrepareScratch(string requested)
+    {
+        if (string.IsNullOrWhiteSpace(requested))
+            throw new ArgumentException("a scratch path is required", nameof(requested));
+
+        string path = Canonical(requested);
+        RefuseProtected(path);
+
+        if (Directory.Exists(path))
+        {
+            RequireStamp(path);
+            Directory.Delete(path, recursive: true);
+            Console.WriteLine($"[guard] deleted the stamped scratch directory an earlier run left: {path}");
+        }
+
+        Directory.CreateDirectory(path);
+        File.WriteAllText(Path.Combine(path, ScratchStamp),
+            $"AgentEyes issue #235 macOS proof scratch. Created {DateTime.Now:yyyy-MM-dd HH:mm:ss zzz} "
+            + $"by pid {Environment.ProcessId}.{Environment.NewLine}"
+            + $"The harness deletes THIS directory whole on its next run. It deletes nothing else.{Environment.NewLine}");
+        Console.WriteLine($"[guard] scratch ready and stamped: {path}");
+        return path;
+    }
+
+    /// <summary>Remove a scratch directory this harness stamped, through the same guard. The runner
+    /// script calls this instead of running a recursive delete of its own.</summary>
+    private static int RemoveScratchOnly(string requested)
+    {
+        string path = Canonical(requested);
+        RefuseProtected(path);
+        if (!Directory.Exists(path))
+        {
+            Console.WriteLine($"[guard] nothing to remove at {path}");
+            return 0;
+        }
+        RequireStamp(path);
+        Directory.Delete(path, recursive: true);
+        Console.WriteLine($"[guard] removed the stamped scratch directory: {path}");
+        return 0;
+    }
+
+    private static int PrepareScratchOnly(string requested)
+    {
+        PrepareScratch(requested);
+        return 0;
+    }
+
+    /// <summary>Refuse to touch a directory this harness did not stamp. The condition is the
+    /// PRESENCE of the stamp, not the absence of anything: a directory whose contents cannot be
+    /// accounted for is somebody's data until proven otherwise.</summary>
+    private static void RequireStamp(string path)
+    {
+        if (File.Exists(Path.Combine(path, ScratchStamp))) return;
+        throw new InvalidOperationException(
+            $"REFUSED: {path} exists and does not carry this harness's stamp file ({ScratchStamp}), so it "
+            + "holds something this harness did not create. It will NOT be deleted. Remove it yourself, or "
+            + "name a scratch path that does not exist yet.");
+    }
+
+    /// <summary>
+    /// Refuse a scratch path that IS, HOLDS, or SITS INSIDE one of this user's real folders. The
+    /// folders are named as a list to protect, not as a pattern to avoid, so a folder nobody thought
+    /// of is still covered by the stamp condition in <see cref="PrepareScratch"/>.
+    ///
+    /// The comparison is case-insensitive: this machine's volume is (measured - see M11 below), and on
+    /// a case-sensitive volume the only error it can make is to refuse a path it could have accepted,
+    /// which is the safe direction for a delete.
+    /// </summary>
+    private static void RefuseProtected(string canonical)
+    {
+        var dataFolders = new List<string>
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),      // ~/Movies on macOS
+            Environment.GetFolderPath(Environment.SpecialFolder.MyPictures, Environment.SpecialFolderOption.DoNotVerify),
+            Environment.GetFolderPath(Environment.SpecialFolder.MyMusic),
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            AppDataPaths.MachineLocalAppData,                                   // ~/Library/Application Support
+        };
+
+        foreach (string folder in dataFolders)
+        {
+            if (string.IsNullOrWhiteSpace(folder)) continue;
+            string real = Canonical(folder);
+            if (Same(canonical, real) || Inside(canonical, real) || Inside(real, canonical))
+                throw new InvalidOperationException(Refusal(canonical, folder,
+                    "one of this user's real data folders, or a parent or a child of one"));
+        }
+
+        // The home directory and the volume root. A scratch path may sit INSIDE the home directory
+        // (subject to the stamp), but it may not be the home directory or contain it.
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        foreach (string folder in new[] { home, Path.GetPathRoot(canonical) ?? "/" })
+        {
+            if (string.IsNullOrWhiteSpace(folder)) continue;
+            string real = Canonical(folder);
+            if (Same(canonical, real) || Inside(real, canonical))
+                throw new InvalidOperationException(Refusal(canonical, folder,
+                    "this user's home directory or the volume root, or a parent of one"));
+        }
+    }
+
+    private static string Refusal(string canonical, string folder, string what) =>
+        $"REFUSED: the scratch path {canonical} is {what} ({folder}). This harness deletes its scratch "
+        + "directory whole, so it does not accept a path that could be a real one. Name a path under "
+        + "$TMPDIR instead.";
+
+    private static bool Same(string a, string b) =>
+        string.Equals(Path.TrimEndingDirectorySeparator(a), Path.TrimEndingDirectorySeparator(b),
+            StringComparison.OrdinalIgnoreCase);
+
+    private static bool Inside(string candidate, string folder) =>
+        candidate.StartsWith(Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar,
+            StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// <paramref name="requested"/> with every symbolic link on the way followed, its ancestors'
+    /// included, so two spellings of one folder cannot read as two folders. The deepest ancestor that
+    /// exists is resolved and the components below it - which exist nowhere yet, so they can be no
+    /// link - are put back on.
+    ///
+    /// This deliberately repeats the product's FolderIdentity.FollowEveryLink instead of calling it:
+    /// that one logs, Log resolves AppDataPaths.Root, and resolving it here would both append to the
+    /// owner's REAL log and make RedirectForThisProcess refuse to install the isolation this guard
+    /// runs ahead of. The product's copy is what the M10 and M11 checks exercise; this copy only
+    /// decides what may be deleted.
+    /// </summary>
+    private static string Canonical(string requested)
+    {
+        string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(requested));
+
+        var below = new List<string>();
+        string deepest = full;
+        while (!Directory.Exists(deepest))
+        {
+            string? parent = Path.GetDirectoryName(deepest);
+            if (string.IsNullOrEmpty(parent) || Same(parent, deepest)) return full;
+            below.Insert(0, Path.GetFileName(deepest));
+            deepest = Path.TrimEndingDirectorySeparator(parent);
+        }
+
+        string root = RootOf(deepest);
+        var parts = new List<string>(Components(deepest, root));
+        string current = root;
+        int followed = 0;
+
+        for (int i = 0; i < parts.Count; i++)
+        {
+            current = Path.Combine(current, parts[i]);
+            FileSystemInfo? target = new DirectoryInfo(current).ResolveLinkTarget(returnFinalTarget: false);
+            if (target is null) continue;
+
+            if (++followed > MaxLinksFollowed)
+                throw new InvalidOperationException(
+                    $"more than {MaxLinksFollowed} symbolic links were followed from {full}, the last at "
+                    + $"{current}; the path leads through itself, so this harness cannot tell what it would delete");
+            if (!Path.IsPathRooted(target.FullName))
+                throw new InvalidOperationException(
+                    $"the symbolic link {current} leads to {target.FullName}, which is not a full path, so this "
+                    + "harness cannot tell what it would delete");
+
+            // Restart from the substituted target, carrying the components not yet walked. The
+            // target's own ancestors can be links too - that is issue #244, found by this run.
+            List<string> rest = parts.GetRange(i + 1, parts.Count - i - 1);
+            root = RootOf(target.FullName);
+            parts = new List<string>(Components(Path.TrimEndingDirectorySeparator(target.FullName), root));
+            parts.AddRange(rest);
+            current = root;
+            i = -1;
+        }
+
+        foreach (string part in below) current = Path.Combine(current, part);
+        return Path.TrimEndingDirectorySeparator(current);
+    }
+
+    private static string RootOf(string full)
+    {
+        string? root = Path.GetPathRoot(full);
+        return string.IsNullOrEmpty(root) ? Path.DirectorySeparatorChar.ToString() : root;
+    }
+
+    private static string[] Components(string full, string root) =>
+        full.Substring(root.Length).Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
 
     private static void Say(string line)
     {
