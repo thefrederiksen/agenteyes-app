@@ -293,7 +293,7 @@ namespace AgentEyes.Tests.Mac
             var sets = new List<object?[]> { Array.Empty<object?>() };
             foreach (var p in m.GetParameters())
             {
-                var values = FixtureValues(p.ParameterType);
+                var values = FixtureValues(p);
                 if (values == null)
                 {
                     why = $"no fixture for parameter '{p.Name}' of type {p.ParameterType.Name}";
@@ -316,16 +316,30 @@ namespace AgentEyes.Tests.Mac
             return sets;
         }
 
-        private static List<object?>? FixtureValues(Type t)
+        private static List<object?>? FixtureValues(ParameterInfo p)
         {
+            Type t = p.ParameterType;
             if (t == typeof(bool)) return new object?[] { false, true }.ToList();
             if (t == typeof(int)) return new object?[] { 30 }.ToList();
+            // Issue #238: a keyframe interval (issue #230 round 3) must be a whole number of frames,
+            // and CameraCapture refuses 0 outright - so the blanket int? fixture below made a builder
+            // throw, which this guard reports as a broken instrument. Keyed on the parameter NAME, as
+            // tests/Shared/FfmpegMuxShapeTests does it: absent, or a real interval. A rename breaks
+            // the instrument loudly, which is the behaviour we want.
+            if (t == typeof(int?) && p.Name == "keyframeInterval") return new object?[] { null, 30 }.ToList();
             if (t == typeof(int?)) return new object?[] { 0 }.ToList();
             if (t == typeof(double)) return new object?[] { 1.5 }.ToList();
             if (t == typeof(string)) return new object?[] { "fixture.mp4" }.ToList();
             if (t == typeof(Rectangle)) return new object?[] { new Rectangle(0, 0, 1920, 1080) }.ToList();
             if (t == typeof(Rectangle?)) return new object?[] { new Rectangle(0, 0, 1920, 1080) }.ToList();
             if (t == typeof(Size)) return new object?[] { new Size(1920, 1080) }.ToList();
+            // Issue #238: FfmpegArgs.CameraCapture gained a CameraMode parameter (issue #229). It is a
+            // record with no parameterless constructor, so neither the enum branch above nor the
+            // class branch below reaches it, and the sweep reported a builder it could not exercise -
+            // which this guard treats as a broken instrument and FAILS on, by design. Both values are
+            // swept, as tests/Shared/FfmpegMuxShapeTests does it: null is the device's default mode,
+            // and a real mode is what adds the mode flags to the command line.
+            if (t == typeof(CameraMode)) return new object?[] { null, new CameraMode("mjpeg", null, 1920, 1080, 30) }.ToList();
             if (t.IsEnum) return new object?[] { Enum.GetValues(t).GetValue(0) }.ToList();
             // The post-capture mix/mux builders take these. Suppression and the gate are off because
             // both need state a pure fixture cannot have (an RNNoise model path on disk, a measured
