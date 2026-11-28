@@ -75,6 +75,11 @@
          Windows suite so the repo has one convention. -->
     <Compile Include="../AgentEyes.Tests/FfmpegOptInAttributes.cs" Link="FfmpegOptInAttributes.cs" />
     <Compile Include="../Shared/MicChainOrderTests.cs" Link="Shared/MicChainOrderTests.cs" />
+    <!-- Issue #244: the protected-capture-folder check through symbolic links. ONE source file for
+         the macOS and Linux suites, because FolderIdentity has ONE non-Windows branch and both run
+         it; not linked into the Windows suite, which resolves its own aliases through
+         GetFinalPathNameByHandle and has its own junction test. -->
+    <Compile Include="../Shared/FolderIdentitySymlinkTests.cs" Link="Shared/FolderIdentitySymlinkTests.cs" />
     <!-- Issue #196: every project that declares a version declares the same one (reads csproj files only). -->
     <Compile Include="../Shared/ReleaseVersionTests.cs" Link="Shared/ReleaseVersionTests.cs" />
     <!-- Issue #221: no user-facing text tells the reader to log in with a named desktop session (reads files only). -->

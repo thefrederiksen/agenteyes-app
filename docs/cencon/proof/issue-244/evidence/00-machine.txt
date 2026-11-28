@@ -1,0 +1,8 @@
+date:    2026-11-28 17:37:25 -0500
+uname:   Darwin 25.5.0 arm64
+sw_vers: macOS 26.5.2 (25F84)
+dotnet:  10.0.403
+commit:  611284b70877bb59bb2b75209f068f2f8472a8f7
+branch:  issue-244-folder-identity-symlinks
+base:    611284b70877bb59bb2b75209f068f2f8472a8f7  (origin/main)
+TMPDIR:  /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/
