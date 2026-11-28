@@ -1,15 +1,42 @@
+Issue #244 - docs/cencon/proof/issue-235/mac/run-mac-proof.sh on this branch, after origin/main
+(with PR #241, the #238 fix) was merged in. ONE run, nothing borrowed, nothing applied by hand.
+-----------------------------------------------------------------------------------------------
+Taken with NO argument, so the scratch base is the default $TMPDIR - /var/folders/b8/.../T/, under
+the /var symlink. That matters: PR #242's earlier run under /private/tmp passed all 80 checks while
+the same run under $TMPDIR failed four, because a canonical base hides this defect entirely.
+
+The script is on PR #242's branch (origin/proof/issue-235-macos). It was copied into this worktree at
+its own path, run, and removed again, so none of #242's files are part of this change.
+
+  the macOS gate       : Passed! - Failed: 0, Passed: 456, Skipped: 2, Total: 458
+  the harness          : [harness] RESULT: all 80 check(s) PASS
+  the script's verdict : [OK] the macOS gate and every harness check passed
+  exit code            : 0
+
+The four checks that ARE finding F4 on PR #242:
+
+  [OK]   M10 the 40-day capture in the protected folder survives
+  [OK]   M10 the protected folder is unchanged
+  [OK]   M10 the symlinked alias is refused as the protected folder
+  [OK]   M10 the symlinked alias deleted nothing
+
+Before the merge this same run reported the identical 80/80 and exited 1 for exactly one reason: the
+macOS suite was red for issue #238 (MacForeignFfmpegOptionTests - "no fixture for parameter 'mode' of
+type CameraMode"), which was red on main already and is nothing to do with #244. PR #241 fixed it and
+is now merged (e7ecdd9), so that is gone and the whole script passes.
+
 
 ######## 0. the machine ########
-date:    2026-11-28 17:37:51 -0500
+date:    2026-11-28 17:50:20 -0500
 uname:   Darwin 25.5.0 arm64
 sw_vers: macOS 26.5.2 (25F84)
 dotnet:  10.0.403
-commit:  611284b70877bb59bb2b75209f068f2f8472a8f7
+commit:  b5f67fdfbee778398904d785d58123c424741edb
 branch:  issue-244-folder-identity-symlinks
 
 ######## 1. the macOS gate: build AgentEyes.Core (net8.0) and run tests/AgentEyes.Tests.Mac ########
   Determining projects to restore...
-  Restored /Users/<user>/ReposFred/agenteyes-244/src/AgentEyes.Core/AgentEyes.Core.csproj (in 95 ms).
+  All projects are up-to-date for restore.
 /Users/<user>/ReposFred/agenteyes-244/src/AgentEyes.Core/AlwaysOn/AlwaysOnEngine.cs(901,47): warning CS8602: Dereference of a possibly null reference. [/Users/<user>/ReposFred/agenteyes-244/src/AgentEyes.Core/AgentEyes.Core.csproj::TargetFramework=net8.0]
   AgentEyes.Core -> /Users/<user>/ReposFred/agenteyes-244/src/AgentEyes.Core/bin/Release/net8.0/agenteyes.dll
 
@@ -19,7 +46,7 @@ Build succeeded.
     1 Warning(s)
     0 Error(s)
 
-Time Elapsed 00:00:00.38
+Time Elapsed 00:00:00.31
   Determining projects to restore...
   All projects are up-to-date for restore.
   AgentEyes.Core -> /Users/<user>/ReposFred/agenteyes-244/src/AgentEyes.Core/bin/Release/net8.0/agenteyes.dll
@@ -28,29 +55,19 @@ Time Elapsed 00:00:00.38
   AgentEyes.Tests.Mac -> /Users/<user>/ReposFred/agenteyes-244/tests/AgentEyes.Tests.Mac/bin/Release/net8.0/AgentEyes.Tests.Mac.dll
 Test run for /Users/<user>/ReposFred/agenteyes-244/tests/AgentEyes.Tests.Mac/bin/Release/net8.0/AgentEyes.Tests.Mac.dll (.NETCoreApp,Version=v8.0)
 A total of 1 test files matched the specified pattern.
-[xUnit.net 00:00:00.14]     AgentEyes.Tests.Mac.MacForeignFfmpegOptionTests.NoForeignFfmpegOptionInAnyAvfoundationArgumentList [FAIL]
-  Failed AgentEyes.Tests.Mac.MacForeignFfmpegOptionTests.NoForeignFfmpegOptionInAnyAvfoundationArgumentList [3 ms]
-  Error Message:
-   a Mac argument builder could not be exercised, so this guard covered less than it claims - teach Fixture() the parameter type or fix the builder:
-  FfmpegArgs.CameraCapture: no fixture for parameter 'mode' of type CameraMode
-  Stack Trace:
-     at AgentEyes.Tests.Mac.MacForeignFfmpegOptionTests.NoForeignFfmpegOptionInAnyAvfoundationArgumentList() in /Users/<user>/ReposFred/agenteyes-244/tests/AgentEyes.Tests.Mac/MacForeignFfmpegOptionTests.cs:line 99
-   at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
-   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
-[xUnit.net 00:00:00.20]     AgentEyes.Tests.OwnedFfmpegTests.KillOwned_FailurePath_KillsTheStuckRunAndLeavesUnrelatedFfmpegRunning [SKIP]
+[xUnit.net 00:00:00.13]     AgentEyes.Tests.OwnedFfmpegTests.KillOwned_FailurePath_KillsTheStuckRunAndLeavesUnrelatedFfmpegRunning [SKIP]
   Skipped AgentEyes.Tests.OwnedFfmpegTests.KillOwned_FailurePath_KillsTheStuckRunAndLeavesUnrelatedFfmpegRunning [1 ms]
-[xUnit.net 00:00:02.71]     AgentEyes.Tests.ProcessIdentityTests.PackageCli_SandboxedProberLiveWriter_DeclinesUndeterminedAndKeepsTheClaim [SKIP]
+[xUnit.net 00:00:02.68]     AgentEyes.Tests.ProcessIdentityTests.PackageCli_SandboxedProberLiveWriter_DeclinesUndeterminedAndKeepsTheClaim [SKIP]
   Skipped AgentEyes.Tests.ProcessIdentityTests.PackageCli_SandboxedProberLiveWriter_DeclinesUndeterminedAndKeepsTheClaim [1 ms]
 
-Failed!  - Failed:     1, Passed:   455, Skipped:     2, Total:   458, Duration: 2 s - AgentEyes.Tests.Mac.dll (net8.0)
-[FAIL] the macOS test suite is not green
+Passed!  - Failed:     0, Passed:   456, Skipped:     2, Total:   458, Duration: 2 s - AgentEyes.Tests.Mac.dll (net8.0)
 
 ######## 2. the harness ########
 Build succeeded.
     0 Warning(s)
     0 Error(s)
 
-Time Elapsed 00:00:00.51
+Time Elapsed 00:00:00.58
 
 ######## 3. where macOS puts things (path resolution only - nothing is read or written) ########
 isMacOS                        = True
@@ -64,8 +81,8 @@ ResolveSaveFolder("  ")        = /Users/<user>/Pictures/AgentEyes
 ResolveSaveFolder("/tmp/shots") = /tmp/shots
 
 ######## 4. the 80 checks, in a redirected scratch library ########
-[harness] issue #235 macOS verification, 2026-11-28 17:37:57 -05:00
-[harness] pid=2409 os=Unix 26.5.2 arch=Arm64
+[harness] issue #235 macOS verification, 2026-11-28 17:50:25 -05:00
+[harness] pid=6069 os=Unix 26.5.2 arch=Arm64
 [harness] runtime=.NET 8.0.34
 [harness] isMacOS=True
 [harness] redirected: LocalAppData root = /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/LocalAppData/AgentEyes
@@ -134,8 +151,8 @@ trigger=mac-harness-preview reportOnly=True examined=8 yielded=False
       planned DeletePreservedOriginal system.original.wv  12,800,000 B  preserved original, 8 days old; the comparison window is 7 days
       planned ExpireRecording recording.mp4  15,400,000 B  8 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days; 2 extracted frame(s) go with it
   capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes
-      planned DeleteCapture AgentEyes_2026-11-20_173757_1920x1080.png  250,000 B  an AgentEyes capture taken 8 days ago; captures go with the large files after 7 days
-      planned DeleteCapture AgentEyes_2026-11-21_173757_1600x900.png  200,000 B  an AgentEyes capture taken 7 days ago; captures go with the large files after 7 days
+      planned DeleteCapture AgentEyes_2026-11-20_175026_1920x1080.png  250,000 B  an AgentEyes capture taken 8 days ago; captures go with the large files after 7 days
+      planned DeleteCapture AgentEyes_2026-11-21_175026_1600x900.png  200,000 B  an AgentEyes capture taken 7 days ago; captures go with the large files after 7 days
   capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/LinkToSharedShots  skipped: this is the Windows Screenshots folder, which other tools share; AgentEyes never cleans it
   capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/NeverCreated  skipped: the folder does not exist yet
 
@@ -175,8 +192,8 @@ trigger=mac-harness-apply reportOnly=False examined=8 yielded=False
       done DeletePreservedOriginal system.original.wv  12,800,000 B  preserved original, 8 days old; the comparison window is 7 days
       done ExpireRecording recording.mp4  15,400,000 B  8 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days; 2 extracted frame(s) go with it
   capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes
-      done DeleteCapture AgentEyes_2026-11-20_173757_1920x1080.png  250,000 B  an AgentEyes capture taken 8 days ago; captures go with the large files after 7 days
-      done DeleteCapture AgentEyes_2026-11-21_173757_1600x900.png  200,000 B  an AgentEyes capture taken 7 days ago; captures go with the large files after 7 days
+      done DeleteCapture AgentEyes_2026-11-20_175026_1920x1080.png  250,000 B  an AgentEyes capture taken 8 days ago; captures go with the large files after 7 days
+      done DeleteCapture AgentEyes_2026-11-21_175026_1600x900.png  200,000 B  an AgentEyes capture taken 7 days ago; captures go with the large files after 7 days
   capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/LinkToSharedShots  skipped: this is the Windows Screenshots folder, which other tools share; AgentEyes never cleans it
   capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/NeverCreated  skipped: the folder does not exist yet
 
@@ -367,7 +384,7 @@ AFTER:
 u008-audio/manifest.json  592
 u008-audio/thumb.jpg  10,000
 u008-video/audio_16k.wav  1,200,000
-u008-video/manifest.json  796
+u008-video/manifest.json  797
 u008-video/thumb.jpg  10,000
 
 u008-video: Transcript=null files left = audio_16k.wav, manifest.json, thumb.jpg
@@ -375,13 +392,13 @@ u008-audio: Transcript=null files left = manifest.json, thumb.jpg
 
 ######## 8. SURVEY (read-only): this machine's own library and its running service ########
 --- the installed recorder service ---
-57124 07-20:09:14 /Users/<user>/Library/Application Support/AgentEyes/bin/agenteyes serve
+57124 07-20:21:43 /Users/<user>/Library/Application Support/AgentEyes/bin/agenteyes serve
 
 --- what its housekeeping pass is doing today (its own log, read only) ---
-17:37:58.051 [pid 2429] [INFO] [Housekeeper] Run: trigger=cli, reportOnly=True, root=/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T//agenteyes-235-mac/cli-root
-17:37:58.099 [pid 2429] [INFO] [Housekeeper] Run: trigger=cli done - 4 recording(s), 8 action(s), would reclaim 78 MB
-17:37:58.171 [pid 2433] [INFO] [Housekeeper] Run: trigger=cli --apply, reportOnly=False, root=/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T//agenteyes-235-mac/cli-root
-17:37:58.295 [pid 2433] [INFO] [Housekeeper] Run: trigger=cli --apply done - 4 recording(s), 5 action(s), reclaimed 78 MB
+17:50:26.694 [pid 6088] [INFO] [Housekeeper] Run: trigger=cli, reportOnly=True, root=/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T//agenteyes-235-mac/cli-root
+17:50:26.743 [pid 6088] [INFO] [Housekeeper] Run: trigger=cli done - 4 recording(s), 8 action(s), would reclaim 78 MB
+17:50:26.816 [pid 6092] [INFO] [Housekeeper] Run: trigger=cli --apply, reportOnly=False, root=/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T//agenteyes-235-mac/cli-root
+17:50:26.945 [pid 6092] [INFO] [Housekeeper] Run: trigger=cli --apply done - 4 recording(s), 5 action(s), reclaimed 78 MB
 recordings root                              : /Users/<user>/Movies/AgentEyes
 recordings with a manifest                   : 94
 pinned (manifest Keep - never cleaned)       : 0
@@ -399,4 +416,5 @@ the five oldest in the large-file set:
   2026-11-12_115210_video  age=16d  manifest names a transcript: False
 
 ######## result ########
-[FAIL] something above did not pass. Evidence in /Users/<user>/ReposFred/agenteyes-244/docs/cencon/proof/issue-235/mac/evidence
+[OK] the macOS gate and every harness check passed. Evidence in /Users/<user>/ReposFred/agenteyes-244/docs/cencon/proof/issue-235/mac/evidence
+HARNESS EXIT CODE: 0

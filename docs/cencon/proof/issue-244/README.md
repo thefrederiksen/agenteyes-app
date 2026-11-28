@@ -103,30 +103,29 @@ The harness: `docs/cencon/proof/issue-235/mac/run-mac-proof.sh` from PR #242's b
 (`/var/folders/b8/.../T/`, under the `/var` symlink - `evidence/00-machine.txt`). It was copied into
 this worktree at its own path, run, and removed again, so none of #242's files are in this change.
 
-`evidence/06-mac-proof-harness.txt` is that run:
+`evidence/06-mac-proof-harness.txt` is that run, taken after `origin/main` was merged into this
+branch. Nothing is borrowed and nothing is applied by hand:
 
-    [harness] RESULT: all 80 check(s) PASS
+    the macOS gate       : Passed! - Failed: 0, Passed: 456, Skipped: 2, Total: 458
+    the harness          : [harness] RESULT: all 80 check(s) PASS
+    the script's verdict : [OK] the macOS gate and every harness check passed
+    exit code            : 0
 
-including the four checks that are finding F4:
+The 80 include the four checks that are finding F4:
 
     [OK]   M10 the 40-day capture in the protected folder survives
     [OK]   M10 the protected folder is unchanged
     [OK]   M10 the symlinked alias is refused as the protected folder
     [OK]   M10 the symlinked alias deleted nothing
 
-**That run still ends `[FAIL]`, and exactly one thing fails: the macOS test suite, for issue #238.**
-`MacForeignFfmpegOptionTests.NoForeignFfmpegOptionInAnyAvfoundationArgumentList` fails with "no
-fixture for parameter 'mode' of type CameraMode". That is red on `main` already, it is nothing to do
-with #244, and PR #241 fixes it. `run-mac-proof.sh` fails the whole script when the suite is not
-green, which is why the script's verdict line is `[FAIL]` while all 80 of its own checks pass. There
-is no other failing check anywhere in the run.
-
-`evidence/07-mac-proof-harness-with-pr241.txt` is the same run with ONE file taken from PR #241 at
-`73266e9` and nothing else changed (the file was restored immediately after). It reads:
-
-    Passed!  - Failed:     0, Passed:   456, Skipped:     2, Total:   458
-    [harness] RESULT: all 80 check(s) PASS
-    [OK] the macOS gate and every harness check passed.
+**Before that merge the same run reported the identical 80/80 and exited 1 for exactly one reason:**
+the macOS suite was red for issue #238 -
+`MacForeignFfmpegOptionTests.NoForeignFfmpegOptionInAnyAvfoundationArgumentList`, "no fixture for
+parameter 'mode' of type CameraMode". That was red on `main` already and had nothing to do with #244;
+`run-mac-proof.sh` fails the whole script when the suite is not green, which is why its verdict line
+read `[FAIL]` while all 80 of its own checks passed. PR #241 fixed it and is now merged (`e7ecdd9`),
+so the run above is clean end to end and the hand-patched run that used to sit at
+`evidence/07-mac-proof-harness-with-pr241.txt` is gone - it has nothing left to show.
 
 `evidence/08-probe-folder-identity.txt` is the defect itself, measured before and after. Under
 `$TMPDIR`, where #242 recorded `SameFolder(the two) : False`, both spellings now resolve to the
@@ -156,7 +155,7 @@ satisfied on the platform, not only in substance.
 | Gate | Result | Evidence |
 |---|---|---|
 | `dotnet build src/AgentEyes.Core -c Release` (macOS, net8.0) | `Build succeeded. 0 Error(s)` | `evidence/01-core-build-mac.txt` |
-| `dotnet test tests/AgentEyes.Tests.Mac -c Release` | Failed 1, Passed 455, Skipped 2, Total 458 - the one failure is #238 | `evidence/03-mac-tests.txt` |
+| `dotnet test tests/AgentEyes.Tests.Mac -c Release` | **Passed 456**, Failed 0, Skipped 2, Total 458 (in `evidence/03-mac-tests.txt`, taken before the merge: Failed 1, Passed 455 - the one failure being #238) | `evidence/03-mac-tests.txt`, `evidence/06-mac-proof-harness.txt` |
 | `dotnet test tests/AgentEyes.Tests.Linux -c Release` | Passed 499, Failed 0, Skipped 3, Total 502 | `evidence/04-linux-tests.txt` |
 | Core compiles for `net8.0-windows10.0.19041.0` | `Build succeeded. 0 Error(s)` | `evidence/05-core-windows-target-build.txt` |
 | `scripts/check-proof-identity.py` (issue #173) | `[OK]` - 1797 files scanned | run in this worktree |
@@ -168,11 +167,11 @@ And the three CI gates on PR #246 at `b923e3a`, which is where the Windows suite
 |---|---|
 | `linux` | **PASS** - `AgentEyes.sln`-free Linux gate: 500 passed, 0 failed, 2 skipped, 502 total; 501/1/502 with `AGENTEYES_FFMPEG_TESTS=1` |
 | `windows` | **PASS** - `AgentEyes.sln` built, `AgentEyes.Tests` 2681 passed / 16 skipped / 2697 total, `AgentEyes.Tests.DesktopApp` 23/23; 2700/1/2701 with the ffmpeg opt-in |
-| `macos` | **FAIL, one test** - `MacForeignFfmpegOptionTests` for #238: 456 passed, 1 failed, 1 skipped, 458 total |
+| `macos` | **FAIL, one test** - `MacForeignFfmpegOptionTests` for #238: 456 passed, 1 failed, 1 skipped, 458 total. That run predates the `origin/main` merge that brought PR #241 in; see the CI note below. |
 | `evidence-identity` | **PASS** |
 
-`main`'s macOS suite is 447 tests - 444 passed, 1 failed for #238, 2 opt-in skips (445 passed with
-PR #241 applied, which is PR #242's `evidence/02b-mac-tests-with-pr241.txt`). This branch's is 458,
+`main` at `611284b` had a macOS suite of 447 tests - 444 passed, 1 failed for #238, 2 opt-in skips
+(445 passed with PR #241, which is now merged). This branch's is 458,
 the eleven new tests being the difference. The Linux suite goes from 494 to 502, the eight shared
 tests being the difference. The skips in each are the pre-existing ffmpeg and process opt-ins, not
 anything of mine.
