@@ -244,4 +244,7 @@ Stated here rather than left to be found.
 * **One disclosed side effect of the harness run**, the same one PR #242 disclosed: `$HOME` does not
   redirect .NET's `SpecialFolder` on macOS, so the CLI steps appended ordinary log lines to this
   machine's real AgentEyes log. Nothing in `~/Movies/AgentEyes` was written - the library survey in
-  the harness is read-only, and every fabricated recording lived in the scratch folder.
+  the harness is read-only, and every fabricated recording lived in the scratch folder. The survey's
+  output (section 8 of `evidence/06-mac-proof-harness.txt`) is replaced by a one-line redaction
+  marker: it described the owner's real library, which is private. No claim in this README rests on
+  it; the harness result, its 80 checks and its exit code are unchanged.
