@@ -160,15 +160,25 @@ satisfied on the platform, not only in substance.
 | Core compiles for `net8.0-windows10.0.19041.0` | `Build succeeded. 0 Error(s)` | `evidence/05-core-windows-target-build.txt` |
 | `scripts/check-proof-identity.py` (issue #173) | `[OK]` - 1797 files scanned | run in this worktree |
 
-And the three CI gates on PR #246 at `b923e3a`, which is where the Windows suite actually got run
-(`evidence/09-ci-on-pr-246.txt`, workflow run 46197995299):
+And the four CI gates on PR #246 at head `2e651f0`, which is where the Windows suite actually got run
+and where a real Linux kernel ran the Linux one (`evidence/09-ci-on-pr-246.txt`; runs 46198734032 and
+46198738020, both `success`):
 
 | CI job | Result |
 |---|---|
-| `linux` | **PASS** - `AgentEyes.sln`-free Linux gate: 500 passed, 0 failed, 2 skipped, 502 total; 501/1/502 with `AGENTEYES_FFMPEG_TESTS=1` |
+| `linux` | **PASS** on a real Linux runner - 500 passed, 0 failed, 2 skipped, 502 total; 501/1/502 with `AGENTEYES_FFMPEG_TESTS=1` |
+| `macos` | **PASS** - 457 passed, 0 failed, 1 skipped, 458 total |
 | `windows` | **PASS** - `AgentEyes.sln` built, `AgentEyes.Tests` 2681 passed / 16 skipped / 2697 total, `AgentEyes.Tests.DesktopApp` 23/23; 2700/1/2701 with the ffmpeg opt-in |
-| `macos` | **FAIL, one test** - `MacForeignFfmpegOptionTests` for #238: 456 passed, 1 failed, 1 skipped, 458 total. That run predates the `origin/main` merge that brought PR #241 in; see the CI note below. |
 | `evidence-identity` | **PASS** |
+
+Two failures were seen on the way to that, and `evidence/09-ci-on-pr-246.txt` records both rather than
+leaving a green badge to speak for itself. Before the merge, at `b923e3a`, the `macos` job failed on
+the one #238 test. At this head the push run's `windows` job first failed on
+`MicChainStallTests.RunStage_OutputStopsAdvancing_IsFailedByTheWatchdog` - "took 39.5s - not the 5 s
+bound", a wall-clock bound on a shared runner. What makes that a flake rather than a regression is
+not an opinion: the SAME commit passed the `windows` job in the pull_request run while the push run
+was failing, and passed again on the rerun. Nothing in this change touches the microphone chain or
+its watchdog. No issue tracks that particular flake yet; #174 tracks a different intermittent one.
 
 `main` at `611284b` had a macOS suite of 447 tests - 444 passed, 1 failed for #238, 2 opt-in skips
 (445 passed with PR #241, which is now merged). This branch's is 458,
