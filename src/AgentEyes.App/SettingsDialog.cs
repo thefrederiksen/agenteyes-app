@@ -1,17 +1,21 @@
 ﻿using System;
 using System.Diagnostics;
 using System.Globalization;
+using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using AgentEyes.DevThrottle;
+using AgentEyes.Housekeeping;
 
 namespace AgentEyes.App
 {
     /// <summary>
-    /// App settings, grouped into tabs: General (login + REST API), Account (DevThrottle),
-    /// Plugins. Capture settings live in presets. AgentEyes runs 100% on DevThrottle
+    /// App settings, grouped into tabs: General (login + REST API), Storage (housekeeping ages,
+    /// issue #235), Account (DevThrottle), Plugins. Capture settings live in presets. AgentEyes runs 100% on DevThrottle
     /// (issue #88) - there is no third-party AI-provider tab.
     /// </summary>
     internal sealed class SettingsDialog : Window
@@ -21,6 +25,19 @@ namespace AgentEyes.App
         private readonly TextBox _port;
         private readonly CheckBox _login;
         private readonly CheckBox _autoUpdate;
+
+        // Storage tab (issue #235): the two housekeeping ages and the on-demand passes.
+        private readonly RepairService? _repair;
+        private readonly CheckBox _hkEnabled;
+        private readonly TextBox _largeDays;
+        private readonly TextBox _deleteDays;
+        private readonly TextBlock _diskUse;
+        private readonly TextBlock _lastCleanup;
+        private readonly Button _preview;
+        private readonly Button _cleanNow;
+        private readonly TextBox _hkResult;
+        private readonly TabItem _storageTab;
+        private TabControl? _tabs;
 
         // DevThrottle Account tab (issue #87): AgentEyes runs 100% on DevThrottle.
         private readonly TextBlock _dtStatus;
@@ -38,9 +55,13 @@ namespace AgentEyes.App
         /// <param name="initialTab">Header of the tab to select on open ("General", "Account",
         /// "Plugins"). Null selects the first tab. The rail's account indicator passes "Account"
         /// so a not-signed-in user reaches Sign in with one click (issue #129).</param>
-        internal SettingsDialog(Config cfg, string? initialTab = null)
+        /// <param name="repair">The repair service, for the Storage tab's Preview and Clean up now
+        /// (issue #235). Null disables those two buttons and says why.</param>
+        internal SettingsDialog(Config cfg, string? initialTab = null, RepairService? repair = null)
         {
             _cfg = cfg;
+            _repair = repair;
+            Log.Info($"[SettingsDialog] ctor: initialTab={initialTab ?? "(none)"}, repair={(repair is null ? "none" : "wired")}");
             Title = "Settings";
             Width = 800; SizeToContent = SizeToContent.Height;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -68,6 +89,89 @@ namespace AgentEyes.App
             general.Children.Add(portRow);
 
             general.Children.Add(Note("API and port changes take effect after restarting AgentEyes."));
+
+            // ---- Storage tab (issue #235): how long recordings keep their large files ----
+            var storage = new StackPanel();
+            if (cfg.LoadError is not null || cfg.HousekeepingUpgradeNote is not null)
+            {
+                var notice = new TextBlock
+                {
+                    Text = cfg.LoadError ?? cfg.HousekeepingUpgradeNote,
+                    Foreground = cfg.LoadError is not null ? Brushes.IndianRed : Res<Brush>("DkDim"),
+                    FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10),
+                };
+                AutomationProperties.SetAutomationId(notice, "StorageNotice");
+                storage.Children.Add(notice);
+            }
+            _hkEnabled = new CheckBox
+            {
+                Content = "Automatically clean up old recordings",
+                IsChecked = cfg.HousekeepingEnabled,
+                Margin = new Thickness(0, 0, 0, 10),
+                Style = Res<Style>("DkCheck"),
+            };
+            AutomationProperties.SetAutomationId(_hkEnabled, "StorageAutoCleanup");
+            storage.Children.Add(_hkEnabled);
+
+            _largeDays = DaysRow(storage, "Delete video, audio and screenshots after",
+                cfg.HousekeepingKeepVideoDays, "StorageLargeFileDays");
+            _deleteDays = DaysRow(storage, "Delete the whole recording, transcript included, after",
+                cfg.HousekeepingDeleteRecordingDays, "StorageDeleteRecordingDays");
+
+            var keepLine = Note("Recordings marked Keep are never cleaned. 0 days means never. After the first age a "
+                + "recording keeps its transcript, title, summary and thumbnail.", topMargin: 4);
+            AutomationProperties.SetAutomationId(keepLine, "StorageKeepNote");
+            storage.Children.Add(keepLine);
+
+            // Which capture folders the large-file age sweeps (Review Gate on PR #236): only
+            // AgentEyes_*.png captures, and never the Windows Screenshots folder.
+            string folders;
+            try { folders = string.Join("; ", cfg.CaptureCleanupFolders()); }
+            catch (Exception ex) { folders = "(could not be resolved: " + ex.Message + ")"; Log.Error("[SettingsDialog] CaptureCleanupFolders", ex); }
+            var capLine = Note("AgentEyes_*.png captures older than the first age are also deleted from: " + folders
+                + ". The Windows Screenshots folder is never touched.", topMargin: 4);
+            AutomationProperties.SetAutomationId(capLine, "StorageCaptureFolders");
+            storage.Children.Add(capLine);
+
+            _diskUse = new TextBlock { Text = "Disk use: measuring...", Foreground = Res<Brush>("DkText"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 2) };
+            AutomationProperties.SetAutomationId(_diskUse, "StorageDiskUse");
+            storage.Children.Add(_diskUse);
+            _lastCleanup = new TextBlock { Foreground = Res<Brush>("DkDim"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
+            AutomationProperties.SetAutomationId(_lastCleanup, "StorageLastCleanup");
+            storage.Children.Add(_lastCleanup);
+
+            var hkButtons = new StackPanel { Orientation = Orientation.Horizontal };
+            _preview = new Button { Content = "Preview what will be deleted", MinWidth = 190, Height = 30, Margin = new Thickness(0, 0, 8, 0), Style = Res<Style>("DkMini") };
+            _cleanNow = new Button { Content = "Clean up now", MinWidth = 120, Height = 30, Style = Res<Style>("DkPrimary") };
+            AutomationProperties.SetAutomationId(_preview, "StoragePreview");
+            AutomationProperties.SetAutomationId(_cleanNow, "StorageCleanNow");
+            _preview.Click += OnStoragePreview;
+            _cleanNow.Click += OnStorageCleanNow;
+            hkButtons.Children.Add(_preview);
+            hkButtons.Children.Add(_cleanNow);
+            storage.Children.Add(hkButtons);
+
+            _hkResult = new TextBox
+            {
+                IsReadOnly = true, Height = 92, Margin = new Thickness(0, 8, 0, 0),
+                TextWrapping = TextWrapping.NoWrap, FontFamily = new FontFamily("Consolas"), FontSize = 11,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Style = Res<Style>("DkTextBox"),
+                Text = "",
+            };
+            AutomationProperties.SetAutomationId(_hkResult, "StorageResult");
+            storage.Children.Add(_hkResult);
+
+            if (_repair is null)
+            {
+                _preview.IsEnabled = false;
+                _cleanNow.IsEnabled = false;
+                _hkResult.Text = "Open Settings from the main window to preview or clean up now.";
+            }
+
+            ShowLastCleanup(_repair?.LastHousekeepingReport);
+            Loaded += async (_, _) => await RefreshDiskUseAsync();
 
             // ---- Account tab (issue #87): AgentEyes runs 100% on DevThrottle ----
             var account = new StackPanel();
@@ -123,9 +227,12 @@ namespace AgentEyes.App
             plugins.Children.Add(manageBtn);
 
             // ---- tabs + buttons ----
-            // Tab order (issue #88): General, Account, Plugins
-            var tabs = new TabControl { Style = Res<Style>("DkTab"), Height = 360 };
+            // Tab order (issue #88, #235): General, Storage, Account, Plugins
+            var tabs = new TabControl { Style = Res<Style>("DkTab"), Height = 400 };
+            _tabs = tabs;
+            _storageTab = Tab("Storage", storage);
             tabs.Items.Add(Tab("General", general));
+            tabs.Items.Add(_storageTab);
             tabs.Items.Add(Tab("Account", account));
             tabs.Items.Add(Tab("Plugins", plugins));
 
@@ -160,6 +267,22 @@ namespace AgentEyes.App
 
         private void OnOk(object sender, RoutedEventArgs e)
         {
+            // Issue #235 AC3: the Storage ages are checked BEFORE anything is applied, so a refusal
+            // leaves the config exactly as it was.
+            if (!TryReadAges(out int largeDays, out int deleteDays, out string? invalid))
+            {
+                Log.Info($"[SettingsDialog] OnOk: refused - {invalid}");
+                if (_tabs is not null) _tabs.SelectedItem = _storageTab;
+                MessageBox.Show(this, invalid, "Storage settings", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            _cfg.HousekeepingEnabled = _hkEnabled.IsChecked == true;
+            _cfg.HousekeepingKeepVideoDays = largeDays;
+            _cfg.HousekeepingDeleteRecordingDays = deleteDays;
+            Log.Info($"[SettingsDialog] OnOk: housekeeping enabled={_cfg.HousekeepingEnabled}, "
+                   + $"largeFileDays={largeDays}, deleteRecordingDays={deleteDays}");
+
             bool login = _login.IsChecked == true;
             if (login != Autostart.IsEnabled()) Autostart.Set(login);
             _cfg.RunAtLogin = login;
@@ -170,6 +293,182 @@ namespace AgentEyes.App
             _cfg.Save();
             DialogResult = true;
             Close();
+        }
+
+        // ---- Storage tab helpers (issue #235) ----
+
+        /// <summary>
+        /// Read and validate the two ages as typed. Whole numbers only; the pair must pass
+        /// <see cref="HousekeepingSettings.ValidateAges"/>. False with the message to show otherwise.
+        /// </summary>
+        private bool TryReadAges(out int largeDays, out int deleteDays, out string? invalid)
+        {
+            deleteDays = 0;
+            if (!int.TryParse(_largeDays.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out largeDays))
+            {
+                invalid = "Enter a whole number of days for video, audio and screenshots (0 = never).";
+                return false;
+            }
+            if (!int.TryParse(_deleteDays.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out deleteDays))
+            {
+                invalid = "Enter a whole number of days for the whole recording (0 = never).";
+                return false;
+            }
+            invalid = HousekeepingSettings.ValidateAges(largeDays, deleteDays);
+            return invalid is null;
+        }
+
+        /// <summary>The settings a Preview or Clean up now runs with: the config, with the ages on screen.
+        /// Resolves the known folders (a shell call), so it runs off the UI thread.</summary>
+        private HousekeepingSettings OnDemandSettings(int largeDays, int deleteDays, bool reportOnly)
+        {
+            var settings = _cfg.HousekeepingSettings();
+            // A button press is an explicit request, so it runs even with the automatic clean-up off.
+            settings.Enabled = true;
+            settings.ReportOnly = reportOnly;
+            settings.KeepVideoDays = largeDays;
+            settings.PreservedOriginalDays = largeDays;
+            settings.DeleteRecordingDays = deleteDays;
+            return settings;
+        }
+
+        private async void OnStoragePreview(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                await RunOnDemandAsync(reportOnly: true);
+            }
+            catch (Exception ex)
+            {
+                Log.Error("[SettingsDialog] OnStoragePreview FAILED", ex);
+                _hkResult.Text = "Preview failed: " + ex.Message;
+                SetStorageBusy(false);
+            }
+        }
+
+        private async void OnStorageCleanNow(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                if (!TryReadAges(out int largeDays, out int deleteDays, out string? invalid))
+                {
+                    MessageBox.Show(this, invalid, "Storage settings", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                string what = (largeDays > 0 ? $"video, audio and screenshots older than {largeDays} day(s)" : "no large files")
+                    + (deleteDays > 0 ? $", and whole recordings older than {deleteDays} day(s)" : "");
+                var answer = MessageBox.Show(this,
+                    $"Delete {what} now? Recordings marked Keep are skipped. This cannot be undone.",
+                    "Clean up now", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                if (answer != MessageBoxResult.Yes)
+                {
+                    Log.Info("[SettingsDialog] OnStorageCleanNow: cancelled at the confirmation");
+                    return;
+                }
+                await RunOnDemandAsync(reportOnly: false);
+            }
+            catch (Exception ex)
+            {
+                Log.Error("[SettingsDialog] OnStorageCleanNow FAILED", ex);
+                _hkResult.Text = "Clean up failed: " + ex.Message;
+                SetStorageBusy(false);
+            }
+        }
+
+        private async Task RunOnDemandAsync(bool reportOnly)
+        {
+            if (_repair is null) return;
+            if (!TryReadAges(out int largeDays, out int deleteDays, out string? invalid))
+            {
+                _hkResult.Text = invalid ?? "";
+                return;
+            }
+
+            Log.Info($"[SettingsDialog] RunOnDemandAsync: reportOnly={reportOnly}, largeFileDays={largeDays}, deleteRecordingDays={deleteDays}");
+            SetStorageBusy(true);
+            _hkResult.Text = reportOnly ? "Working out what would be deleted..." : "Cleaning up...";
+
+            var settings = await Task.Run(() => OnDemandSettings(largeDays, deleteDays, reportOnly));
+            var report = await _repair.RunHousekeepingNowAsync(reportOnly ? "settings-preview" : "settings-cleanup", settings);
+
+            _hkResult.Text = FormatReport(report);
+            if (!reportOnly) ShowLastCleanup(report);
+            SetStorageBusy(false);
+            Log.Info($"[SettingsDialog] RunOnDemandAsync: done - {report.Summary()}");
+            await RefreshDiskUseAsync();
+        }
+
+        private void SetStorageBusy(bool busy)
+        {
+            _preview.IsEnabled = !busy && _repair is not null;
+            _cleanNow.IsEnabled = !busy && _repair is not null;
+        }
+
+        /// <summary>The report as lines a person can read: the summary, then one line per action.</summary>
+        internal static string FormatReport(HousekeepingReport report)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine((report.ReportOnly ? "PREVIEW - nothing was changed. " : "") + report.Summary());
+            foreach (var r in report.Recordings)
+            {
+                if (r.Skipped is not null) { sb.AppendLine($"{r.Recording}: skipped - {r.Skipped}"); continue; }
+                foreach (var st in r.Steps)
+                    sb.AppendLine($"{r.Recording} ({r.AgeDays} d): {st.Kind} {(st.File.Length == 0 ? "(whole folder)" : st.File)} {Mb(st.Bytes)} [{st.Outcome}]"
+                                  + (st.Error is null ? "" : $" - {st.Error}"));
+            }
+            foreach (var c in report.Captures)
+            {
+                if (c.Skipped is not null) { sb.AppendLine($"captures in {c.Recording}: skipped - {c.Skipped}"); continue; }
+                foreach (var st in c.Steps)
+                    sb.AppendLine($"captures in {c.Recording}: {st.Kind} {st.File} {Mb(st.Bytes)} [{st.Outcome}]"
+                                  + (st.Error is null ? "" : $" - {st.Error}"));
+            }
+            return sb.ToString().TrimEnd();
+        }
+
+        private static string Mb(long bytes) => (bytes / 1024.0 / 1024.0).ToString("N1", CultureInfo.InvariantCulture) + " MB";
+
+        private void ShowLastCleanup(HousekeepingReport? report)
+        {
+            if (report is null || report.ReportOnly || report.NotRun is not null)
+            {
+                _lastCleanup.Text = report?.NotRun is not null
+                    ? "Last clean-up did not run: " + report.NotRun
+                    : "No clean-up has run since AgentEyes started.";
+                return;
+            }
+            _lastCleanup.Text = $"Last clean-up {report.FinishedUtc.ToLocalTime():yyyy-MM-dd HH:mm}: reclaimed {Mb(report.BytesReclaimed)}";
+        }
+
+        private async Task RefreshDiskUseAsync()
+        {
+            try
+            {
+                _diskUse.Text = "Disk use: measuring...";
+                var result = await Task.Run(() => HousekeepingFootprint.Measure(RecordingPaths.Root));
+                _diskUse.Text = $"Disk use: {result.Recordings} recording(s) - large files {Gb(result.LargeBytes)}, "
+                              + $"text {Mb(result.TextBytes)}";
+            }
+            catch (Exception ex)
+            {
+                Log.Error("[SettingsDialog] RefreshDiskUseAsync FAILED", ex);
+                _diskUse.Text = "Disk use: could not be measured - " + ex.Message;
+            }
+        }
+
+        private static string Gb(long bytes) => (bytes / 1024.0 / 1024.0 / 1024.0).ToString("N2", CultureInfo.InvariantCulture) + " GB";
+
+        private static TextBox DaysRow(Panel host, string label, int value, string automationId)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 4) };
+            row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, Width = 340, Foreground = Res<Brush>("DkText") });
+            var box = new TextBox { Text = value.ToString(CultureInfo.InvariantCulture), Width = 70, Height = 28, Style = Res<Style>("DkTextBox") };
+            AutomationProperties.SetAutomationId(box, automationId);
+            AutomationProperties.SetName(box, label);
+            row.Children.Add(box);
+            row.Children.Add(new TextBlock { Text = "days", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), Foreground = Res<Brush>("DkDim") });
+            host.Children.Add(row);
+            return box;
         }
 
         // ---- DevThrottle Account tab helpers (issue #87) ----

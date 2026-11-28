@@ -102,23 +102,69 @@ namespace AgentEyes.App
         // main branch of the one consolidated public repo (issue #186).
         public string? PluginRegistryUrl { get; set; }
 
-        // ---- Housekeeping (issues #55, #56) ---------------------------------------------------
+        // ---- Housekeeping (issues #55, #56, #59, #235) -----------------------------------------
         // AgentEyes never reduced its own footprint: one machine's recordings root held 52.9 GiB
         // across 43 recordings, of which the durable readable record was 11 MB. These are the knobs
-        // on the pass that fixes that. HousekeepingReportOnly starts TRUE, so a fresh install reports
-        // and changes nothing until the owner has read one report and turned it off.
-        public bool HousekeepingEnabled { get; set; } = true;
-        public bool HousekeepingReportOnly { get; set; } = true;
+        // on the pass that fixes that, set from the Settings window's Storage tab (issue #235).
+        // The owner's ruling of 2026-11-28: after 7 days only the small files stay; after 365 days
+        // the whole recording goes; real deletion is the default (Preview is the safety valve).
 
-        /// <summary>Days before a recording's preserved originals (issue #83) are deleted.</summary>
-        public int HousekeepingPreservedOriginalDays { get; set; } = 30;
+        /// <summary>"Automatically clean up old recordings" - the master switch.</summary>
+        public bool HousekeepingEnabled { get; set; } = true;
+
+        /// <summary>False since issue #235: the pass deletes for real by default. Not in the UI; the
+        /// Storage tab's Preview button runs a report-only pass on demand instead.</summary>
+        public bool HousekeepingReportOnly { get; set; }
 
         /// <summary>
-        /// Days before a video recording's composed VIDEO expires and the recording decays to its
-        /// source of truth - transcript, walkthrough text, manifest, thumbnail (issue #59). Zero
-        /// disables it. The owner's ruling, 2026-09-19: thirty days, one-way, by design.
+        /// The LARGE-FILE age, in days (issue #235): "Delete video, audio and screenshots after N
+        /// days". Past it a recording keeps only its transcript, title, summary, walkthrough text,
+        /// manifest and thumbnail; its video or audio, preserved originals, composition inputs,
+        /// extracted frames and ffmpeg logs go, and so do AgentEyes' own captures of that age. 0 =
+        /// never. The name is kept from issue #59 (when it covered the video alone) so a config.json
+        /// from an earlier version still reads.
         /// </summary>
-        public int HousekeepingKeepVideoDays { get; set; } = 30;
+        public int HousekeepingKeepVideoDays { get; set; } = DefaultLargeFileDays;
+
+        /// <summary>
+        /// The WHOLE-RECORDING age, in days (issue #235): "Delete the whole recording, transcript
+        /// included, after N days". 0 = never; otherwise at least <see cref="HousekeepingKeepVideoDays"/>.
+        /// </summary>
+        public int HousekeepingDeleteRecordingDays { get; set; } = DefaultDeleteRecordingDays;
+
+        /// <summary>
+        /// Before issue #235: the separate preserved-original window (#83). Read only so the upgrade
+        /// can SAY what happened to it - the large-file age now governs originals - and never written
+        /// again (null once migrated, and a null is left out of config.json).
+        /// </summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public int? HousekeepingPreservedOriginalDays { get; set; }
+
+        /// <summary>
+        /// What the issue #235 upgrade changed, in words, for the Storage tab to show. Null when it
+        /// changed nothing; left out of config.json when null.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public string? HousekeepingUpgradeNote { get; set; }
+
+        /// <summary>
+        /// Which housekeeping defaults this config has been brought up to (issue #235). 0 = written
+        /// before #235 (or never stamped); <see cref="CurrentHousekeepingDefaults"/> = up to date.
+        /// See <see cref="MigrateHousekeepingDefaults"/>.
+        /// </summary>
+        public int HousekeepingDefaultsVersion { get; set; }
+
+        /// <summary>True when this load stamped the housekeeping defaults, so Load writes it back.</summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        internal bool HousekeepingUpgradedOnLoad { get; private set; }
+
+        public const int DefaultLargeFileDays = 7;
+        public const int DefaultDeleteRecordingDays = 365;
+        public const int CurrentHousekeepingDefaults = 1;
+
+        // The defaults issue #235 superseded, for the one-time upgrade.
+        internal const int OldDefaultKeepVideoDays = 30;
+        internal const bool OldDefaultReportOnly = true;
 
         /// <summary>
         /// True extracts walkthrough frames to disk at packaging (the behaviour before issue #59).
@@ -195,18 +241,31 @@ namespace AgentEyes.App
         {
             Enabled = HousekeepingEnabled,
             ReportOnly = HousekeepingReportOnly,
-            PreservedOriginalDays = HousekeepingPreservedOriginalDays,
-            // Structural, not by value: an expiry sooner than the preserved-original window would
-            // delete the composed video while the RAW copies it was cleaned from are still
-            // protected - the recording would lose its regenerable form before its raw one. The
-            // clamp makes the nonsense config impossible rather than merely untested - but ZERO is
-            // the documented off switch for a one-way tier, and a clamp must never turn "off" back
-            // into "on".
-            KeepVideoDays = AgentEyes.Housekeeping.HousekeepingSettings.ClampKeepVideoDays(
-                HousekeepingKeepVideoDays, HousekeepingPreservedOriginalDays),
+            // Issue #235: ONE large-file age for every large file. The preserved originals and the
+            // video/audio expiry share it, so 7 days really means 7 days - the clamp that pushed the
+            // expiry up to a separate 30-day preserved-original window is gone with that window.
+            PreservedOriginalDays = HousekeepingKeepVideoDays,
+            KeepVideoDays = HousekeepingKeepVideoDays,
+            DeleteRecordingDays = HousekeepingDeleteRecordingDays,
+            CaptureFolders = CaptureCleanupFolders(),
+            ProtectedCaptureFolders = new[] { AgentEyes.CaptureService.ScreenshotsKnownFolder() },
             PreservedAudioMustBeBitExact = HousekeepingBitExactAudio,
             CeilingBytes = HousekeepingCeilingGb <= 0 ? 0 : (long)(HousekeepingCeilingGb * 1024 * 1024 * 1024),
         };
+
+        /// <summary>
+        /// The folders the capture cleanup may clean (issue #235): the dedicated Pictures\AgentEyes
+        /// folder always (it is AgentEyes' own), plus a custom capture folder when one is set. The
+        /// planner still refuses the Windows Screenshots folder if a custom folder points there.
+        /// </summary>
+        internal string[] CaptureCleanupFolders()
+        {
+            string dedicated = AgentEyes.CaptureService.DefaultSaveFolder();
+            string current = AgentEyes.CaptureService.ResolveSaveFolder(CaptureSaveFolder);
+            return AgentEyes.Housekeeping.HousekeepingCapturePlan.SameFolder(dedicated, current)
+                ? new[] { dedicated }
+                : new[] { dedicated, current };
+        }
 
         private static string FilePath => Path.Combine(AgentEyes.AppDataPaths.Root, "config.json");
 
@@ -231,13 +290,99 @@ namespace AgentEyes.App
             // Loading the config is what brings its writer to life: every save in the process goes
             // through that one writer, and it must exist before anything can ask for one.
             Writer.Start();
+            var cfg = LoadFrom(FilePath);
+            // Issue #235: write the one-time housekeeping upgrade - or the fail-closed config that
+            // replaced an unparseable one whose copy aside succeeded - back at once. A config whose
+            // saves are blocked (a transient read failure, or a copy aside that failed) is never written.
+            if ((cfg.HousekeepingUpgradedOnLoad || cfg.LoadError is not null) && !cfg.SavesBlocked)
+                cfg.SaveWithoutBlockingTheUiThread();
+            return cfg;
+        }
+
+        /// <summary>
+        /// True when this config must never be written over config.json (Review Gate on PR #236): it
+        /// stands in for a file that could not be read and was not safely copied aside, so writing it
+        /// would erase the user's real settings. Every save is refused and logged.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        internal bool SavesBlocked { get; private set; }
+
+        /// <summary>
+        /// Why the config file on disk could not be read, when it could not; null otherwise. Not saved.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        internal string? LoadError { get; private set; }
+
+        /// <summary>
+        /// Read the config at <paramref name="path"/>.
+        ///
+        /// No file: a fresh config with the current defaults, stamped so a value the user later sets
+        /// to an old default (30 days, say) is never "upgraded" on the next start.
+        ///
+        /// A file that EXISTS but cannot be read or parsed (Review Gate on PR #236): since issue #235
+        /// the fresh defaults delete for real, so falling back to them would silently forget a user's
+        /// "clean-up off" or "0 days" and arm deletion. Instead the unreadable file is copied aside
+        /// (config.json.unreadable-yyyyMMdd-HHmmss) so nothing the user had is lost, the failure is
+        /// logged as an error, and the config that comes back has automatic clean-up OFF. The user
+        /// turns it back on in Settings, Storage, once they have looked.
+        /// </summary>
+        internal static Config LoadFrom(string path)
+        {
+            if (!File.Exists(path))
+                return new Config { HousekeepingDefaultsVersion = CurrentHousekeepingDefaults };
+
+            string text;
             try
             {
-                if (File.Exists(FilePath))
-                    return FromJson(File.ReadAllText(FilePath));
+                text = File.ReadAllText(path);
             }
-            catch { }
-            return new Config();
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                // Locked by a scanner, a backup agent or another process mid-write: the file is very
+                // likely fine. Keep clean-up OFF in memory, write NOTHING, and read it again next start.
+                string transient = $"{path} could not be opened ({ex.GetType().Name}: {ex.Message}). It was left untouched; "
+                                 + "automatic clean-up is OFF and no setting is saved until AgentEyes is restarted.";
+                Log.Error("[Config] LoadFrom FAILED (transient): " + transient, ex);
+                return new Config
+                {
+                    HousekeepingEnabled = false,
+                    HousekeepingDefaultsVersion = CurrentHousekeepingDefaults,
+                    LoadError = transient,
+                    SavesBlocked = true,
+                };
+            }
+
+            try
+            {
+                return FromJson(text);
+            }
+            catch (Exception ex)
+            {
+                string aside = path + ".unreadable-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+                string kept;
+                bool copied;
+                try
+                {
+                    File.Copy(path, aside, overwrite: false);
+                    kept = "the unreadable file was kept as " + aside;
+                    copied = true;
+                }
+                catch (Exception copyEx) when (copyEx is IOException || copyEx is UnauthorizedAccessException)
+                {
+                    kept = "the unreadable file could NOT be copied aside (" + copyEx.Message + "), so it is left untouched and no setting is saved";
+                    copied = false;
+                }
+                string why = $"{path} could not be read ({ex.GetType().Name}: {ex.Message}); {kept}. "
+                           + "Automatic clean-up is OFF until it is turned back on in Settings, Storage.";
+                Log.Error("[Config] LoadFrom FAILED: " + why, ex);
+                return new Config
+                {
+                    HousekeepingEnabled = false,
+                    HousekeepingDefaultsVersion = CurrentHousekeepingDefaults,
+                    LoadError = why,
+                    SavesBlocked = !copied,
+                };
+            }
         }
 
         /// <summary>Read a config.json's text, bringing settings from an older version forward.</summary>
@@ -245,6 +390,17 @@ namespace AgentEyes.App
         {
             var cfg = JsonSerializer.Deserialize<Config>(json) ?? new Config();
             cfg.MigrateAlwaysOnKeepSettings();
+            cfg.HousekeepingUpgradedOnLoad = cfg.HousekeepingDefaultsVersion < CurrentHousekeepingDefaults;
+            cfg.MigrateHousekeepingDefaults();
+            // A hand-edited pair the Storage tab would refuse (whole age below the large-file age)
+            // must not delete transcripts early: clean-up goes OFF and the reason is shown.
+            string? invalid = AgentEyes.Housekeeping.HousekeepingSettings.ValidateAges(cfg.HousekeepingKeepVideoDays, cfg.HousekeepingDeleteRecordingDays);
+            if (invalid is not null && cfg.HousekeepingEnabled)
+            {
+                cfg.HousekeepingEnabled = false;
+                cfg.LoadError = "The storage ages in config.json are not valid (" + invalid + "); automatic clean-up was turned OFF.";
+                Log.Error("[Config] FromJson: " + cfg.LoadError);
+            }
             return cfg;
         }
 
@@ -281,6 +437,47 @@ namespace AgentEyes.App
         }
 
         /// <summary>
+        /// Issue #235, once per config: a value still at the OLD untouched default moves to the new
+        /// one - large-file age 30 -> 7, report-only true -> false - and the change is logged. Each
+        /// value is judged on its own: one the user set to anything else (45 days, say) is left
+        /// exactly as it is. The config is then stamped so this never runs on it again, which is
+        /// what lets a user deliberately choose 30 days afterwards. Returns true when it changed
+        /// anything.
+        /// </summary>
+        internal bool MigrateHousekeepingDefaults()
+        {
+            if (HousekeepingDefaultsVersion >= CurrentHousekeepingDefaults) return false;
+
+            var changes = new System.Collections.Generic.List<string>();
+            if (HousekeepingKeepVideoDays == OldDefaultKeepVideoDays)
+            {
+                HousekeepingKeepVideoDays = DefaultLargeFileDays;
+                changes.Add($"large-file days {OldDefaultKeepVideoDays} -> {DefaultLargeFileDays}");
+            }
+            if (HousekeepingReportOnly == OldDefaultReportOnly)
+            {
+                HousekeepingReportOnly = false;
+                changes.Add("report-only true -> false (real deletion)");
+            }
+            if (HousekeepingPreservedOriginalDays is int legacy)
+            {
+                if (legacy != HousekeepingKeepVideoDays)
+                    changes.Add($"preserved-original days {legacy} dropped - the large-file age ({HousekeepingKeepVideoDays}) now governs originals");
+                HousekeepingPreservedOriginalDays = null;
+            }
+            HousekeepingDefaultsVersion = CurrentHousekeepingDefaults;
+            if (changes.Count > 0)
+                HousekeepingUpgradeNote = "Updated by this version: " + string.Join("; ", changes) + ".";
+
+            Log.Info(changes.Count > 0
+                ? $"[Config] MigrateHousekeepingDefaults: upgraded to the issue #235 defaults: {string.Join(", ", changes)}; "
+                  + $"whole-recording days {HousekeepingDeleteRecordingDays}"
+                : $"[Config] MigrateHousekeepingDefaults: no old defaults to upgrade (large-file days "
+                  + $"{HousekeepingKeepVideoDays}, report-only {HousekeepingReportOnly}); stamped");
+            return changes.Count > 0;
+        }
+
+        /// <summary>
         /// Save config.json and WAIT for it, bounded. For the launcher's dialogs, the settings
         /// window, the tray and the preset and plugin managers, where a blocking save has always
         /// been what happens and the window is modal anyway.
@@ -306,6 +503,7 @@ namespace AgentEyes.App
         /// </summary>
         public void Save()
         {
+            if (SavesBlocked) { Log.Error("[Config] Save REFUSED: " + LoadError); return; }
             if (!Writer.WriteNow(Serialize(), BlockingSaveBudgetMs))
                 Log.Warn($"[Config] Save: {FilePath} had not reached the disk within "
                          + $"{BlockingSaveBudgetMs}ms. The change is held by the writer and is "
@@ -321,7 +519,11 @@ namespace AgentEyes.App
         /// this is called from the recording HUD's click handlers, and the same dispatcher serves the
         /// Stop button.
         /// </summary>
-        public void SaveWithoutBlockingTheUiThread() => Writer.Queue(Serialize());
+        public void SaveWithoutBlockingTheUiThread()
+        {
+            if (SavesBlocked) { Log.Error("[Config] SaveWithoutBlockingTheUiThread REFUSED: " + LoadError); return; }
+            Writer.Queue(Serialize());
+        }
 
         /// <summary>Wait, bounded, for a queued background save to reach the disk. Called at
         /// application exit. Returns false when it did not land, which is reported rather than waited

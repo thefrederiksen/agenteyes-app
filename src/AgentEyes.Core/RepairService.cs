@@ -606,7 +606,7 @@ namespace AgentEyes
 
         /// <summary>
         /// Run housekeeping on its own, outside the repair pass - the Control API's
-        /// <c>POST /housekeeping/run</c> and, later, the "Clean up now" button.
+        /// <c>POST /housekeeping/run</c> and the Storage tab's Preview and "Clean up now" buttons (issue #235).
         ///
         /// It takes the SAME two guards the periodic pass takes, because an on-demand trigger is no
         /// safer than a timed one: a request that arrives while a capture is running must be refused,
@@ -614,8 +614,14 @@ namespace AgentEyes
         /// same recordings. A refusal comes back as a report that says why, never as silence - the
         /// caller asked a question and is owed an answer.
         /// </summary>
-        public async Task<Housekeeping.HousekeepingReport> RunHousekeepingNowAsync(string trigger)
+        /// <param name="trigger">Why it ran, for the report and the log.</param>
+        /// <param name="settingsOverride">Issue #235: the settings to run with instead of the
+        /// configured ones - the Storage tab's Preview (report-only) and Clean up now (real) run with
+        /// the values on screen, which the user may not have saved yet. Null uses the config.</param>
+        public async Task<Housekeeping.HousekeepingReport> RunHousekeepingNowAsync(
+            string trigger, Housekeeping.HousekeepingSettings? settingsOverride = null)
         {
+            Log.Info($"[RepairService] RunHousekeepingNowAsync: trigger={trigger}, override={(settingsOverride is null ? "none" : $"reportOnly={settingsOverride.ReportOnly}")}");
             if (!RepairSchedule.ShouldRunNow(_isRecording()))
             {
                 return NotRun(trigger, "a recording is in progress; housekeeping never competes with capture");
@@ -629,7 +635,7 @@ namespace AgentEyes
             try
             {
                 int epoch = CaptureSignal.Epoch;
-                return await HousekeepAsync(trigger, epoch);
+                return await HousekeepAsync(trigger, epoch, settingsOverride);
             }
             finally
             {
@@ -643,7 +649,8 @@ namespace AgentEyes
         /// a multi-gigabyte preserved WAV lasts long enough for a recording to start and finish inside
         /// it, which is the exact case issue #154 was written for.
         /// </summary>
-        private async Task<Housekeeping.HousekeepingReport> HousekeepAsync(string trigger, int captureEpoch)
+        private async Task<Housekeeping.HousekeepingReport> HousekeepAsync(
+            string trigger, int captureEpoch, Housekeeping.HousekeepingSettings? settingsOverride = null)
         {
             // Issue #156 pass 2 (D1): the start-up reap used to finish before Start returned, so
             // nothing could run before it. It is now in the background; housekeeping is reachable
@@ -654,7 +661,7 @@ namespace AgentEyes
                 await _reap;
             }
 
-            var settings = HousekeepingSettings();
+            var settings = settingsOverride ?? HousekeepingSettings();
             if (!settings.Enabled)
             {
                 Log.Info($"[RepairService] HousekeepAsync: trigger={trigger} - housekeeping is turned off");
@@ -666,6 +673,10 @@ namespace AgentEyes
                 settings,
                 () => CaptureYielded(captureEpoch, $"housekeeping step trigger={trigger}")));
 
+            // The step seam runs the pass under its own fixed label; the report names the real trigger
+            // (issue #235: "settings-cleanup", "settings-preview", "api", "repair-pass"), so GET
+            // /housekeeping says which pass it is describing.
+            report.Trigger = trigger;
             LastHousekeepingReport = report;
             Status?.Invoke(report.Summary());
 

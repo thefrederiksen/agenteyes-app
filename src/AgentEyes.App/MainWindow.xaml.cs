@@ -190,7 +190,7 @@ namespace AgentEyes.App
         {
             try
             {
-                new SettingsDialog(_cfg, "Account") { Owner = this }.ShowDialog();
+                new SettingsDialog(_cfg, "Account", _repair) { Owner = this }.ShowDialog();
                 AccountState.Refresh();
             }
             catch (Exception ex)
@@ -449,7 +449,7 @@ namespace AgentEyes.App
         // ---- capture: save folder (AC9/AC10) -------------------------------
 
         /// <summary>Show the active save folder in the Capture-tab Settings field. Blank config =
-        /// the Windows Screenshots known folder (AC9); a set value is the override (AC10). The
+        /// the dedicated Pictures\AgentEyes folder (issue #235); a set value is the override (#64 AC10). The
         /// resolve runs off the UI thread (it P/Invokes the shell) so the tab opens instantly.</summary>
         private async void UpdateCaptureSaveFolderLabel()
         {
@@ -458,12 +458,15 @@ namespace AgentEyes.App
             try { resolved = await Task.Run(() => CaptureService.ResolveSaveFolder(configured)); }
             catch (Exception ex) { Log.Error("resolve capture folder", ex); resolved = configured ?? ""; }
             CaptureSaveFolderText.Text = resolved;
-            CaptureSaveFolderDefaultHint.Visibility = string.IsNullOrWhiteSpace(configured)
-                ? Visibility.Visible : Visibility.Collapsed;
+            // Issue #235 (Review Gate on PR #236): a custom folder is swept too, so say so where it is chosen.
+            CaptureSaveFolderDefaultHint.Text = string.IsNullOrWhiteSpace(configured)
+                ? "Default - the AgentEyes folder in Pictures. Captures there are cleaned up with the large files (Settings, Storage)."
+                : "Custom folder. AgentEyes_*.png captures here are cleaned up with the large files (Settings, Storage); other files are never touched.";
+            CaptureSaveFolderDefaultHint.Visibility = Visibility.Visible;
         }
 
         /// <summary>Browse for a new save folder (AC10). The choice persists to config immediately and
-        /// the very next capture lands in it; "Use default" clears the override back to Screenshots.</summary>
+        /// the very next capture lands in it; "Use default" clears the override back to Pictures\AgentEyes.</summary>
         private void CaptureBrowseFolder_Click(object sender, RoutedEventArgs e)
         {
             try
@@ -495,7 +498,7 @@ namespace AgentEyes.App
                 _cfg.Save();
                 UpdateCaptureSaveFolderLabel();
                 LoadCaptures();
-                StatusText.Text = "Captures will be saved to the Windows Screenshots folder.";
+                StatusText.Text = "Captures will be saved to the AgentEyes folder in Pictures.";
             }
             catch (Exception ex)
             {
@@ -1057,7 +1060,7 @@ namespace AgentEyes.App
 
         private void Settings_Click(object sender, RoutedEventArgs e)
         {
-            new SettingsDialog(_cfg) { Owner = this }.ShowDialog();
+            new SettingsDialog(_cfg, null, _repair) { Owner = this }.ShowDialog();
             AccountState.Refresh();   // issue #129: sign-in/out may have happened in there
         }
 

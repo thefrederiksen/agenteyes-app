@@ -148,13 +148,14 @@ namespace AgentEyes
                 AvailableOnThisPlatform: AlwaysOnAvailable),
 
             new("housekeep",
-                "  agenteyes housekeep [root] [--apply] [--days N] [--keep-video-days N] [--ceiling-gb N] [--no-transcode] [--no-frames] [--frame-days N] [--smaller-audio]\n"
+                "  agenteyes housekeep [root] [--apply] [--days N] [--keep-video-days N] [--delete-days N] [--ceiling-gb N] [--no-transcode] [--no-frames] [--frame-days N] [--smaller-audio]\n"
                 + "       reduce the recordings folder's own footprint. REPORTS ONLY unless --apply is given.",
                 new CliOption[]
                 {
                     new("apply", null, "actually change files (without it the pass only reports)"),
-                    new("days", "N", "days to keep preserved originals"),
-                    new("keep-video-days", "N", "days to keep the composed video (0 = never expire it)"),
+                    new("days", "N", "days to keep the large files - video, audio, originals, frames, logs (0 = never delete them)"),
+                    new("keep-video-days", "N", "days to keep the composed video or audio alone (0 = never expire it)"),
+                    new("delete-days", "N", "days before the WHOLE recording is deleted, transcript included (0 = never)"),
                     new("ceiling-gb", "N", "footprint ceiling, GB: past it the oldest recordings are aged early"),
                     new("no-transcode", null, "do not transcode preserved audio"),
                     new("no-frames", null, "do not convert frames to JPEG"),

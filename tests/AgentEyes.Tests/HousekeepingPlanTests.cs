@@ -183,7 +183,8 @@ namespace AgentEyes.Tests
         [Fact]
         public void For_OneDayInsideTheWindow_KeepsThePreservedOriginals()
         {
-            var steps = HousekeepingPlan.For(Packaged(), TypicalDisk(), 29, Settings(), out _);
+            var settings = Settings();
+            var steps = HousekeepingPlan.For(Packaged(), TypicalDisk(), settings.PreservedOriginalDays - 1, settings, out _);
 
             Assert.DoesNotContain(steps, s => s.Kind == HousekeepingKind.DeletePreservedOriginal);
         }

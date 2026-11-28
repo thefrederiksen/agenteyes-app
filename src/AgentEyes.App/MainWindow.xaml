@@ -1008,7 +1008,7 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Save folder (issue #64, AC9/AC10): default = Windows Screenshots known folder;
+                    <!-- Save folder (issue #64, AC9/AC10): default = Pictures\AgentEyes (issue #235; was the Windows Screenshots known folder);
                          a chosen folder overrides it and persists across restart. -->
                     <Border Grid.Row="2" Background="{StaticResource RdSurface}" BorderBrush="{StaticResource RdStroke}"
                             BorderThickness="1" CornerRadius="8" Padding="16,12" Margin="0,12,0,0">
@@ -1039,7 +1039,7 @@
                                         AutomationProperties.Name="Use default save folder"/>
                             </Grid>
                             <TextBlock x:Name="CaptureSaveFolderDefaultHint"
-                                       Text="Default - the Windows Screenshots folder (the same place the Snipping Tool saves)."
+                                       Text="Default - the AgentEyes folder in Pictures. Captures there are cleaned up with the large files (Settings, Storage)."
                                        FontSize="11" Foreground="{StaticResource RdDim}" Margin="0,6,0,0"
                                        TextWrapping="Wrap"/>
                         </StackPanel>

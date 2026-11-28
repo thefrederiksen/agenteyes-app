@@ -194,6 +194,7 @@ namespace AgentEyes.Tests
                 ("AppDataPaths.RecordingsRoot", AppDataPaths.RecordingsRoot),
                 ("Log.Dir", Log.Dir),
                 ("RecordingPaths.Root", RecordingPaths.Root),
+                ("CaptureService.DefaultSaveFolder (issue #235)", CaptureService.DefaultSaveFolder()),
                 ("AlwaysOnOptions.DefaultWorkFolder (alwayson, today.json)", AlwaysOnOptions.DefaultWorkFolder),
                 ("AlwaysOnOptions.DefaultClipsFolder", AlwaysOnOptions.DefaultClipsFolder),
                 ("new AlwaysOnOptions().StatsFile", new AlwaysOnOptions().StatsFile),
@@ -236,6 +237,8 @@ namespace AgentEyes.Tests
             // The ONE place per-user AgentEyes state is found. Redirected in a test host.
             "agenteyes.dll!AgentEyes.AppDataPaths::get_MachineLocalAppData -> LocalApplicationData x1",
             "agenteyes.dll!AgentEyes.AppDataPaths::get_Videos -> MyVideos x1",
+            // Issue #235: Pictures, for the default capture folder the cleanup deletes in.
+            "agenteyes.dll!AgentEyes.AppDataPaths::get_Pictures -> MyPictures x1",
             // The install root: honors AGENTEYES_ROOT first, which the test host sets for its own process.
             "AgentEyes.Setup.Engine.dll!AgentEyes.Setup.Engine.InstallLayout::Default -> LocalApplicationData x1",
             // Shortcut PATHS. Tests only read them (the uninstall plan checks existence); none creates one.

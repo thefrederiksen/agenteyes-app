@@ -145,6 +145,8 @@ namespace AgentEyes
             Console.WriteLine($"  copied video ({Timecodes.Label(TimeSpan.FromSeconds(duration))})");
 
             var manifest = BuildManifest(sourceFileName, duration, File.GetLastWriteTimeUtc(source));
+            // Issue #235: housekeeping ages an import from when it entered the library.
+            manifest.ImportedUtc = DateTime.UtcNow.ToString("o", System.Globalization.CultureInfo.InvariantCulture);
             manifest.Files.Add(sourceFileName);
             ManifestStore.Replace(dir, manifest);   // a directory this import just created (issue #155)
 

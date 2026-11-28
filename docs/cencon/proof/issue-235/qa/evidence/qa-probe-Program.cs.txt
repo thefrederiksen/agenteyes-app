@@ -1,0 +1,80 @@
+// QA probe for issue #235 - independent of the developer's harness. Scratch only.
+// AC8: a real capture (2x2 px) lands in the redirected Pictures\AgentEyes and its name is one the cleanup recognises.
+// AC9: the real Windows Screenshots folder, configured as the capture folder, is refused (REPORT-ONLY pass);
+//      a scratch folder declared protected keeps an aged AgentEyes capture under a REAL pass.
+using System.IO;
+using System.Windows;
+using AgentEyes;
+using AgentEyes.App;
+using AgentEyes.Housekeeping;
+
+internal static class Program
+{
+    private static int _fail;
+    private static void Check(string name, bool ok) { Console.WriteLine((ok ? "[PASS] " : "[FAIL] ") + name); if (!ok) _fail++; }
+
+    private static string ListTop(string dir) => !Directory.Exists(dir) ? "(missing)" :
+        string.Join("\n", Directory.EnumerateFiles(dir, "*", SearchOption.TopDirectoryOnly)
+            .Select(f => { var i = new FileInfo(f); return $"{i.Name}|{i.Length}|{i.LastWriteTimeUtc:o}"; }).OrderBy(s => s, StringComparer.Ordinal));
+
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        string scratch = Path.GetFullPath(args[0]);
+        if (Directory.Exists(scratch)) Directory.Delete(scratch, true);
+        Directory.CreateDirectory(scratch);
+        AppDataPaths.RedirectForThisProcess(Path.Combine(scratch, "LocalAppData"), Path.Combine(scratch, "Videos"));
+        Console.WriteLine("Pictures (redirected) = " + AppDataPaths.Pictures);
+
+        // ---- AC8: a real capture with no override ----
+        string? clipText = Clipboard.ContainsText() ? Clipboard.GetText() : null;
+        var info = CaptureService.CaptureRegion(new System.Drawing.Rectangle(0, 0, 2, 2), null);
+        if (clipText != null) Clipboard.SetText(clipText); else Clipboard.Clear();
+        Console.WriteLine("AC8 capture saved: " + info.File);
+        string expectedDir = Path.Combine(scratch, "Pictures", "AgentEyes");
+        Check("AC8 capture file exists", File.Exists(info.File));
+        Check("AC8 capture landed in Pictures\\AgentEyes", string.Equals(Path.GetDirectoryName(info.File), expectedDir, StringComparison.OrdinalIgnoreCase));
+        Check("AC8 the cleanup recognises the name the writer wrote", HousekeepingCapturePlan.TryParseCapture(Path.GetFileName(info.File), out _));
+        var cfg = new Config();
+        Check("AC8 fresh config capture folder resolves to Pictures\\AgentEyes",
+            string.Equals(CaptureService.ResolveSaveFolder(cfg.CaptureSaveFolder), expectedDir, StringComparison.OrdinalIgnoreCase));
+
+        // ---- AC9a: real Screenshots folder as the configured capture folder, REPORT-ONLY ----
+        string shots = CaptureService.ScreenshotsKnownFolder();
+        Console.WriteLine("real Screenshots = " + shots);
+        string before = ListTop(shots);
+        var cfgShots = new Config { CaptureSaveFolder = shots };
+        var s1 = cfgShots.HousekeepingSettings();
+        s1.ReportOnly = true; // never a real pass against a real folder
+        Check("AC9a Screenshots folder is in CaptureFolders (so the refusal is what protects it)", s1.CaptureFolders.Any(f => HousekeepingCapturePlan.SameFolder(f, shots)));
+        Check("AC9a Screenshots folder is protected", s1.ProtectedCaptureFolders.Any(f => HousekeepingCapturePlan.SameFolder(f, shots)));
+        Directory.CreateDirectory(RecordingPaths.Root);
+        var r1 = Housekeeper.Run(RecordingPaths.Root, s1, "qa-probe-report-only", () => false, DateTime.UtcNow);
+        var shotEntry = r1.Captures.FirstOrDefault(c => HousekeepingCapturePlan.SameFolder(c.Recording, shots));
+        Console.WriteLine("AC9a report entry: skipped=" + (shotEntry?.Skipped ?? "(none)") + " steps=" + (shotEntry?.Steps.Count ?? -1));
+        Check("AC9a Screenshots refused with zero steps", shotEntry != null && shotEntry.Skipped != null && shotEntry.Skipped.Contains("Windows Screenshots") && shotEntry.Steps.Count == 0);
+        Check("AC9a real Screenshots folder unchanged", ListTop(shots) == before);
+
+        // ---- AC9b: a scratch folder declared protected, REAL pass ----
+        string fake = Path.Combine(scratch, "FakeScreenshots");
+        Directory.CreateDirectory(fake);
+        string old = CaptureService.FileNameFor(1920, 1080, DateTime.Now.AddDays(-30));
+        File.WriteAllBytes(Path.Combine(fake, old), new byte[1000]);
+        string dedicated = expectedDir;
+        string oldDedicated = CaptureService.FileNameFor(800, 600, DateTime.Now.AddDays(-8));
+        File.WriteAllBytes(Path.Combine(dedicated, oldDedicated), new byte[1000]);
+        File.WriteAllBytes(Path.Combine(dedicated, "Screenshot 2026-01-01 120000.png"), new byte[1000]);
+        var s2 = new Config { CaptureSaveFolder = fake }.HousekeepingSettings();
+        s2.ReportOnly = false;
+        s2.ProtectedCaptureFolders = new[] { fake };
+        var r2 = Housekeeper.Run(RecordingPaths.Root, s2, "qa-probe-real", () => false, DateTime.UtcNow);
+        Console.WriteLine("AC9b summary: " + r2.Summary());
+        Check("AC9b aged AgentEyes capture in a protected folder kept under a REAL pass", File.Exists(Path.Combine(fake, old)));
+        Check("AC9b 8-day AgentEyes capture in Pictures\\AgentEyes deleted", !File.Exists(Path.Combine(dedicated, oldDedicated)));
+        Check("AC9b non-AgentEyes file in Pictures\\AgentEyes kept", File.Exists(Path.Combine(dedicated, "Screenshot 2026-01-01 120000.png")));
+        Check("AC9b today's real capture kept", File.Exists(info.File));
+
+        Console.WriteLine(_fail == 0 ? "RESULT: all probe checks PASS" : $"RESULT: {_fail} probe check(s) FAILED");
+        return _fail == 0 ? 0 : 1;
+    }
+}

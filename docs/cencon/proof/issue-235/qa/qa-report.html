@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QA Report - Issue 235</title>
+<style>
+  :root { --bg:#ffffff; --fg:#1d2330; --dim:#5b6472; --line:#d9dde4; --pass:#17803d; --fail:#b42318; --code:#f4f5f7; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#16181d; --fg:#e6e8ec; --dim:#9aa3b2; --line:#2d323b; --pass:#4cc777; --fail:#ff6b5e; --code:#1f232a; } }
+  body { background:var(--bg); color:var(--fg); font:15px/1.55 system-ui, Segoe UI, sans-serif; margin:0; padding:24px 16px; }
+  main { max-width:1000px; margin:0 auto; }
+  h1 { font-size:24px; margin:0 0 4px; } h2 { font-size:18px; margin:28px 0 8px; border-bottom:1px solid var(--line); padding-bottom:4px; }
+  .dim { color:var(--dim); }
+  .verdict { font-size:18px; font-weight:700; color:var(--pass); border:2px solid var(--pass); padding:10px 14px; border-radius:6px; margin:16px 0; }
+  table { border-collapse:collapse; width:100%; font-size:14px; }
+  th, td { border:1px solid var(--line); padding:6px 8px; vertical-align:top; text-align:left; }
+  td.pass { color:var(--pass); font-weight:700; }
+  code, pre { background:var(--code); font-family:Consolas, monospace; font-size:13px; }
+  pre { padding:10px; overflow-x:auto; }
+  img { max-width:100%; border:1px solid var(--line); }
+  .wrap { overflow-x:auto; }
+</style>
+</head>
+<body>
+<main>
+<h1>QA Report - Issue #235, Storage settings</h1>
+<p class="dim">PR #236, branch issue-235-storage-settings, verified at f2ff0a7 plus test-only b942e6b. QA session, 2026-11-28. Verified independently: the diff was read against the issue's acceptance criteria, the gate was run by QA, the developer's harness was rebuilt and re-run against QA's own scratch folder, and a separate QA probe covered two gaps the harness leaves.</p>
+
+<div class="verdict">VERIFIED - all acceptance criteria met (12 of 12).</div>
+
+<h2>What QA ran</h2>
+<ul>
+  <li><code>GET http://127.0.0.1:7882/status</code> before the gate: <code>"State": "idle"</code>.</li>
+  <li><code>dotnet build AgentEyes.sln -c Release</code>: <code>Build succeeded. 24 Warning(s) 0 Error(s)</code>.</li>
+  <li><code>dotnet test AgentEyes.sln -c Release</code>: <code>AgentEyes.Tests.dll Failed: 0, Passed: 2645, Skipped: 16, Total: 2661</code> and <code>AgentEyes.Tests.DesktopApp.dll Failed: 0, Passed: 23</code>.</li>
+  <li>Commit b942e6b reached the branch during QA. It is test-only: one new test, <code>FromJson_ThirtyDaysWithRealDeletionAlreadyOn_StillMovesToSeven</code>, and no product code. QA rebased onto it, rebuilt (<code>0 Error(s)</code>), and ran <code>StorageSettingsTests</code> and <code>HousekeepingRunNowTests</code>: <code>Failed: 0, Passed: 57</code>. The full-suite result above stands for the product code, which is unchanged since f2ff0a7.</li>
+  <li>The developer's harness (<code>docs/cencon/proof/issue-235/harness</code>), copied to the QA scratchpad and built there, so nothing was built inside the repo. It ran against QA's own scratch root on REST port 7893, not 7882: <strong>52 PASS, 0 FAIL</strong>, exit 0. Full output: <a href="evidence/harness.txt">evidence/harness.txt</a>.</li>
+  <li>A QA probe (<a href="evidence/qa-probe-Program.cs.txt">source</a>, <a href="evidence/qa-probe.txt">output</a>): <strong>12 PASS, 0 FAIL</strong>. It took a real 2x2 px capture through <code>CaptureService.CaptureRegion</code> with no override (AC8). It ran a REPORT-ONLY pass with the real Windows Screenshots folder configured as the capture folder (AC9), and a REAL pass over a scratch folder declared protected (AC9).</li>
+</ul>
+<p class="dim">Safety: every AgentEyes data path (LocalAppData, Videos, Pictures) was redirected to the scratchpad with <code>AppDataPaths.RedirectForThisProcess</code> before anything resolved a path. The real AgentEyesApp.exe from this branch was never launched, nothing was installed, and the running AgentEyes was not touched. The real Screenshots folder was only listed, and it was used only by a report-only pass. Its listing is identical before and after.</p>
+
+<h2>Acceptance criteria</h2>
+<div class="wrap">
+<table>
+<tr><th>AC</th><th>Expected</th><th>Actual (QA evidence)</th><th>Code</th><th>Result</th></tr>
+<tr><td>1</td><td>Storage tab, defaults 7 / 365, enable checked</td><td>Harness: checkbox True, fields '7' / '365', the tab sits between General and Account. Screenshot below.</td><td>SettingsDialog.cs (Storage tab, tab order); Config.cs DefaultLargeFileDays=7, DefaultDeleteRecordingDays=365</td><td class="pass">PASS</td></tr>
+<tr><td>2</td><td>10 / 400 persist; reopen shows them; GET /housekeeping reports them</td><td>config.json reread 10 / 400; the reopened dialog shows '10' / '400'; <code>"largeFileDays": 10, "deleteRecordingDays": 400</code> (<a href="evidence/ac2-get-housekeeping.json">json</a>)</td><td>SettingsDialog.OnOk; RestServer Housekeeping()</td><td class="pass">PASS</td></tr>
+<tr><td>3</td><td>7 / 5 shows a message and saves nothing</td><td>Message "The whole recording cannot be deleted after 5 day(s) while its large files are kept for 7..."; the dialog stays open; config still 10 / 400</td><td>HousekeepingSettings.ValidateAges; OnOk validates before applying</td><td class="pass">PASS</td></tr>
+<tr><td>4</td><td>8 days: video, audio, originals, frames, logs gone; transcript, title, manifest, thumbnail kept; still in the Library</td><td>r008-video lost recording.mp4, both originals, the ffmpeg log, shots/frame_*.png. It kept transcript.*, manifest.json, thumb.jpg, walkthrough.html; title kept; Library row hasVideo=False hasTranscript=True. r008-audio lost audio.wav and kept its transcript.</td><td>HousekeepingPlan KeeperOf, DeleteLog, windowPassed; Housekeeper expiry clears AudioFile</td><td class="pass">PASS</td></tr>
+<tr><td>5</td><td>6 days untouched</td><td>The r006-video listing is identical before and after</td><td>ageDays &lt; KeepVideoDays</td><td class="pass">PASS</td></tr>
+<tr><td>6</td><td>366 removed; 364 keeps text</td><td>r366-video folder gone (DeleteRecording, whole folder 39.0 MB); r364-video kept transcript.txt and lost its video</td><td>HousekeepingPlan whole-recording tier; Housekeeper.ApplyDeleteRecording re-checks the manifest</td><td class="pass">PASS</td></tr>
+<tr><td>7</td><td>Keep at 400 days untouched by both tiers</td><td>"r400-keep: skipped - pinned: manifest Keep is true"; listing identical</td><td>The pin check precedes the whole-recording tier (HousekeepingPlan.cs:207)</td><td class="pass">PASS</td></tr>
+<tr><td>8</td><td>Default capture folder is Pictures\AgentEyes; a new capture lands there</td><td>GET /capture-info defaultFolder = saveFolder = ...\Pictures\AgentEyes. QA probe: a real capture saved <code>AgentEyes_2026-11-28_094448_2x2.png</code> into the redirected Pictures\AgentEyes, and the cleanup's own parser recognises the written name.</td><td>CaptureService.DefaultSaveFolder / ResolveSaveFolder; SaveRect creates the folder</td><td class="pass">PASS</td></tr>
+<tr><td>9</td><td>8-day AgentEyes_*.png deleted; non-AgentEyes file and Screenshots folder untouched</td><td>Harness: 8-day capture deleted, 6-day kept, not-agenteyes-holiday.png kept, real Screenshots listing unchanged. QA probe: with the real Screenshots folder configured, the report-only pass reports "this is the Windows Screenshots folder ... AgentEyes never cleans it" and 0 steps. Under a REAL pass, an aged AgentEyes capture in a protected scratch folder is kept, and a "Screenshot ..." file in Pictures\AgentEyes is kept.</td><td>HousekeepingCapturePlan (anchored regex, protected-folder refusal, top level only)</td><td class="pass">PASS</td></tr>
+<tr><td>10</td><td>Preview lists deletions and changes nothing; Clean up now performs them; reclaimed &gt; 0 MB</td><td>Preview: "PREVIEW - nothing was changed... would reclaim 119 MB", 11 actions, trees identical. Clean up now: "reclaimed 119 MB"; the line reads "Last clean-up 2026-11-28 09:43: reclaimed 119.3 MB"; GET /housekeeping lastReport Trigger settings-cleanup, ReportOnly false (<a href="evidence/ac10-get-housekeeping-after-clean-up.json">json</a>)</td><td>SettingsDialog.RunOnDemandAsync; RepairService settingsOverride</td><td class="pass">PASS</td></tr>
+<tr><td>11</td><td>30 + report-only upgraded to 7 + real, logged; 45 stays 45</td><td>Loaded 7 / ReportOnly False / stamp 1, written back to config.json; log line "[Config] MigrateHousekeepingDefaults: upgraded to the issue #235 defaults: large-file days 30 -&gt; 7, report-only true -&gt; false (real deletion)"; 45 stays 45</td><td>Config.MigrateHousekeepingDefaults, HousekeepingDefaultsVersion</td><td class="pass">PASS</td></tr>
+<tr><td>12</td><td>Build and test pass, with the boundary tests</td><td>0 errors; 2645 passed, 0 failed. StorageSettingsTests covers 6/7/8 and 364/365/366, Keep at 8 and 400, M &lt; N rejection, the capture-name filter (9 non-matching names), the Screenshots refusal, and the config upgrade (old defaults, 45, chosen 30 after the stamp, runs once)</td><td>tests/AgentEyes.Tests/StorageSettingsTests.cs</td><td class="pass">PASS</td></tr>
+</table>
+</div>
+
+<h2>Screenshots (QA run)</h2>
+<p>AC1, a fresh config:</p><img src="evidence/ac1-storage-tab-defaults.png" alt="Storage tab with defaults 7 and 365">
+<p>AC10, after Clean up now:</p><img src="evidence/ac10-clean-up-now.png" alt="Storage tab after clean up">
+<p class="dim">Also: <a href="evidence/ac2-storage-tab-10-400.png">AC2 10/400</a>, <a href="evidence/ac3-storage-tab-7-5-refused.png">AC3 7/5 refused</a>, <a href="evidence/ac10-preview.png">AC10 preview</a>, <a href="evidence/listing-1-before.txt">listing before</a>, <a href="evidence/listing-2-after.txt">listing after</a>.</p>
+
+<h2>Review findings (none blocking)</h2>
+<ul>
+  <li><strong>Ceiling combined with equal ages.</strong> The footprint ceiling advances a recording's age to <code>PreservedOriginalDays</code>, which now equals the large-file age (Housekeeper.cs, the <code>advanced</code> line). If a user sets the whole-recording age EQUAL to the large-file age (7 / 7, which validation allows) and also sets a ceiling, a recording advanced by the ceiling would be deleted outright rather than just losing its large files. The ceiling is off by default (<code>HousekeepingCeilingGb</code> = 0) and not in the UI, so no AC is affected. It is worth a follow-up for the gate's attention.</li>
+  <li><strong>Doc comment placement (nit).</strong> In RestServer.cs, the new <code>HousekeepingPreview()</code> was inserted between <code>HousekeepingRun()</code>'s existing summary and the method itself. HousekeepingPreview now carries two summary blocks and HousekeepingRun carries none.</li>
+  <li><strong>Upgrade intent.</strong> The one-time upgrade flips <code>HousekeepingReportOnly</code> true to false even where the user had set true on purpose. The two cannot be told apart, and AC11 specifies this behaviour.</li>
+  <li>Logging, entry-point try/catch, the responsive UI (disk use measured on Task.Run, buttons disabled while busy) and ASCII-only text all meet CLAUDE.md. A <code>Config.Load</code> bare <code>catch { }</code> exists, but it predates this change.</li>
+</ul>
+
+<h2>Not proven here</h2>
+<ul>
+  <li>The installed app against the owner's real library and real Pictures folder. QA was forbidden to run that, by design. Every runtime check used the production dialog, Config, RepairService, Housekeeper and RestServer over fabricated data in a redirected scratch root.</li>
+  <li>A capture taken through the app's global shortcut or tray. The probe exercised <code>CaptureService.CaptureRegion</code>, the same call the app makes with <code>_cfg.CaptureSaveFolder</code> (App.xaml.cs:282).</li>
+</ul>
+</main>
+</body>
+</html>

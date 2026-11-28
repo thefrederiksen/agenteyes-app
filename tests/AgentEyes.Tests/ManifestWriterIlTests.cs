@@ -141,6 +141,8 @@ namespace AgentEyes.Tests
         {
             "AgentEyesApp.dll!AgentEyes.App.App::Log -> System.IO.File::WriteAllText x1",                    // AgentEyes-crash.log
             "AgentEyesApp.dll!AgentEyes.App.BackgroundFileWriter::WriteToDisk -> System.IO.File::WriteAllText x1", // whatever file a background writer owns; today only config.json (issue #33)
+            // Issue #235 (Review Gate on PR #236): an unreadable config.json is copied aside before a fail-closed config replaces it.
+            "AgentEyesApp.dll!AgentEyes.App.Config::LoadFrom -> System.IO.File::Copy x1",
             "AgentEyesApp.dll!AgentEyes.App.Config::WriteJson -> System.IO.File::WriteAllText x1",           // the app's config.json - the ONE writer, shared by the blocking save and the background one
             "AgentEyesApp.dll!AgentEyes.App.Plugins::RunOne -> System.IO.File::WriteAllText x1",             // one plugin run's log
             "AgentEyesApp.dll!AgentEyes.App.Plugins::SaveSettings -> System.IO.File::WriteAllText x1",       // one plugin's settings file
@@ -198,11 +200,17 @@ namespace AgentEyes.Tests
             "agenteyes.dll!AgentEyes.Housekeeping.FrameConversion::TryDelete -> System.IO.File::Delete x1",
             "agenteyes.dll!AgentEyes.Housekeeping.FrameConversion::UpdateWalkthrough -> System.IO.File::Move x1",
             "agenteyes.dll!AgentEyes.Housekeeping.FrameConversion::UpdateWalkthrough -> System.IO.File::WriteAllText x1",
-            "agenteyes.dll!AgentEyes.Housekeeping.Housekeeper::Apply -> System.IO.File::Delete x3",
+            "agenteyes.dll!AgentEyes.Housekeeping.Housekeeper::Apply -> System.IO.File::Delete x4",
+            // Issue #235: screenshots taken during a recording, after the page (temp + move) and the manifest.
+            "agenteyes.dll!AgentEyes.Housekeeping.Housekeeper::ApplyDeleteScreenshots -> System.IO.File::Delete x1",
+            "agenteyes.dll!AgentEyes.Housekeeping.Housekeeper::ApplyDeleteScreenshots -> System.IO.File::Move x1",
+            "agenteyes.dll!AgentEyes.Housekeeping.Housekeeper::ApplyDeleteScreenshots -> System.IO.File::WriteAllText x1",
             "agenteyes.dll!AgentEyes.Housekeeping.Housekeeper::ApplyExpiry -> System.IO.File::Delete x1",             // the expired recording's files, after page and manifest
             "agenteyes.dll!AgentEyes.Housekeeping.Housekeeper::ApplyExpiry -> System.IO.File::Move x1",                 // the retired page, moved atomically onto the old one
             "agenteyes.dll!AgentEyes.Housekeeping.Housekeeper::ApplyExpiry -> System.IO.File::WriteAllText x1",         // the retired page, written to a temp first (issue #59)
             "agenteyes.dll!AgentEyes.Housekeeping.Housekeeper::ApplyTranscode -> System.IO.File::Delete x1",
+            // Issue #235: AgentEyes' own captures past the large-file age (AgentEyes_*.png only).
+            "agenteyes.dll!AgentEyes.Housekeeping.Housekeeper::CleanCaptures -> System.IO.File::Delete x1",
             "agenteyes.dll!AgentEyes.Housekeeping.Housekeeper::TruncateToTail -> System.IO.FileStream::.ctor x2",
             "agenteyes.dll!AgentEyes.Video.VideoFrame::ExtractJpeg -> System.IO.File::Delete x1",                      // the on-demand frame's temp file (issue #59), deleted in a finally
             "agenteyes.dll!AgentEyes.Housekeeping.PreservedAudioTranscode::TryDeletePartial -> System.IO.File::Delete x1",
@@ -296,6 +304,7 @@ namespace AgentEyes.Tests
             "agenteyes.dll!AgentEyes.Headless.RecordingActions::Rename -> AgentEyes.ManifestStore::Update x1", // issue #107: the Control API rename sets DisplayName
             "agenteyes.dll!AgentEyes.Housekeeping.FrameConversion::UpdateManifest -> AgentEyes.ManifestStore::Update x1", // converted frames are repointed in Shots and Files
             "agenteyes.dll!AgentEyes.Housekeeping.Housekeeper::Apply -> AgentEyes.ManifestStore::Update x2",           // a deleted preserved original or composition input is struck from the manifest
+            "agenteyes.dll!AgentEyes.Housekeeping.Housekeeper::ApplyDeleteScreenshots -> AgentEyes.ManifestStore::Update x1", // issue #235: deleted screenshots stop being named
             "agenteyes.dll!AgentEyes.Housekeeping.Housekeeper::ApplyExpiry -> AgentEyes.ManifestStore::Update x2",      // an expired recording records its intent, then clears it once the deletes are done (issue #59)
             "agenteyes.dll!AgentEyes.Housekeeping.Housekeeper::ApplyTranscode -> AgentEyes.ManifestStore::Update x1",  // a transcoded original is renamed in place
             "agenteyes.dll!AgentEyes.Housekeeping.Housekeeper::Record -> AgentEyes.ManifestStore::Update x1",           // the issue #56 housekeeping record
@@ -327,7 +336,11 @@ namespace AgentEyes.Tests
         {
             "dwmapi.dll!DwmSetWindowAttribute",     // dark title bar on the main window
             "kernel32.dll!AssignProcessToJobObject", // always-on ffmpeg into its kill-on-close job (no file access)
-            "kernel32.dll!CreateJobObject",          // the kill-on-close job object (no file access)
+            // Issue #235 (FolderIdentity): opens a DIRECTORY with access 0 and OPEN_EXISTING only to ask
+            // its final path - it can neither create nor write a file.
+            "kernel32.dll!CreateFile",
+            "kernel32.dll!CreateJobObject",
+            "kernel32.dll!GetFinalPathNameByHandle", // reads a path from that handle; no file access          // the kill-on-close job object (no file access)
             "kernel32.dll!GetModuleHandle",         // module handle for the keyboard hook
             "kernel32.dll!SetInformationJobObject", // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE (no file access)
             "libc!kill",                            // SIGTERM to an orphaned capture ffmpeg, macOS/Linux only (no file access; issue #156 pass 2, D1)

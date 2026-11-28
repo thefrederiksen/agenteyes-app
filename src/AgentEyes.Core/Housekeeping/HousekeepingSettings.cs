@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace AgentEyes.Housekeeping
 {
@@ -22,22 +23,23 @@ namespace AgentEyes.Housekeeping
         /// <summary>
         /// When true the pass PLANS and REPORTS and changes nothing on disk.
         ///
-        /// This is the default, and it stays the default for the first release that ships it. A
-        /// destructive pass that nobody has watched once is a pass nobody can vouch for, and the
-        /// owner pays for a wrong answer in recordings that cannot be recovered. The report is the
-        /// thing that earns the switch being turned off.
+        /// False by default since issue #235. It shipped true (issues #55, #56) so a destructive pass
+        /// nobody had watched could not act; the owner ruled on 2026-11-28 that real deletion is the
+        /// default, with the Storage tab's "Preview what will be deleted" (a report-only pass on
+        /// demand) as the safety valve instead of a report-only release.
         /// </summary>
-        public bool ReportOnly { get; set; } = true;
+        public bool ReportOnly { get; set; }
 
         /// <summary>
         /// How old a recording must be, in days, before the preserved originals named in its
-        /// manifest's <c>OriginalFiles</c> are deleted (Tier 3).
+        /// manifest's <c>OriginalFiles</c> are deleted (Tier 3). Zero or less turns it off.
         ///
-        /// ASSUMPTION, flagged in #56 and not yet ruled on by the owner: the useful life of a
-        /// cleaned-versus-raw comparison (the reason issue #83 preserves them at all) is about a
-        /// month. It is a setting precisely because it is an assumption.
+        /// Issue #235: the owner ruled (2026-11-28) that after the large-file age only the small
+        /// files stay, so the app sets this to the SAME value as <see cref="KeepVideoDays"/> - the
+        /// separate 30-day preserved-original window is no longer a user-facing concept. It stays a
+        /// separate knob here so the CLI and the tests can still tune the two independently.
         /// </summary>
-        public int PreservedOriginalDays { get; set; } = 30;
+        public int PreservedOriginalDays { get; set; } = 7;
 
         /// <summary>
         /// How much of an ffmpeg log to keep when truncating it. The tail is where a failure is, and
@@ -137,27 +139,58 @@ namespace AgentEyes.Housekeeping
         public bool ConvertFramesToJpeg { get; set; } = true;
 
         /// <summary>
-        /// How old a video recording must be, in days, before its composed video expires and the
-        /// recording decays to its source of truth: transcript, walkthrough text, manifest, thumbnail
-        /// (issue #59). Zero or less turns it off.
+        /// The LARGE-FILE age (issues #59, #235): how old a recording must be, in days, before its
+        /// large files go and the recording decays to its source of truth - transcript, title,
+        /// summary, walkthrough text, manifest, thumbnail. Zero or less turns it off.
         ///
-        /// The owner's ruling, 2026-09-19: after about a month the recording's value is its
-        /// transcript, and the video - the largest file in the library - is the least re-read. Thirty
-        /// days is the default the owner stated, not an assumption this time. It is ONE-WAY: the
-        /// video is what the extracted frames regenerate from, so expiring it ends regeneration too,
-        /// which is the point.
+        /// What goes at this age: the composed video (or, for an audio recording, its audio file),
+        /// the composition inputs, the extracted walkthrough frames, and the ffmpeg logs. The
+        /// preserved originals go at <see cref="PreservedOriginalDays"/>, which the app sets to the
+        /// same value. It is ONE-WAY: the video is what the frames regenerate from.
+        ///
+        /// The owner's ruling, 2026-11-28 (issue #235): 7 days, settable in the Storage tab. This
+        /// supersedes the 30-day ruling of 2026-09-19, and the clamp that forced this age up to the
+        /// preserved-original window is gone - 7 days means 7 days for every large file.
         /// </summary>
-        public int KeepVideoDays { get; set; } = 30;
+        public int KeepVideoDays { get; set; } = 7;
 
         /// <summary>
-        /// The one clamp rule for the expiry age, applied at EVERY entry point that sets it:
-        /// zero stays zero (the documented off switch for a one-way tier), and a positive value is
-        /// never below the preserved-original window - an expiry sooner than that would delete the
-        /// composed video while the RAW copies it was cleaned from are still protected, so a
-        /// recording would lose its regenerable form before its raw one.
+        /// The WHOLE-RECORDING age (issue #235): how old a recording must be, in days, before its
+        /// entire folder is deleted, transcript included. Zero or less turns it off. The owner's
+        /// ruling, 2026-11-28: 365 days, settable in the Storage tab. A pinned recording
+        /// (manifest Keep) is never deleted, at any age.
         /// </summary>
-        public static int ClampKeepVideoDays(int keepVideoDays, int preservedOriginalDays) =>
-            keepVideoDays <= 0 ? 0 : Math.Max(keepVideoDays, preservedOriginalDays);
+        public int DeleteRecordingDays { get; set; } = 365;
+
+        /// <summary>
+        /// The folders AgentEyes' own Capture-tab screenshots are saved in (issue #235). Files in
+        /// them named <c>AgentEyes_yyyy-MM-dd_HHmmss_WxH.png</c> - and ONLY those - are deleted once
+        /// they are <see cref="KeepVideoDays"/> old. Empty means no capture cleanup.
+        /// </summary>
+        public IReadOnlyList<string> CaptureFolders { get; set; } = Array.Empty<string>();
+
+        /// <summary>
+        /// Folders the capture cleanup must never touch, whatever <see cref="CaptureFolders"/> says -
+        /// the Windows Screenshots known folder, which other tools share (issue #235).
+        /// </summary>
+        public IReadOnlyList<string> ProtectedCaptureFolders { get; set; } = Array.Empty<string>();
+
+        /// <summary>
+        /// Check a pair of ages the user typed (issue #235). Returns null when they are valid, or the
+        /// message to show. Neither may be negative, and the whole-recording age must be 0 (never)
+        /// or at least the large-file age - a recording cannot be deleted before its large files are.
+        /// </summary>
+        public static string? ValidateAges(int largeFileDays, int deleteRecordingDays)
+        {
+            if (largeFileDays < 0) return "The days before video, audio and screenshots are deleted cannot be negative (use 0 for never).";
+            if (deleteRecordingDays < 0) return "The days before the whole recording is deleted cannot be negative (use 0 for never).";
+            if (deleteRecordingDays != 0 && deleteRecordingDays < largeFileDays)
+            {
+                return $"The whole recording cannot be deleted after {deleteRecordingDays} day(s) while its large files "
+                     + $"are kept for {largeFileDays}. Use {largeFileDays} or more, or 0 for never.";
+            }
+            return null;
+        }
 
         /// <summary>
         /// A footprint ceiling in bytes, or 0 for none. Past the ceiling the OLDEST unpinned

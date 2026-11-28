@@ -675,17 +675,24 @@ namespace AgentEyes
         {
             bool apply = opts.Has("apply");
 
-            var settings = new Housekeeping.HousekeepingSettings { ReportOnly = !apply };
-            if (opts.Has("days")) settings.PreservedOriginalDays = opts.RequireInt("days", "e.g. --days 30");
-            if (opts.Has("keep-video-days"))
+            // The CLI never deleted a whole recording before issue #235, so it does so only when
+            // --delete-days is given (Review Gate on PR #236): a script written against the old CLI
+            // gains no new destructive step.
+            var settings = new Housekeeping.HousekeepingSettings { ReportOnly = !apply, DeleteRecordingDays = 0 };
+            // Issue #235: --days is the large-file age - the preserved originals and the video/audio
+            // expiry together, as the app's Storage tab sets them. --keep-video-days still tunes the
+            // video expiry alone; the clamp that forced it up to the preserved-original window is
+            // gone (7 days means 7 days). --delete-days is the whole-recording age.
+            if (opts.Has("days"))
             {
-                // The same clamp the app's config applies: zero stays zero (the off switch for a
-                // one-way tier), and a positive value can never expire the composed video before
-                // the raw copies it was cleaned from leave.
-                settings.KeepVideoDays = Housekeeping.HousekeepingSettings.ClampKeepVideoDays(
-                    opts.RequireInt("keep-video-days", "e.g. --keep-video-days 30"),
-                    settings.PreservedOriginalDays);
+                int days = opts.RequireInt("days", "e.g. --days 7");
+                settings.PreservedOriginalDays = days;
+                settings.KeepVideoDays = days;
             }
+            if (opts.Has("keep-video-days")) settings.KeepVideoDays = opts.RequireInt("keep-video-days", "e.g. --keep-video-days 7");
+            if (opts.Has("delete-days")) settings.DeleteRecordingDays = opts.RequireInt("delete-days", "e.g. --delete-days 365");
+            string? invalid = Housekeeping.HousekeepingSettings.ValidateAges(settings.KeepVideoDays, settings.DeleteRecordingDays);
+            if (invalid != null) throw new UsageException(invalid);
             if (opts.Has("smaller-audio")) settings.PreservedAudioMustBeBitExact = false;
             if (opts.Has("no-transcode")) settings.TranscodePreservedAudio = false;
             if (opts.Has("no-frames")) settings.ConvertFramesToJpeg = false;
@@ -702,8 +709,11 @@ namespace AgentEyes
             Console.WriteLine($"  mode: {(apply ? "APPLY - this changes files on disk" : "report only - nothing will be changed")}");
             Console.WriteLine($"  preserved originals are deleted after {settings.PreservedOriginalDays} day(s)");
             Console.WriteLine(settings.KeepVideoDays > 0
-                ? $"  the recording video expires after {settings.KeepVideoDays} day(s) - the transcript survives"
-                : "  the recording video never expires");
+                ? $"  the recording video or audio expires after {settings.KeepVideoDays} day(s) - the transcript survives"
+                : "  the recording video or audio never expires");
+            Console.WriteLine(settings.DeleteRecordingDays > 0
+                ? $"  the whole recording, transcript included, is deleted after {settings.DeleteRecordingDays} day(s)"
+                : "  the whole recording is never deleted");
             Console.WriteLine(settings.TranscodePreservedAudio
                 ? $"  preserved audio -> {settings.PreservedAudioCodec} "
                   + $"({(settings.PreservedAudioMustBeBitExact ? "bit-exact" : "SMALLER, not bit-exact")})"

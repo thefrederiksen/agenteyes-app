@@ -1,0 +1,23 @@
+{
+  "available": true,
+  "settings": {
+    "enabled": true,
+    "reportOnly": false,
+    "largeFileDays": 10,
+    "deleteRecordingDays": 400,
+    "keepVideoDays": 10,
+    "preservedOriginalDays": 10,
+    "captureFolders": [
+      "<scratch>\\Pictures\\AgentEyes"
+    ],
+    "protectedCaptureFolders": [
+      "<Windows Screenshots folder>"
+    ],
+    "bitExactAudio": true,
+    "preservedAudioCodec": "wavpack",
+    "preservedAudioExtension": ".wv",
+    "ceilingBytes": 0,
+    "logTailBytes": 40960
+  },
+  "lastReport": null
+}

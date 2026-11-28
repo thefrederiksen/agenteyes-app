@@ -39,7 +39,7 @@ namespace AgentEyes.Tests
             Assert.EndsWith("AgentEyes_2026-06-09_140501_800x600.png", path);
         }
 
-        // ---- AC9: default save folder = Windows Screenshots known folder --------------
+        // ---- the Windows Screenshots known folder (the folder capture cleanup never touches) ----
 
         [Fact]
         public void ScreenshotsKnownFolder_ResolvesToTheWindowsScreenshotsFolder()
@@ -55,12 +55,26 @@ namespace AgentEyes.Tests
             Assert.DoesNotContain("AgentEyes", folder);
         }
 
+        // ---- issue #235 AC8: default save folder = the dedicated Pictures\AgentEyes folder ----
+
         [Fact]
-        public void ResolveSaveFolder_NoOverride_IsTheKnownScreenshotsFolder()
+        public void ResolveSaveFolder_NoOverride_IsTheDedicatedPicturesAgentEyesFolder()
         {
-            Assert.Equal(CaptureService.ScreenshotsKnownFolder(), CaptureService.ResolveSaveFolder(null));
-            Assert.Equal(CaptureService.ScreenshotsKnownFolder(), CaptureService.ResolveSaveFolder(""));
-            Assert.Equal(CaptureService.ScreenshotsKnownFolder(), CaptureService.ResolveSaveFolder("   "));
+            // AppDataPaths.Pictures is the user's Pictures folder - redirected into this run's folder
+            // in a test host, so the test never names the real one.
+            string expected = Path.Combine(AppDataPaths.Pictures, "AgentEyes");
+
+            Assert.Equal(expected, CaptureService.DefaultSaveFolder());
+            Assert.Equal(expected, CaptureService.ResolveSaveFolder(null));
+            Assert.Equal(expected, CaptureService.ResolveSaveFolder(""));
+            Assert.Equal(expected, CaptureService.ResolveSaveFolder("   "));
+        }
+
+        [Fact]
+        public void DefaultSaveFolder_IsNotTheWindowsScreenshotsFolder()
+        {
+            Assert.False(AgentEyes.Housekeeping.HousekeepingCapturePlan.SameFolder(
+                CaptureService.DefaultSaveFolder(), CaptureService.ScreenshotsKnownFolder()));
         }
 
         [Fact]
