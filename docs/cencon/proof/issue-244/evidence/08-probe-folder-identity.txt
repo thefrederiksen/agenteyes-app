@@ -1,0 +1,36 @@
+Issue #244 - FolderIdentity on macOS, after the fix. The probe section of 06-mac-proof-harness.txt,
+lifted out because it is the defect itself, measured.
+
+The same probe on main is PR #242's docs/cencon/proof/issue-235/mac/evidence/06b-probe-folder-identity.txt:
+there the $TMPDIR block reads
+
+    the folder itself           : /private/var/folders/.../identity/SharedShots
+    a symbolic link to it       : /var/folders/.../identity/LinkToSharedShots
+      FolderIdentity.Resolve -> : /var/folders/.../identity/SharedShots
+    SameFolder(the two)         : False
+      -> the protected-folder check would MISS the alias here, and clean the folder it is meant to protect
+
+One folder, two identities. Below, both spellings resolve to the /private/var one and SameFolder is True.
+
+######## 6. PROBE: FolderIdentity on macOS, under a canonical base and under the ordinary temp base ########
+=== a canonical base: /private/tmp ===
+base directory              : /private/tmp/agenteyes-235-identity
+the folder itself           : /private/tmp/agenteyes-235-identity/SharedShots
+  FolderIdentity.Resolve -> : /private/tmp/agenteyes-235-identity/SharedShots
+a symbolic link to it       : /private/tmp/agenteyes-235-identity/LinkToSharedShots
+  FolderIdentity.Resolve -> : /private/tmp/agenteyes-235-identity/SharedShots
+SameFolder(the two)         : True
+  -> the protected-folder check WOULD catch the alias here
+
+=== the ordinary macOS temp base: $TMPDIR, which lives under the /var symlink ===
+base directory              : /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/identity
+the folder itself           : /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/identity/SharedShots
+  FolderIdentity.Resolve -> : /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/identity/SharedShots
+a symbolic link to it       : /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/identity/LinkToSharedShots
+  FolderIdentity.Resolve -> : /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/identity/SharedShots
+SameFolder(the two)         : True
+  -> the protected-folder check WOULD catch the alias here
+
+=== the two symlinks every Mac has ===
+lrwxr-xr-x@ 1 root  wheel  11 Jun 24 22:29 /tmp -> private/tmp
+lrwxr-xr-x@ 1 root  wheel  11 Jun 24 22:29 /var -> private/var

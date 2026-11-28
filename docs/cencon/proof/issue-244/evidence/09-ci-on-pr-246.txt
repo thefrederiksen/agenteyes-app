@@ -1,0 +1,44 @@
+Issue #244 - GitHub Actions on PR #246 at head 2e651f0, after origin/main (with PR #241) was merged
+in. ALL FOUR JOBS GREEN, on both of the workflow runs that commit triggered.
+---------------------------------------------------------------------------------------------------
+These are the runs that answer what this Mac could not: a real Linux kernel and filesystem, and the
+Windows gate, which cannot be run on a Mac at all.
+
+  run 46198734032 (push)          conclusion: success
+  run 46198738020 (pull_request)  conclusion: success
+
+  evidence-identity  PASS
+  linux              PASS   <- a real Linux runner. AC2 on the platform, not only in substance.
+  macos              PASS   <- green now that PR #241 (issue #238) is merged in
+  windows            PASS   <- the Windows gate: AgentEyes.sln built and tested
+
+The summary lines, verbatim from the job logs of run 46198734032:
+
+  linux   Build succeeded.
+  linux   Passed!  - Failed: 0, Passed: 500, Skipped: 2, Total: 502  (the default gate)
+  linux   Passed!  - Failed: 0, Passed: 501, Skipped: 1, Total: 502  (AGENTEYES_FFMPEG_TESTS=1)
+  macos   Build succeeded.
+  macos   Passed!  - Failed: 0, Passed: 457, Skipped: 1, Total: 458
+  windows Build succeeded.                                           (AgentEyes.sln)
+  windows Passed!  - Failed: 0, Passed:   23, Skipped:  0, Total:   23  AgentEyes.Tests.DesktopApp
+  windows Passed!  - Failed: 0, Passed: 2681, Skipped: 16, Total: 2697  AgentEyes.Tests
+  windows Passed!  - Failed: 0, Passed:   23, Skipped:  0, Total:   23  DesktopApp, ffmpeg opt-in
+  windows Passed!  - Failed: 0, Passed: 2700, Skipped:  1, Total: 2701  AgentEyes.Tests, ffmpeg opt-in
+
+TWO FAILURES WERE SEEN ON THE WAY HERE AND NEITHER IS THIS CHANGE. Recorded rather than quietly
+re-run, because a green badge taken after a rerun says nothing on its own.
+
+1. Before the merge, at head b923e3a (run 46197995299): the macos job failed on ONE test,
+   MacForeignFfmpegOptionTests.NoForeignFfmpegOptionInAnyAvfoundationArgumentList - "no fixture for
+   parameter 'mode' of type CameraMode". That is issue #238, it was red on main already, and PR #241
+   (now merged as e7ecdd9) fixes it. linux and windows passed at that head too.
+
+2. At THIS head, 2e651f0, the push run's windows job first failed on ONE test in the opt-in
+   ffmpeg-backed step: MicChainStallTests.RunStage_OutputStopsAdvancing_IsFailedByTheWatchdog -
+   "took 39.5s - not the 5 s bound". It is a wall-clock bound on a shared runner, and the evidence
+   that it is a flake rather than a regression is not an opinion: the SAME commit passed the windows
+   job in the pull_request run (2700 passed / 1 skipped / 2701 with the opt-in on) while that run was
+   failing, and passed again on the rerun (3m35s). Nothing in this change touches the microphone
+   chain or its watchdog - it is one file in Housekeeping and three test files. There is no issue
+   tracking this particular flake yet; #174 tracks a different intermittent one
+   (HeadlessControlServerFramingTests binding a port already in use).
