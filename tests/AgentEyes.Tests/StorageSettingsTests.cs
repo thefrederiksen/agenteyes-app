@@ -537,6 +537,21 @@ namespace AgentEyes.Tests
         }
 
         [Fact]
+        public void FromJson_ThirtyDaysWithRealDeletionAlreadyOn_StillMovesToSeven()
+        {
+            // The owner's real config.json (Delivery Lead, 2026-11-28): report-only already off, the old
+            // preserved-original setting at 7, the large-file age still at the shipped default 30. 30 was
+            // a default, not a choice, so it moves to 7 whatever ReportOnly holds.
+            var c = AgentEyes.App.Config.FromJson(@"{ ""HousekeepingReportOnly"": false, ""HousekeepingPreservedOriginalDays"": 7, ""HousekeepingKeepVideoDays"": 30 }");
+
+            Assert.Equal(7, c.HousekeepingKeepVideoDays);
+            Assert.False(c.HousekeepingReportOnly);
+            Assert.Equal(365, c.HousekeepingDeleteRecordingDays);
+            Assert.True(c.HousekeepingUpgradedOnLoad);
+            Assert.Equal(7, c.HousekeepingSettings().PreservedOriginalDays);
+        }
+
+        [Fact]
         public void FromJson_ExplicitFortyFiveDays_KeepsFortyFive()
         {
             var c = AgentEyes.App.Config.FromJson(@"{ ""HousekeepingReportOnly"": true, ""HousekeepingKeepVideoDays"": 45 }");
