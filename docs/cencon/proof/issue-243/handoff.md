@@ -47,6 +47,9 @@ owner, and the recording HUD is capture-excluded, so assert it via UIA or `/stat
   kept until 365 days (Review Gate ruling on PR #236). I kept main's behaviour, per the scope line "as now".
 - N2: take attempts are never transcribed (#230), so they are now kept by the 7-day tier until 365 days.
 - N3: the Linux/Mac suites were not run locally (they cannot build on a Windows host; no SDK in WSL).
+  CI on PR #245: linux green (531 tests). macos fails one test, MacForeignFfmpegOptionTests (no fixture for
+  CameraMode). That is open issue #238 and it fails the same way on release/v1.13.0. The 37 new tests pass
+  on macOS (484 tests against the release branch's 447).
 
 ## CenCon impact
 
