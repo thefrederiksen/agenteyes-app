@@ -1,7 +1,7 @@
 [harness] pid=45724
-[harness] LocalAppData root = C:\Users\<user>\AppData\Local\Temp\claude\3939d49be59cdbd0\1907f098-223e-49e3-a174-f2638fc206c8\scratchpad\qa-run\LocalAppData\AgentEyes
-[harness] recordings root   = C:\Users\<user>\AppData\Local\Temp\claude\3939d49be59cdbd0\1907f098-223e-49e3-a174-f2638fc206c8\scratchpad\qa-run\Videos\AgentEyes
-[harness] capture default   = C:\Users\<user>\AppData\Local\Temp\claude\3939d49be59cdbd0\1907f098-223e-49e3-a174-f2638fc206c8\scratchpad\qa-run\Pictures\AgentEyes
+[harness] LocalAppData root = <temp>\qa-run\LocalAppData\AgentEyes
+[harness] recordings root   = <temp>\qa-run\Videos\AgentEyes
+[harness] capture default   = <temp>\qa-run\Pictures\AgentEyes
 [harness] Screenshots (real, read-only) = D:\Personal\OneDrive\Pictures\Screenshots
 
 ==== AC11: config upgrade ====
@@ -44,7 +44,7 @@ GET /housekeeping: {
     "keepVideoDays": 10,
     "preservedOriginalDays": 10,
     "captureFolders": [
-      "C:\\Users\\<user>\\AppData\\Local\\Temp\\claude\\3939d49be59cdbd0\\1907f098-223e-49e3-a174-f2638fc206c8\\scratchpad\\qa-run\\Pictures\\AgentEyes"
+      "<temp>\\qa-run\\Pictures\\AgentEyes"
     ],
     "protectedCaptureFolders": [
       "D:\\Personal\\OneDrive\\Pictures\\Screenshots"
@@ -87,7 +87,7 @@ r364-video (364 d): DeletePreservedOriginal system.original.wv 12.2 MB [planned]
 r364-video (364 d): ExpireRecording recording.mp4 14.7 MB [planned]
 r366-video (366 d): DeleteRecording (whole folder) 39.0 MB [planned]
 r400-keep: skipped - pinned: manifest Keep is true
-captures in C:\Users\<user>\AppData\Local\Temp\claude\3939d49be59cdbd0\1907f098-223e-49e3-a174-f2638fc206c8\scratchpad\qa-run\Pictures\AgentEyes: DeleteCapture AgentEyes_2026-11-20_094336_1920x1080.png 0.2 MB [planned]
+captures in <temp>\qa-run\Pictures\AgentEyes: DeleteCapture AgentEyes_2026-11-20_094336_1920x1080.png 0.2 MB [planned]
 --- clean up now ---
 6 recording(s), 11 action(s), reclaimed 119 MB
 r008-audio (8 d): ExpireRecording audio.wav 2.2 MB [done]
@@ -101,7 +101,7 @@ r364-video (364 d): DeletePreservedOriginal system.original.wv 12.2 MB [done]
 r364-video (364 d): ExpireRecording recording.mp4 14.7 MB [done]
 r366-video (366 d): DeleteRecording (whole folder) 39.0 MB [done]
 r400-keep: skipped - pinned: manifest Keep is true
-captures in C:\Users\<user>\AppData\Local\Temp\claude\3939d49be59cdbd0\1907f098-223e-49e3-a174-f2638fc206c8\scratchpad\qa-run\Pictures\AgentEyes: DeleteCapture AgentEyes_2026-11-20_094336_1920x1080.png 0.2 MB [done]
+captures in <temp>\qa-run\Pictures\AgentEyes: DeleteCapture AgentEyes_2026-11-20_094336_1920x1080.png 0.2 MB [done]
 last clean-up line: Last clean-up 2026-11-28 09:43: reclaimed 119.3 MB
 [PASS] AC10 preview listed the 8-day video expiry
 [PASS] AC10 preview listed the 366-day delete
@@ -144,7 +144,7 @@ GET /housekeeping after Clean up now: {
     "keepVideoDays": 7,
     "preservedOriginalDays": 7,
     "captureFolders": [
-      "C:\\Users\\<user>\\AppData\\Local\\Temp\\claude\\3939d49be59cdbd0\\1907f098-223e-49e3-a174-f2638fc206c8\\scratchpad\\qa-run\\Pictures\\AgentEyes"
+      "<temp>\\qa-run\\Pictures\\AgentEyes"
     ],
     "protectedCaptureFolders": [
       "D:\\Personal\\OneDrive\\Pictures\\Screenshots"
@@ -164,11 +164,11 @@ GET /housekeeping after Clean up now: {
     "NotRun": null,
     "Record...
 [PASS] AC10 /housekeeping lastReport is the clean-up
-AC8 resolved capture folder (no override): C:\Users\<user>\AppData\Local\Temp\claude\3939d49be59cdbd0\1907f098-223e-49e3-a174-f2638fc206c8\scratchpad\qa-run\Pictures\AgentEyes
+AC8 resolved capture folder (no override): <temp>\qa-run\Pictures\AgentEyes
 [PASS] AC8 default capture folder is Pictures\AgentEyes
 GET /capture-info: {
-  "defaultFolder": "C:\\Users\\<user>\\AppData\\Local\\Temp\\claude\\3939d49be59cdbd0\\1907f098-223e-49e3-a174-f2638fc206c8\\scratchpad\\qa-run\\Pictures\\AgentEyes",
+  "defaultFolder": "<temp>\\qa-run\\Pictures\\AgentEyes",
   "configuredOverride": null,
-  "saveFolder": "C:\\Users\\<user>\\AppData\\Local\\Temp\\claude\\3939d49be59cdbd0\\1907f098-223e-49e3-a174-f2638fc206c8\\scratchpad\\qa-run\\Pictures\\AgentEyes"
+  "saveFolder": "<temp>\\qa-run\\Pictures\\AgentEyes"
 }
 [harness] RESULT: all checks PASS

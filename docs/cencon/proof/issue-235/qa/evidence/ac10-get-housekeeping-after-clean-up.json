@@ -8,7 +8,7 @@
     "keepVideoDays": 7,
     "preservedOriginalDays": 7,
     "captureFolders": [
-      "C:\\Users\\<user>\\AppData\\Local\\Temp\\claude\\3939d49be59cdbd0\\1907f098-223e-49e3-a174-f2638fc206c8\\scratchpad\\qa-run\\Pictures\\AgentEyes"
+      "<temp>\\qa-run\\Pictures\\AgentEyes"
     ],
     "protectedCaptureFolders": [
       "D:\\Personal\\OneDrive\\Pictures\\Screenshots"
@@ -200,7 +200,7 @@
     ],
     "Captures": [
       {
-        "Recording": "C:\\Users\\<user>\\AppData\\Local\\Temp\\claude\\3939d49be59cdbd0\\1907f098-223e-49e3-a174-f2638fc206c8\\scratchpad\\qa-run\\Pictures\\AgentEyes",
+        "Recording": "<temp>\\qa-run\\Pictures\\AgentEyes",
         "AgeDays": 0,
         "Skipped": null,
         "Steps": [
