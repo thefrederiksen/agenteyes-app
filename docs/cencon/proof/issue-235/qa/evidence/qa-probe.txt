@@ -1,0 +1,18 @@
+Pictures (redirected) = C:\Users\soren\AppData\Local\Temp\claude\3939d49be59cdbd0\1907f098-223e-49e3-a174-f2638fc206c8\scratchpad\qa-probe\Pictures
+AC8 capture saved: C:\Users\soren\AppData\Local\Temp\claude\3939d49be59cdbd0\1907f098-223e-49e3-a174-f2638fc206c8\scratchpad\qa-probe\Pictures\AgentEyes\AgentEyes_2026-11-28_094448_2x2.png
+[PASS] AC8 capture file exists
+[PASS] AC8 capture landed in Pictures\AgentEyes
+[PASS] AC8 the cleanup recognises the name the writer wrote
+[PASS] AC8 fresh config capture folder resolves to Pictures\AgentEyes
+real Screenshots = D:\Personal\OneDrive\Pictures\Screenshots
+[PASS] AC9a Screenshots folder is in CaptureFolders (so the refusal is what protects it)
+[PASS] AC9a Screenshots folder is protected
+AC9a report entry: skipped=this is the Windows Screenshots folder, which other tools share; AgentEyes never cleans it steps=0
+[PASS] AC9a Screenshots refused with zero steps
+[PASS] AC9a real Screenshots folder unchanged
+AC9b summary: 0 recording(s), 1 action(s), reclaimed 0 MB
+[PASS] AC9b aged AgentEyes capture in a protected folder kept under a REAL pass
+[PASS] AC9b 8-day AgentEyes capture in Pictures\AgentEyes deleted
+[PASS] AC9b non-AgentEyes file in Pictures\AgentEyes kept
+[PASS] AC9b today's real capture kept
+RESULT: all probe checks PASS

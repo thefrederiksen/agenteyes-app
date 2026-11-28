@@ -1,0 +1,13 @@
+6 recording(s), 11 action(s), reclaimed 119 MB
+r008-audio (8 d): ExpireRecording audio.wav 2.2 MB [done]
+r008-video (8 d): DeleteLog raw.mp4.ffmpeg.log 0.0 MB [done]
+r008-video (8 d): DeletePreservedOriginal recording.original.mp4 12.0 MB [done]
+r008-video (8 d): DeletePreservedOriginal system.original.wv 12.2 MB [done]
+r008-video (8 d): ExpireRecording recording.mp4 14.7 MB [done]
+r364-video (364 d): DeleteLog raw.mp4.ffmpeg.log 0.0 MB [done]
+r364-video (364 d): DeletePreservedOriginal recording.original.mp4 12.0 MB [done]
+r364-video (364 d): DeletePreservedOriginal system.original.wv 12.2 MB [done]
+r364-video (364 d): ExpireRecording recording.mp4 14.7 MB [done]
+r366-video (366 d): DeleteRecording (whole folder) 39.0 MB [done]
+r400-keep: skipped - pinned: manifest Keep is true
+captures in C:\Users\soren\AppData\Local\Temp\claude\3939d49be59cdbd0\1907f098-223e-49e3-a174-f2638fc206c8\scratchpad\qa-run\Pictures\AgentEyes: DeleteCapture AgentEyes_2026-11-20_094336_1920x1080.png 0.2 MB [done]

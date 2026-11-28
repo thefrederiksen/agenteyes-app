@@ -1,0 +1,23 @@
+{
+  "available": true,
+  "settings": {
+    "enabled": true,
+    "reportOnly": false,
+    "largeFileDays": 10,
+    "deleteRecordingDays": 400,
+    "keepVideoDays": 10,
+    "preservedOriginalDays": 10,
+    "captureFolders": [
+      "C:\\Users\\soren\\AppData\\Local\\Temp\\claude\\3939d49be59cdbd0\\1907f098-223e-49e3-a174-f2638fc206c8\\scratchpad\\qa-run\\Pictures\\AgentEyes"
+    ],
+    "protectedCaptureFolders": [
+      "D:\\Personal\\OneDrive\\Pictures\\Screenshots"
+    ],
+    "bitExactAudio": true,
+    "preservedAudioCodec": "wavpack",
+    "preservedAudioExtension": ".wv",
+    "ceilingBytes": 0,
+    "logTailBytes": 40960
+  },
+  "lastReport": null
+}
