@@ -111,8 +111,8 @@ signing you in to DevThrottle in your browser; `--no-signin` skips that (`agente
 To **update**, download the newer release's script and run it again; there is no in-app updater on
 Linux. Wayland sessions are not supported (see [Supported Linux sessions](#supported-linux-sessions)).
 
-The first release that carries the Linux asset is the one after v1.12.0; until it is cut, that
-URL answers 404 and Linux installs from source (`scripts/linux/install.sh`).
+The first release that carries the Linux asset is v1.13.0. Building from source
+(`scripts/linux/install.sh`) still works.
 
 ### Building the installer yourself
 
