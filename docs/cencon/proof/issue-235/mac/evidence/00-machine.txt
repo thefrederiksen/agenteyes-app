@@ -1,0 +1,6 @@
+date:    2026-11-28 17:18:44 -0500
+uname:   Darwin 25.5.0 arm64
+sw_vers: macOS 26.5.2 (25F84)
+dotnet:  10.0.403
+commit:  611284b70877bb59bb2b75209f068f2f8472a8f7
+branch:  proof/issue-235-macos

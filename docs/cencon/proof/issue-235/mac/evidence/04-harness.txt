@@ -1,0 +1,205 @@
+[harness] issue #235 macOS verification, 2026-11-28 17:18:49 -05:00
+[harness] pid=96710 os=Unix 26.5.2 arch=Arm64
+[harness] runtime=.NET 8.0.34
+[harness] isMacOS=True
+[harness] redirected: LocalAppData root = /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/LocalAppData/AgentEyes
+[harness] redirected: recordings root   = /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Videos/AgentEyes
+[harness] redirected: Pictures          = /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures
+[harness] redirected: capture default   = /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes
+
+==== M1: the settings a macOS host gets with nothing configured ====
+Enabled=True ReportOnly=False KeepVideoDays=7 PreservedOriginalDays=7 DeleteRecordingDays=365 CaptureFolders=0 ProtectedCaptureFolders=0
+[OK]   M1 Enabled is true
+[OK]   M1 ReportOnly is false - real deletion is the default
+[OK]   M1 large-file age is 7
+[OK]   M1 preserved-original age is 7 (the 30-day clamp is gone)
+[OK]   M1 whole-recording age is 365
+[OK]   M1 no capture folder is configured on macOS
+RepairService as HeadlessHost wires it: ReportOnly=False KeepVideoDays=7 DeleteRecordingDays=365
+[OK]   M1 the headless wiring deletes for real
+[OK]   M1 the headless wiring uses 7 days
+[OK]   M1 the headless wiring uses 365 days
+
+==== M2: ValidateAges ====
+  (7, 365) -> accepted
+[OK]   M2 (7, 365) is accepted
+  (7, 7) -> accepted
+[OK]   M2 (7, 7) is accepted
+  (7, 0) -> accepted
+[OK]   M2 (7, 0) is accepted
+  (0, 0) -> accepted
+[OK]   M2 (0, 0) is accepted
+  (7, 5) -> The whole recording cannot be deleted after 5 day(s) while its large files are kept for 7. Use 7 or more, or 0 for never.
+[OK]   M2 (7, 5) is refused
+  (-1, 365) -> The days before video, audio and screenshots are deleted cannot be negative (use 0 for never).
+[OK]   M2 (-1, 365) is refused
+  (7, -1) -> The days before the whole recording is deleted cannot be negative (use 0 for never).
+[OK]   M2 (7, -1) is refused
+[OK]   M2 the refusal names both ages
+
+==== M3-M7: a fabricated library under the redirected recordings root ====
+this volume is case-INsensitive (Directory.Exists on an upper-cased spelling of /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes = True)
+CaptureFolders      = /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes | /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes | /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/LinkToSharedShots | /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/NeverCreated
+ProtectedCaptureFolders = /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/SharedShots
+
+==== M8: the report-only pass (what the Storage tab's Preview button runs) ====
+trigger=mac-harness-preview reportOnly=True examined=8 yielded=False
+  8 recording(s), 18 action(s), would reclaim 198 MB
+  r364-video (364 d)
+      planned DeleteLog raw.mp4.ffmpeg.log  41,000 B  ffmpeg progress output, 364 days old; logs go with the large files after 7 days
+      planned DeletePreservedOriginal recording.original.mp4  12,600,000 B  preserved original, 364 days old; the comparison window is 7 days
+      planned DeletePreservedOriginal system.original.wv  12,800,000 B  preserved original, 364 days old; the comparison window is 7 days
+      planned ExpireRecording recording.mp4  15,400,000 B  364 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days; 2 extracted frame(s) go with it
+  r366-video (366 d)
+      planned DeleteRecording (the whole recording)  40,873,771 B  366 days old; the whole recording, transcript included, is deleted after 365 days
+  r008-audio (8 d)
+      planned ExpireRecording audio.wav  2,300,000 B  8 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days
+  r007-video (7 d)
+      planned DeleteLog raw.mp4.ffmpeg.log  41,000 B  ffmpeg progress output, 7 days old; logs go with the large files after 7 days
+      planned DeletePreservedOriginal recording.original.mp4  12,600,000 B  preserved original, 7 days old; the comparison window is 7 days
+      planned DeletePreservedOriginal system.original.wv  12,800,000 B  preserved original, 7 days old; the comparison window is 7 days
+      planned ExpireRecording recording.mp4  15,400,000 B  7 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days; 2 extracted frame(s) go with it
+  r365-video (365 d)
+      planned DeleteRecording (the whole recording)  40,873,771 B  365 days old; the whole recording, transcript included, is deleted after 365 days
+  r400-keep (400 d)  skipped: pinned: manifest Keep is true
+  r008-video (8 d)
+      planned DeleteLog raw.mp4.ffmpeg.log  41,000 B  ffmpeg progress output, 8 days old; logs go with the large files after 7 days
+      planned DeletePreservedOriginal recording.original.mp4  12,600,000 B  preserved original, 8 days old; the comparison window is 7 days
+      planned DeletePreservedOriginal system.original.wv  12,800,000 B  preserved original, 8 days old; the comparison window is 7 days
+      planned ExpireRecording recording.mp4  15,400,000 B  8 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days; 2 extracted frame(s) go with it
+  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes
+      planned DeleteCapture AgentEyes_2026-11-20_171849_1920x1080.png  250,000 B  an AgentEyes capture taken 8 days ago; captures go with the large files after 7 days
+      planned DeleteCapture AgentEyes_2026-11-21_171849_1600x900.png  200,000 B  an AgentEyes capture taken 7 days ago; captures go with the large files after 7 days
+  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/LinkToSharedShots
+      planned DeleteCapture AgentEyes_2026-10-19_171849_2560x1440.png  310,000 B  an AgentEyes capture taken 40 days ago; captures go with the large files after 7 days
+  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/NeverCreated  skipped: the folder does not exist yet
+
+[OK]   M8 the preview ran
+[OK]   M8 the preview is marked report-only
+[OK]   M8 the preview changed no recording
+[OK]   M8 the preview changed no capture
+[OK]   M8 the preview changed nothing in the protected folder
+[OK]   M8 the preview planned the 8-day video expiry
+[OK]   M8 the preview planned the 366-day whole-recording delete
+[OK]   M8 the preview planned the 8-day capture
+[OK]   M8 the preview would reclaim more than 0 bytes
+
+==== M3-M7, M9-M11: the real pass, on the settings a macOS host actually has ====
+trigger=mac-harness-apply reportOnly=False examined=8 yielded=False
+  8 recording(s), 18 action(s), reclaimed 198 MB
+  r364-video (364 d)
+      done DeleteLog raw.mp4.ffmpeg.log  41,000 B  ffmpeg progress output, 364 days old; logs go with the large files after 7 days
+      done DeletePreservedOriginal recording.original.mp4  12,600,000 B  preserved original, 364 days old; the comparison window is 7 days
+      done DeletePreservedOriginal system.original.wv  12,800,000 B  preserved original, 364 days old; the comparison window is 7 days
+      done ExpireRecording recording.mp4  15,400,000 B  364 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days; 2 extracted frame(s) go with it
+  r366-video (366 d)
+      done DeleteRecording (the whole recording)  40,873,771 B  366 days old; the whole recording, transcript included, is deleted after 365 days
+  r008-audio (8 d)
+      done ExpireRecording audio.wav  2,300,000 B  8 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days
+  r007-video (7 d)
+      done DeleteLog raw.mp4.ffmpeg.log  41,000 B  ffmpeg progress output, 7 days old; logs go with the large files after 7 days
+      done DeletePreservedOriginal recording.original.mp4  12,600,000 B  preserved original, 7 days old; the comparison window is 7 days
+      done DeletePreservedOriginal system.original.wv  12,800,000 B  preserved original, 7 days old; the comparison window is 7 days
+      done ExpireRecording recording.mp4  15,400,000 B  7 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days; 2 extracted frame(s) go with it
+  r365-video (365 d)
+      done DeleteRecording (the whole recording)  40,873,771 B  365 days old; the whole recording, transcript included, is deleted after 365 days
+  r400-keep (400 d)  skipped: pinned: manifest Keep is true
+  r008-video (8 d)
+      done DeleteLog raw.mp4.ffmpeg.log  41,000 B  ffmpeg progress output, 8 days old; logs go with the large files after 7 days
+      done DeletePreservedOriginal recording.original.mp4  12,600,000 B  preserved original, 8 days old; the comparison window is 7 days
+      done DeletePreservedOriginal system.original.wv  12,800,000 B  preserved original, 8 days old; the comparison window is 7 days
+      done ExpireRecording recording.mp4  15,400,000 B  8 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days; 2 extracted frame(s) go with it
+  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes
+      done DeleteCapture AgentEyes_2026-11-20_171849_1920x1080.png  250,000 B  an AgentEyes capture taken 8 days ago; captures go with the large files after 7 days
+      done DeleteCapture AgentEyes_2026-11-21_171849_1600x900.png  200,000 B  an AgentEyes capture taken 7 days ago; captures go with the large files after 7 days
+  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/LinkToSharedShots
+      done DeleteCapture AgentEyes_2026-10-19_171849_2560x1440.png  310,000 B  an AgentEyes capture taken 40 days ago; captures go with the large files after 7 days
+  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/NeverCreated  skipped: the folder does not exist yet
+
+[OK]   M3 the pass ran
+[OK]   M3 the pass is not marked report-only
+[OK]   M3 the pass reclaimed more than 0 bytes
+reclaimed 197.7 MB
+[OK]   M3 r008-video lost recording.mp4
+[OK]   M3 r008-video lost recording.original.mp4
+[OK]   M3 r008-video lost system.original.wv
+[OK]   M3 r008-video lost raw.mp4.ffmpeg.log
+[OK]   M3 r008-video lost shots/frame_001.png
+[OK]   M3 r008-video lost shots/frame_002.png
+[OK]   M3 r008-video kept transcript.txt
+[OK]   M3 r008-video kept transcript.json
+[OK]   M3 r008-video kept transcript.en.vtt
+[OK]   M3 r008-video kept manifest.json
+[OK]   M3 r008-video kept thumb.jpg
+[OK]   M3 r008-video kept walkthrough.html
+r008-video manifest after: Title='Fabricated video r008-video' VideoFile=null Transcript=transcript.txt
+[OK]   M3 r008-video kept its title
+Library row for r008-video: mode=video title=Fabricated video r008-video hasVideo=False hasTranscript=True
+[OK]   M3 r008-video is still listed in the Library
+[OK]   M3 the Library row knows its video is gone
+[OK]   M3 the Library row still has its transcript
+[OK]   M3 the 8-day AUDIO recording lost audio.wav
+[OK]   M3 the 8-day AUDIO recording kept transcript.txt
+[OK]   M4 r007-video (exactly 7 days) lost its video
+[OK]   M4 r007-video kept its transcript
+[OK]   M5 r006-video (6 days) is byte-for-byte untouched
+[OK]   M6 r366-video is gone entirely
+[OK]   M6 r365-video (exactly 365 days) is gone entirely
+[OK]   M6 r364-video still exists
+[OK]   M6 r364-video kept its transcript
+[OK]   M6 r364-video lost its video
+[OK]   M6 no half-deleted folder is left behind
+[OK]   M7 r400-keep is byte-for-byte untouched
+r400-keep report: skipped=pinned: manifest Keep is true steps=0
+[OK]   M7 r400-keep is reported as pinned, not silently missed
+[OK]   M9 the 8-day AgentEyes capture is deleted
+[OK]   M9 the 7-day AgentEyes capture is deleted (the boundary)
+[OK]   M9 the 6-day AgentEyes capture is kept
+[OK]   M9 a renamed AgentEyes capture is kept
+[OK]   M9 a wrong-case prefix is kept
+[OK]   M9 a .jpg with the capture stamp is kept
+[OK]   M9 another tool's screenshot is kept
+[OK]   M9 a capture inside a subfolder is kept
+[FAIL] M10 the 40-day capture in the protected folder survives
+[FAIL] M10 the protected folder is unchanged
+the symlinked alias: skipped= steps=1
+[FAIL] M10 the symlinked alias is refused as the protected folder
+[FAIL] M10 the symlinked alias deleted nothing
+[OK]   M11 SameFolder is case-insensitive on macOS
+[OK]   M9 a capture folder that does not exist is reported, not skipped silently
+[OK]   M9 the same folder listed twice is cleaned once
+
+==== M11: the protected folder named in a different case ====
+capture folder  = /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/CaseShots
+protected as    = /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/CASESHOTS
+trigger=mac-harness-case reportOnly=False examined=6 yielded=False
+  6 recording(s), 0 action(s), reclaimed 0 MB
+  r400-keep (400 d)  skipped: pinned: manifest Keep is true
+  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/CaseShots  skipped: this is the Windows Screenshots folder, which other tools share; AgentEyes never cleans it
+
+[OK]   M11 the folder is refused although the protected list spells it differently
+[OK]   M11 the 30-day capture in it survives
+
+==== M12: running it again changes nothing more ====
+trigger=mac-harness-apply-2 reportOnly=False examined=6 yielded=False
+  6 recording(s), 0 action(s), reclaimed 0 MB
+  r400-keep (400 d)  skipped: pinned: manifest Keep is true
+  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes
+  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/LinkToSharedShots
+  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/NeverCreated  skipped: the folder does not exist yet
+
+[OK]   M12 the second pass reclaimed nothing
+[OK]   M12 the second pass changed no recording
+[OK]   M12 the second pass changed no capture
+
+==== M13: Enabled = false does nothing at all ====
+trigger=mac-harness-off reportOnly=False examined=0 yielded=False
+  did NOT run: housekeeping is turned off in settings
+  housekeeping did not run: housekeeping is turned off in settings
+
+[OK]   M13 a disabled pass says why it did not run
+[OK]   M13 a disabled pass changed nothing
+
+[harness] scratch root kept for inspection: /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness
+
+[harness] RESULT: 4 of 80 check(s) FAILED

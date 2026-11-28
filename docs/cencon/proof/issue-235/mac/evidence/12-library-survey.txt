@@ -1,0 +1,15 @@
+recordings root                              : /Users/<user>/Movies/AgentEyes
+recordings with a manifest                   : 94
+pinned (manifest Keep - never cleaned)       : 0
+unpinned and >= 7 days old (large-file tier) : 94
+  of those with NO transcript on disk        : 94
+  of those with no audio_16k.wav either      : 41
+unpinned and >= 365 days old (whole-recording tier): 0
+bytes the large-file tier would delete       : 12,213,447,923
+
+the five oldest in the large-file set:
+  2026-11-12_152556_video  age=16d  manifest names a transcript: False
+  2026-11-12_145851_video  age=16d  manifest names a transcript: False
+  2026-11-12_115328_video  age=16d  manifest names a transcript: False
+  2026-11-12_115259_audio  age=16d  manifest names a transcript: False
+  2026-11-12_115210_video  age=16d  manifest names a transcript: False

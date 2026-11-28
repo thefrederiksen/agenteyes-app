@@ -1,0 +1,30 @@
+trigger=mac-harness-apply reportOnly=False examined=8 yielded=False
+  8 recording(s), 18 action(s), reclaimed 198 MB
+  r364-video (364 d)
+      done DeleteLog raw.mp4.ffmpeg.log  41,000 B  ffmpeg progress output, 364 days old; logs go with the large files after 7 days
+      done DeletePreservedOriginal recording.original.mp4  12,600,000 B  preserved original, 364 days old; the comparison window is 7 days
+      done DeletePreservedOriginal system.original.wv  12,800,000 B  preserved original, 364 days old; the comparison window is 7 days
+      done ExpireRecording recording.mp4  15,400,000 B  364 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days; 2 extracted frame(s) go with it
+  r366-video (366 d)
+      done DeleteRecording (the whole recording)  40,873,771 B  366 days old; the whole recording, transcript included, is deleted after 365 days
+  r008-audio (8 d)
+      done ExpireRecording audio.wav  2,300,000 B  8 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days
+  r007-video (7 d)
+      done DeleteLog raw.mp4.ffmpeg.log  41,000 B  ffmpeg progress output, 7 days old; logs go with the large files after 7 days
+      done DeletePreservedOriginal recording.original.mp4  12,600,000 B  preserved original, 7 days old; the comparison window is 7 days
+      done DeletePreservedOriginal system.original.wv  12,800,000 B  preserved original, 7 days old; the comparison window is 7 days
+      done ExpireRecording recording.mp4  15,400,000 B  7 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days; 2 extracted frame(s) go with it
+  r365-video (365 d)
+      done DeleteRecording (the whole recording)  40,873,771 B  365 days old; the whole recording, transcript included, is deleted after 365 days
+  r400-keep (400 d)  skipped: pinned: manifest Keep is true
+  r008-video (8 d)
+      done DeleteLog raw.mp4.ffmpeg.log  41,000 B  ffmpeg progress output, 8 days old; logs go with the large files after 7 days
+      done DeletePreservedOriginal recording.original.mp4  12,600,000 B  preserved original, 8 days old; the comparison window is 7 days
+      done DeletePreservedOriginal system.original.wv  12,800,000 B  preserved original, 8 days old; the comparison window is 7 days
+      done ExpireRecording recording.mp4  15,400,000 B  8 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days; 2 extracted frame(s) go with it
+  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/AgentEyes
+      done DeleteCapture AgentEyes_2026-11-20_171849_1920x1080.png  250,000 B  an AgentEyes capture taken 8 days ago; captures go with the large files after 7 days
+      done DeleteCapture AgentEyes_2026-11-21_171849_1600x900.png  200,000 B  an AgentEyes capture taken 7 days ago; captures go with the large files after 7 days
+  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/LinkToSharedShots
+      done DeleteCapture AgentEyes_2026-10-19_171849_2560x1440.png  310,000 B  an AgentEyes capture taken 40 days ago; captures go with the large files after 7 days
+  capture folder /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/harness/Pictures/NeverCreated  skipped: the folder does not exist yet

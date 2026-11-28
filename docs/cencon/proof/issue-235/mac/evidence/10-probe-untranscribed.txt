@@ -1,0 +1,27 @@
+BEFORE:
+u008-audio/audio.wav  2,300,000
+u008-audio/manifest.json  459
+u008-audio/thumb.jpg  10,000
+u008-video/audio_16k.wav  1,200,000
+u008-video/manifest.json  529
+u008-video/recording.mp4  14,800,000
+u008-video/recording.original.mp4  12,600,000
+u008-video/thumb.jpg  10,000
+
+trigger=mac-probe-untranscribed reportOnly=False examined=2 yielded=False
+  2 recording(s), 3 action(s), reclaimed 28 MB
+  u008-audio (8 d)
+      done ExpireRecording audio.wav  2,300,000 B  8 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days
+  u008-video (8 d)
+      done DeletePreservedOriginal recording.original.mp4  12,600,000 B  preserved original, 8 days old; the comparison window is 7 days
+      done ExpireRecording recording.mp4  14,800,000 B  8 days old; the recording expires to its source of truth (transcript, walkthrough, manifest) after 7 days
+
+AFTER:
+u008-audio/manifest.json  592
+u008-audio/thumb.jpg  10,000
+u008-video/audio_16k.wav  1,200,000
+u008-video/manifest.json  797
+u008-video/thumb.jpg  10,000
+
+u008-video: Transcript=null files left = audio_16k.wav, manifest.json, thumb.jpg
+u008-audio: Transcript=null files left = manifest.json, thumb.jpg

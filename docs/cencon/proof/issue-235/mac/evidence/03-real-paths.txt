@@ -1,0 +1,9 @@
+isMacOS                        = True
+AppDataPaths.LocalAppData      = /Users/<user>/Library/Application Support
+AppDataPaths.Videos            = /Users/<user>/Movies
+AppDataPaths.RecordingsRoot    = /Users/<user>/Movies/AgentEyes
+AppDataPaths.Pictures          = /Users/<user>/Pictures
+CaptureService.DefaultSaveFolder() = /Users/<user>/Pictures/AgentEyes
+ResolveSaveFolder(null)        = /Users/<user>/Pictures/AgentEyes
+ResolveSaveFolder("  ")        = /Users/<user>/Pictures/AgentEyes
+ResolveSaveFolder("/tmp/shots") = /tmp/shots

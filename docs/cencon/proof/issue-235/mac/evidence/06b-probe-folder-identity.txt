@@ -1,0 +1,21 @@
+=== a canonical base: /private/tmp ===
+base directory              : /private/tmp/agenteyes-235-identity
+the folder itself           : /private/tmp/agenteyes-235-identity/SharedShots
+  FolderIdentity.Resolve -> : /private/tmp/agenteyes-235-identity/SharedShots
+a symbolic link to it       : /private/tmp/agenteyes-235-identity/LinkToSharedShots
+  FolderIdentity.Resolve -> : /private/tmp/agenteyes-235-identity/SharedShots
+SameFolder(the two)         : True
+  -> the protected-folder check WOULD catch the alias here
+
+=== the ordinary macOS temp base: $TMPDIR, which lives under the /var symlink ===
+base directory              : /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/identity
+the folder itself           : /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/identity/SharedShots
+  FolderIdentity.Resolve -> : /private/var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/identity/SharedShots
+a symbolic link to it       : /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/identity/LinkToSharedShots
+  FolderIdentity.Resolve -> : /var/folders/b8/h15spgks77ng9vv47szk7m9h0000gn/T/agenteyes-235-mac/identity/SharedShots
+SameFolder(the two)         : False
+  -> the protected-folder check would MISS the alias here, and clean the folder it is meant to protect
+
+=== the two symlinks every Mac has ===
+lrwxr-xr-x@ 1 root  wheel  11 Jun 24 22:29 /tmp -> private/tmp
+lrwxr-xr-x@ 1 root  wheel  11 Jun 24 22:29 /var -> private/var
