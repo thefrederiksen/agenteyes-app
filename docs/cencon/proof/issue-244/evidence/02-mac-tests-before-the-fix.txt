@@ -10,10 +10,19 @@ untouched. Both files were restored immediately afterwards.
 SEVEN of the new tests fail on main's code and all of them pass on this branch (03-mac-tests.txt).
 The eighth failure, MacForeignFfmpegOptionTests, is issue #238 and is red on main already.
 
-The two that PASS on main are the premise tests, and they are meant to: main already substituted a
-symlinked ANCESTOR of the path it was given (/var -> /private/var), so Resolve("/tmp") and the
-/var-versus-/private/var pair were never the broken case. What main could not do is re-walk a
-link's TARGET, and every test below is that.
+THREE of the new tests pass on main, and each is meant to. Two are premise tests: main already
+substituted a symlinked ANCESTOR of the path it was given (/var -> /private/var), so Resolve("/tmp")
+and the /var-versus-/private/var pair were never the broken case. What main could not do is re-walk a
+link's TARGET, and the seven failures below are that. The third,
+Run_TheSameFolderNotOnTheProtectedList_DeletesTheEightDayCapture, is the paired deleting test and
+passes before and after by design - it is what makes the two protection tests mean something.
+
+NORMALISED TO ASCII (repo rule: ASCII only, everywhere). xunit truncates a long string in an
+assertion message and marks the cut with three U+00B7 MIDDLE DOT characters - six non-ASCII bytes,
+all on the "String:" line of the Resolve_ALinkWhoseTargetIsSpeltThroughTheVarSymlink failure below.
+Each was replaced by an ASCII full stop, so that marker now reads "..." . That is the ONLY edit to
+the captured output; nothing else in this file was touched, and no other file in this change holds a
+non-ASCII byte.
 
   Determining projects to restore...
   All projects are up-to-date for restore.
@@ -29,7 +38,7 @@ A total of 1 test files matched the specified pattern.
   Failed AgentEyes.Tests.Mac.MacFolderIdentityTests.Resolve_ALinkWhoseTargetIsSpeltThroughTheVarSymlink_HasTheFoldersIdentity [6 ms]
   Error Message:
    Assert.StartsWith() Failure: String start does not match
-String:         "/var/folders/b8/h15spgks77ng9vv47szk7m9h0"···
+String:         "/var/folders/b8/h15spgks77ng9vv47szk7m9h0"...
 Expected start: "/private/var/"
   Stack Trace:
      at AgentEyes.Tests.Mac.MacFolderIdentityTests.Resolve_ALinkWhoseTargetIsSpeltThroughTheVarSymlink_HasTheFoldersIdentity() in /Users/<user>/ReposFred/agenteyes-244/tests/AgentEyes.Tests.Mac/MacFolderIdentityTests.cs:line 68

@@ -7,7 +7,11 @@ protected folder was deleted.
 
 Everything here was taken on a Mac (macOS 26.5.2 arm64, .NET SDK 10.0.403 building net8.0), on branch
 `issue-244-folder-identity-symlinks` cut from `origin/main` at `611284b`. `evidence/00-machine.txt`
-is the machine. The evidence files are verbatim tool output, kept as the tools wrote it.
+is the machine. The evidence files are verbatim tool output, with ONE edit, named where it is: xunit
+marks a truncated string in an assertion message with three U+00B7 MIDDLE DOT characters, and those
+six non-ASCII bytes in `evidence/02-mac-tests-before-the-fix.txt` were replaced by ASCII full stops
+for the repo's ASCII-only rule. The file says so at its head. No other file in this change holds a
+non-ASCII byte.
 
 ---
 
