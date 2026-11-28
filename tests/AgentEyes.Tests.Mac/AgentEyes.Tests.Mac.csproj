@@ -84,6 +84,8 @@
     <Compile Include="../Shared/ReleaseVersionTests.cs" Link="Shared/ReleaseVersionTests.cs" />
     <!-- Issue #221: no user-facing text tells the reader to log in with a named desktop session (reads files only). -->
     <Compile Include="../Shared/SessionRemedyGuardTests.cs" Link="Shared/SessionRemedyGuardTests.cs" />
+    <!-- Issue #243: the large-file age keeps a recording's video until it has a transcript (planner + runner, platform-neutral). -->
+    <Compile Include="../Shared/HousekeepingTranscriptGuardTests.cs" Link="Shared/HousekeepingTranscriptGuardTests.cs" />
   </ItemGroup>
 
 </Project>

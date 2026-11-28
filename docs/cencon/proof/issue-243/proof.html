@@ -1,0 +1,286 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Issue #243 proof - the 7-day tier keeps video until there is a transcript</title>
+<style>
+body{font-family:Segoe UI,Arial,sans-serif;max-width:1200px;margin:24px auto;padding:0 16px;color:#222}
+table{border-collapse:collapse;width:100%} td,th{border:1px solid #ccc;padding:6px 8px;vertical-align:top;text-align:left}
+th{background:#f2f2f2} pre{background:#f7f7f7;border:1px solid #ddd;padding:8px;font-size:12px;overflow-x:auto}
+.ok{color:#0a6b0a;font-weight:bold} .warn{color:#a06000;font-weight:bold}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px} code{background:#f2f2f2;padding:1px 4px}
+</style></head><body>
+<h1>Issue #243 - the 7-day tier keeps a recording's video until it has a transcript</h1>
+<p>Branch <code>issue-243-transcript-guard</code>, cut from main 611284b. Every recording below was fabricated in a scratch
+folder by <code>evidence/fabricate.py</code>; the owner's library was never read or touched. The passes ran with the CLI built
+from this branch: <code>agenteyes housekeep &lt;scratch&gt; --delete-days 365</code> (report only), then the same with
+<code>--apply</code>. Other settings at their defaults: large-file age 7 days, preserved originals 7 days.</p>
+
+<h2>The rules, as implemented</h2>
+<ul>
+<li><b>Usable transcript</b> (<code>HousekeepingPlan.HasUsableTranscript</code>): the manifest names a transcript, that file is on
+disk with more than 0 bytes, and the runner read it and it parses as the transcript AgentEyes writes - a JSON array of
+TranscriptSegment - with at least one segment whose Text is not whitespace (<code>IsUsableTranscriptJson</code>, Review Gate round 1).
+Unparseable, an empty array, or only textless segments: not usable.
+The runner (<code>Housekeeper.Load</code>) reads the file; the planner stays pure and is told the result. A read that fails is
+logged and counts as not usable, which keeps the files.</li>
+<li><b>Has audio</b> (<code>HousekeepingPlan.HasAudioToTranscribe</code>): NO audio only for (a) Mode "shot", or (b) Mode "video",
+not imported, VideoFile exactly "recording.mp4", with no Microphone and no AudioFile recorded. Everything else counts as HAS
+audio: audio recordings, camera recordings, imported videos, Package's bare-video manifests, and any unknown mode. Unknown
+therefore means kept.</li>
+<li><b>The guard</b>: once the large-file age, the preserved-original window, or a half-done PendingExpiry applies to a recording
+that has audio and no usable transcript, the planner returns NO steps and the skip reason
+<code>no transcript yet - large files kept</code>. The runner logs every skip by name. The 365-day whole-recording tier runs
+before the guard and is not affected. Keep-marked recordings are still skipped first.</li>
+<li>Tier 0 (deleting audio_16k.wav, the transcriber's input) uses the same usable-transcript rule, so a blank transcript no
+longer lets it go either.</li>
+</ul>
+
+<h2>Expected vs Actual</h2>
+<table><tr><th>AC</th><th>Expected</th><th>Actual</th><th>Result</th></tr><tr><td><b>AC1</b></td><td>8-day recording, audio + non-empty transcript: large files go, transcript stays.</td><td>recording.mp4, system.original.wav, audio_16k.wav, the ffmpeg log and the marker screenshot deleted; manifest.json, thumb.jpg and transcript.json (a real segment array with text) remain.</td><td class='ok'>PASS</td></tr><tr><td><b>AC2</b></td><td>8-day recording, audio + NO transcript: every file kept; report says skipped with &quot;no transcript yet - large files kept&quot;.</td><td>All 7 files identical before and after the --apply pass. Report: &quot;skipped: no transcript yet - large files kept&quot;. The log line names it.</td><td class='ok'>PASS</td></tr><tr><td><b>AC3</b></td><td>Same as AC2 when the transcript exists but is 0 bytes or whitespace only - and (Review Gate round 1) when it holds only textless segments.</td><td>ac3a (0-byte transcript.json), ac3b (spaces, CR, LF, tab) and ac3c (the file Package writes for silence: one segment with empty Text): all 8 files identical before and after; all three reported and logged with the same reason.</td><td class='ok'>PASS</td></tr><tr><td><b>AC4</b></td><td>8-day screenshot recording (no audio) cleaned &quot;as before&quot;.</td><td>The guard never holds a no-audio recording. ac4a (Mode &quot;shot&quot;): unchanged, which IS the behaviour on main 611284b - a Mode &quot;shot&quot; folder is never touched by the large-file age (Review Gate ruling on PR #236; test Plan_ShotModeFolder_IsNeverTouchedByTheLargeFileAge). ac4b (screen video with no audio source, no transcript): video, original, log and marker screenshot deleted at 8 days, as before. See note N1 on the AC4 wording.</td><td class='warn'>PASS (see N1)</td></tr><tr><td><b>AC5</b></td><td>366-day recording, audio + no transcript: deleted whole.</td><td>ac5-audio-no-transcript-366d: DeleteRecording, folder gone after --apply.</td><td class='ok'>PASS</td></tr><tr><td><b>AC6</b></td><td>A report-only pass over a Mac-shaped library plans ZERO large-file deletions.</td><td>12 recordings, 7-62 days old, audio (mic or system), no transcript on disk, TranscribeAttempts 1, half with Transcript unset in the manifest, a third with audio_16k.wav already gone: &quot;12 recording(s), 0 action(s), would reclaim 0 MB&quot;; all 12 skipped with the reason; listing identical before and after.</td><td class='ok'>PASS</td></tr><tr><td><b>AC7</b></td><td>dotnet build + dotnet test AgentEyes.sln -c Release pass; the Linux and Mac test projects pass.</td><td>Windows (after merging origin/main): Build succeeded, 0 warnings, 0 errors. AgentEyes.Tests 2743 total, 2727 passed, 16 skipped (opt-in), 0 failed; AgentEyes.Tests.DesktopApp 23 passed. Linux and macOS suites: CI on this PR (see the PR checks; macOS is expected green now that #241 is on main). They were not run locally (N3).</td><td class='warn'>PASS on Windows; Linux/Mac = CI</td></tr></table>
+
+<h2>Listings, AC1-AC5 (and a keep-marked recording)</h2>
+<h4>AC1 - audio + transcript, 8 days</h4><div class='two'><div><b>Before</b><pre>ac1-audio-transcript-8d/audio_16k.wav                    300000
+ac1-audio-transcript-8d/manifest.json                       489
+ac1-audio-transcript-8d/raw.mp4.ffmpeg.log                 2000
+ac1-audio-transcript-8d/recording.mp4                    900000
+ac1-audio-transcript-8d/shots/00m12s.png                  10000
+ac1-audio-transcript-8d/system.original.wav              700000
+ac1-audio-transcript-8d/thumb.jpg                           500
+ac1-audio-transcript-8d/transcript.json                      98
+</pre></div><div><b>After (--apply)</b><pre>ac1-audio-transcript-8d/manifest.json                      1480
+ac1-audio-transcript-8d/thumb.jpg                           500
+ac1-audio-transcript-8d/transcript.json                      98
+</pre></div></div><h4>AC2 - audio, no transcript, 8 days</h4><div class='two'><div><b>Before</b><pre>ac2-audio-no-transcript-8d/audio_16k.wav                 300000
+ac2-audio-no-transcript-8d/manifest.json                    520
+ac2-audio-no-transcript-8d/raw.mp4.ffmpeg.log              2000
+ac2-audio-no-transcript-8d/recording.mp4                 900000
+ac2-audio-no-transcript-8d/shots/00m12s.png               10000
+ac2-audio-no-transcript-8d/system.original.wav           700000
+ac2-audio-no-transcript-8d/thumb.jpg                        500
+</pre></div><div><b>After (--apply)</b><pre>ac2-audio-no-transcript-8d/audio_16k.wav                 300000
+ac2-audio-no-transcript-8d/manifest.json                    520
+ac2-audio-no-transcript-8d/raw.mp4.ffmpeg.log              2000
+ac2-audio-no-transcript-8d/recording.mp4                 900000
+ac2-audio-no-transcript-8d/shots/00m12s.png               10000
+ac2-audio-no-transcript-8d/system.original.wav           700000
+ac2-audio-no-transcript-8d/thumb.jpg                        500
+</pre></div></div><h4>AC3a - audio, 0-byte transcript, 8 days</h4><div class='two'><div><b>Before</b><pre>ac3a-audio-empty-transcript-8d/audio_16k.wav             300000
+ac3a-audio-empty-transcript-8d/manifest.json                496
+ac3a-audio-empty-transcript-8d/raw.mp4.ffmpeg.log          2000
+ac3a-audio-empty-transcript-8d/recording.mp4             900000
+ac3a-audio-empty-transcript-8d/shots/00m12s.png           10000
+ac3a-audio-empty-transcript-8d/system.original.wav       700000
+ac3a-audio-empty-transcript-8d/thumb.jpg                    500
+ac3a-audio-empty-transcript-8d/transcript.json                0
+</pre></div><div><b>After (--apply)</b><pre>ac3a-audio-empty-transcript-8d/audio_16k.wav             300000
+ac3a-audio-empty-transcript-8d/manifest.json                496
+ac3a-audio-empty-transcript-8d/raw.mp4.ffmpeg.log          2000
+ac3a-audio-empty-transcript-8d/recording.mp4             900000
+ac3a-audio-empty-transcript-8d/shots/00m12s.png           10000
+ac3a-audio-empty-transcript-8d/system.original.wav       700000
+ac3a-audio-empty-transcript-8d/thumb.jpg                    500
+ac3a-audio-empty-transcript-8d/transcript.json                0
+</pre></div></div><h4>AC3b - audio, whitespace transcript, 8 days</h4><div class='two'><div><b>Before</b><pre>ac3b-audio-whitespace-transcript-8d/audio_16k.wav        300000
+ac3b-audio-whitespace-transcript-8d/manifest.json           501
+ac3b-audio-whitespace-transcript-8d/raw.mp4.ffmpeg.log       2000
+ac3b-audio-whitespace-transcript-8d/recording.mp4        900000
+ac3b-audio-whitespace-transcript-8d/shots/00m12s.png      10000
+ac3b-audio-whitespace-transcript-8d/system.original.wav     700000
+ac3b-audio-whitespace-transcript-8d/thumb.jpg               500
+ac3b-audio-whitespace-transcript-8d/transcript.json           8
+</pre></div><div><b>After (--apply)</b><pre>ac3b-audio-whitespace-transcript-8d/audio_16k.wav        300000
+ac3b-audio-whitespace-transcript-8d/manifest.json           501
+ac3b-audio-whitespace-transcript-8d/raw.mp4.ffmpeg.log       2000
+ac3b-audio-whitespace-transcript-8d/recording.mp4        900000
+ac3b-audio-whitespace-transcript-8d/shots/00m12s.png      10000
+ac3b-audio-whitespace-transcript-8d/system.original.wav     700000
+ac3b-audio-whitespace-transcript-8d/thumb.jpg               500
+ac3b-audio-whitespace-transcript-8d/transcript.json           8
+</pre></div></div><h4>AC3c - audio, transcript of one textless segment (silence), 8 days</h4><div class='two'><div><b>Before</b><pre>ac3c-audio-silent-segment-transcript-8d/audio_16k.wav     300000
+ac3c-audio-silent-segment-transcript-8d/manifest.json        505
+ac3c-audio-silent-segment-transcript-8d/raw.mp4.ffmpeg.log       2000
+ac3c-audio-silent-segment-transcript-8d/recording.mp4     900000
+ac3c-audio-silent-segment-transcript-8d/shots/00m12s.png      10000
+ac3c-audio-silent-segment-transcript-8d/system.original.wav     700000
+ac3c-audio-silent-segment-transcript-8d/thumb.jpg           500
+ac3c-audio-silent-segment-transcript-8d/transcript.json         78
+</pre></div><div><b>After (--apply)</b><pre>ac3c-audio-silent-segment-transcript-8d/audio_16k.wav     300000
+ac3c-audio-silent-segment-transcript-8d/manifest.json        505
+ac3c-audio-silent-segment-transcript-8d/raw.mp4.ffmpeg.log       2000
+ac3c-audio-silent-segment-transcript-8d/recording.mp4     900000
+ac3c-audio-silent-segment-transcript-8d/shots/00m12s.png      10000
+ac3c-audio-silent-segment-transcript-8d/system.original.wav     700000
+ac3c-audio-silent-segment-transcript-8d/thumb.jpg           500
+ac3c-audio-silent-segment-transcript-8d/transcript.json         78
+</pre></div></div><h4>AC4a - Mode "shot", 8 days</h4><div class='two'><div><b>Before</b><pre>ac4a-shot-8d/manifest.json                                  191
+ac4a-shot-8d/region_200x100.png                           80000
+ac4a-shot-8d/thumb.jpg                                      500
+</pre></div><div><b>After (--apply)</b><pre>ac4a-shot-8d/manifest.json                                  191
+ac4a-shot-8d/region_200x100.png                           80000
+ac4a-shot-8d/thumb.jpg                                      500
+</pre></div></div><h4>AC4b - screen video with no audio source, 8 days</h4><div class='two'><div><b>Before</b><pre>ac4b-video-no-audio-8d/audio_16k.wav                     300000
+ac4b-video-no-audio-8d/manifest.json                        460
+ac4b-video-no-audio-8d/raw.mp4.ffmpeg.log                  2000
+ac4b-video-no-audio-8d/recording.mp4                     900000
+ac4b-video-no-audio-8d/shots/00m12s.png                   10000
+ac4b-video-no-audio-8d/system.original.wav               700000
+ac4b-video-no-audio-8d/thumb.jpg                            500
+</pre></div><div><b>After (--apply)</b><pre>ac4b-video-no-audio-8d/audio_16k.wav                     300000
+ac4b-video-no-audio-8d/manifest.json                       1215
+ac4b-video-no-audio-8d/thumb.jpg                            500
+</pre></div></div><h4>AC5 - audio, no transcript, 366 days</h4><div class='two'><div><b>Before</b><pre>ac5-audio-no-transcript-366d/audio_16k.wav               300000
+ac5-audio-no-transcript-366d/manifest.json                  522
+ac5-audio-no-transcript-366d/raw.mp4.ffmpeg.log            2000
+ac5-audio-no-transcript-366d/recording.mp4               900000
+ac5-audio-no-transcript-366d/shots/00m12s.png             10000
+ac5-audio-no-transcript-366d/system.original.wav         700000
+ac5-audio-no-transcript-366d/thumb.jpg                      500
+</pre></div><div><b>After (--apply)</b><pre>(no files - the folder is gone)
+</pre></div></div><h4>Keep-marked, audio, no transcript, 8 days</h4><div class='two'><div><b>Before</b><pre>keep-audio-no-transcript-8d/audio_16k.wav                300000
+keep-audio-no-transcript-8d/manifest.json                   520
+keep-audio-no-transcript-8d/raw.mp4.ffmpeg.log             2000
+keep-audio-no-transcript-8d/recording.mp4                900000
+keep-audio-no-transcript-8d/shots/00m12s.png              10000
+keep-audio-no-transcript-8d/system.original.wav          700000
+keep-audio-no-transcript-8d/thumb.jpg                       500
+</pre></div><div><b>After (--apply)</b><pre>keep-audio-no-transcript-8d/audio_16k.wav                300000
+keep-audio-no-transcript-8d/manifest.json                   520
+keep-audio-no-transcript-8d/raw.mp4.ffmpeg.log             2000
+keep-audio-no-transcript-8d/recording.mp4                900000
+keep-audio-no-transcript-8d/shots/00m12s.png              10000
+keep-audio-no-transcript-8d/system.original.wav          700000
+keep-audio-no-transcript-8d/thumb.jpg                       500
+</pre></div></div>
+<h3>The --apply report</h3><pre>  root: &lt;scratch&gt;/lib
+  mode: APPLY - this changes files on disk
+  preserved originals are deleted after 7 day(s)
+  the recording video or audio expires after 7 day(s) - the transcript survives
+  the whole recording, transcript included, is deleted after 365 day(s)
+  preserved audio -&gt; wavpack (bit-exact)
+  frames -&gt; JPEG quality 88 once a recording is 7 day(s) old
+
+  ac1-audio-transcript-8d  (8d)
+      done     DeleteDerived            audio_16k.wav (0.3 MB) -&gt; reclaimed 0.3 MB
+      done     DeleteLog                raw.mp4.ffmpeg.log (0.0 MB) -&gt; reclaimed 0.0 MB
+      done     DeleteScreenshots        shots (0.0 MB) -&gt; reclaimed 0.0 MB
+      done     DeletePreservedOriginal  system.original.wav (0.7 MB) -&gt; reclaimed 0.7 MB
+      done     ExpireRecording          recording.mp4 (0.9 MB) -&gt; reclaimed 0.9 MB
+  ac2-audio-no-transcript-8d  (8d)
+      skipped: no transcript yet - large files kept
+  ac3a-audio-empty-transcript-8d  (8d)
+      skipped: no transcript yet - large files kept
+  ac3b-audio-whitespace-transcript-8d  (8d)
+      skipped: no transcript yet - large files kept
+  ac3c-audio-silent-segment-transcript-8d  (8d)
+      skipped: no transcript yet - large files kept
+  ac4b-video-no-audio-8d  (8d)
+      done     DeleteLog                raw.mp4.ffmpeg.log (0.0 MB) -&gt; reclaimed 0.0 MB
+      done     DeleteScreenshots        shots (0.0 MB) -&gt; reclaimed 0.0 MB
+      done     DeletePreservedOriginal  system.original.wav (0.7 MB) -&gt; reclaimed 0.7 MB
+      done     ExpireRecording          recording.mp4 (0.9 MB) -&gt; reclaimed 0.9 MB
+  ac5-audio-no-transcript-366d  (366d)
+      done     DeleteRecording           (1.8 MB) -&gt; reclaimed 1.8 MB
+  keep-audio-no-transcript-8d  (8d)
+      skipped: pinned: manifest Keep is true
+
+[ok] 9 recording(s), 10 action(s), reclaimed 5 MB
+</pre>
+<h3>The log names each skipped recording</h3><pre>18:23:54.121 [pid 12092] [INFO] [Housekeeper] Run: ac2-audio-no-transcript-8d (8 days) skipped - no transcript yet - large files kept
+18:23:54.121 [pid 12092] [INFO] [Housekeeper] Run: ac3a-audio-empty-transcript-8d (8 days) skipped - no transcript yet - large files kept
+18:23:54.122 [pid 12092] [INFO] [Housekeeper] Run: ac3b-audio-whitespace-transcript-8d (8 days) skipped - no transcript yet - large files kept
+18:23:54.122 [pid 12092] [INFO] [Housekeeper] Run: ac3c-audio-silent-segment-transcript-8d (8 days) skipped - no transcript yet - large files kept
+18:23:54.122 [pid 12092] [INFO] [Housekeeper] Run: keep-audio-no-transcript-8d (8 days) skipped - pinned: manifest Keep is true
+18:23:54.453 [pid 65112] [INFO] [Housekeeper] Run: ac2-audio-no-transcript-8d (8 days) skipped - no transcript yet - large files kept
+18:23:54.454 [pid 65112] [INFO] [Housekeeper] Run: ac3a-audio-empty-transcript-8d (8 days) skipped - no transcript yet - large files kept
+18:23:54.454 [pid 65112] [INFO] [Housekeeper] Run: ac3b-audio-whitespace-transcript-8d (8 days) skipped - no transcript yet - large files kept
+18:23:54.454 [pid 65112] [INFO] [Housekeeper] Run: ac3c-audio-silent-segment-transcript-8d (8 days) skipped - no transcript yet - large files kept
+18:23:54.508 [pid 65112] [INFO] [Housekeeper] Run: keep-audio-no-transcript-8d (8 days) skipped - pinned: manifest Keep is true
+18:23:55.686 [pid 47192] [INFO] [Housekeeper] Run: mac-00 (7 days) skipped - no transcript yet - large files kept
+18:23:55.686 [pid 47192] [INFO] [Housekeeper] Run: mac-01 (12 days) skipped - no transcript yet - large files kept
+18:23:55.687 [pid 47192] [INFO] [Housekeeper] Run: mac-02 (17 days) skipped - no transcript yet - large files kept
+18:23:55.687 [pid 47192] [INFO] [Housekeeper] Run: mac-03 (22 days) skipped - no transcript yet - large files kept
+18:23:55.687 [pid 47192] [INFO] [Housekeeper] Run: mac-04 (27 days) skipped - no transcript yet - large files kept
+18:23:55.687 [pid 47192] [INFO] [Housekeeper] Run: mac-05 (32 days) skipped - no transcript yet - large files kept
+18:23:55.687 [pid 47192] [INFO] [Housekeeper] Run: mac-06 (37 days) skipped - no transcript yet - large files kept
+18:23:55.687 [pid 47192] [INFO] [Housekeeper] Run: mac-07 (42 days) skipped - no transcript yet - large files kept
+18:23:55.687 [pid 47192] [INFO] [Housekeeper] Run: mac-08 (47 days) skipped - no transcript yet - large files kept
+18:23:55.687 [pid 47192] [INFO] [Housekeeper] Run: mac-09 (52 days) skipped - no transcript yet - large files kept
+18:23:55.688 [pid 47192] [INFO] [Housekeeper] Run: mac-10 (57 days) skipped - no transcript yet - large files kept
+18:23:55.688 [pid 47192] [INFO] [Housekeeper] Run: mac-11 (62 days) skipped - no transcript yet - large files kept
+</pre>
+
+<h2>AC6 - report-only pass over a Mac-shaped library</h2>
+<pre>  root: &lt;scratch&gt;/maclib
+  mode: report only - nothing will be changed
+  preserved originals are deleted after 7 day(s)
+  the recording video or audio expires after 7 day(s) - the transcript survives
+  the whole recording, transcript included, is deleted after 365 day(s)
+  preserved audio -&gt; wavpack (bit-exact)
+  frames -&gt; JPEG quality 88 once a recording is 7 day(s) old
+
+  mac-00  (7d)
+      skipped: no transcript yet - large files kept
+  mac-01  (12d)
+      skipped: no transcript yet - large files kept
+  mac-02  (17d)
+      skipped: no transcript yet - large files kept
+  mac-03  (22d)
+      skipped: no transcript yet - large files kept
+  mac-04  (27d)
+      skipped: no transcript yet - large files kept
+  mac-05  (32d)
+      skipped: no transcript yet - large files kept
+  mac-06  (37d)
+      skipped: no transcript yet - large files kept
+  mac-07  (42d)
+      skipped: no transcript yet - large files kept
+  mac-08  (47d)
+      skipped: no transcript yet - large files kept
+  mac-09  (52d)
+      skipped: no transcript yet - large files kept
+  mac-10  (57d)
+      skipped: no transcript yet - large files kept
+  mac-11  (62d)
+      skipped: no transcript yet - large files kept
+
+[ok] 12 recording(s), 0 action(s), would reclaim 0 MB
+[ok] nothing was changed. Re-run with --apply to carry this out.
+</pre>
+<p>The listing before and after this pass is identical (<code>evidence/ac6-before.txt</code>, <code>evidence/ac6-after.txt</code>).</p>
+
+<h2>AC7 - the gate</h2>
+<pre>dotnet build AgentEyes.sln -c Release   -> Build succeeded. 0 Warning(s) 0 Error(s)
+dotnet test AgentEyes.sln -c Release --no-build
+Passed!  - Failed:     0, Passed:    23, Skipped:     0, Total:    23, Duration: 1 s - AgentEyes.Tests.DesktopApp.dll (net8.0)
+Passed!  - Failed:     0, Passed:  2727, Skipped:    16, Total:  2743, Duration: 28 s - AgentEyes.Tests.dll (net8.0)
+</pre>
+<p>Regression tests: <code>tests/Shared/HousekeepingTranscriptGuardTests.cs</code> (see the file; round 1 added the content rule cases), linked into AgentEyes.Tests,
+AgentEyes.Tests.Linux and AgentEyes.Tests.Mac. Planner cases: audio+transcript expires; audio+no transcript kept with the reason;
+transcript not named; 0-byte; whitespace; 366 days deleted whole; keep-marked; younger than 7 days; ceiling-advanced age;
+half-done PendingExpiry; audio-mode recording; shot not held; no-audio video expires; the has-audio rule table; the usable-text
+rule. Runner cases on fabricated folders: AC1, AC2/AC3 (three variants), no-audio video, AC5, and the AC6 report-only pass.
+The 44 existing planner call sites now pass <code>transcriptHasText: true</code>; none of the 208 existing housekeeping tests
+changed outcome.</p>
+
+<h2>Notes, and what is not proven</h2>
+<ul>
+<li><b>N1 - AC4 wording.</b> AC4 says a screenshot recording "loses its image as before". On main a Mode "shot" folder keeps its
+image until the 365-day tier, because the screenshot IS the recording (Review Gate on PR #236). The issue's scope says no-audio
+recordings are cleaned "as now", so this change keeps that behaviour and does not start deleting shot images at 7 days. What IS
+proven: the guard never holds a no-audio recording, a no-audio screen video loses its large files at 8 days, and marker
+screenshots in a video recording still go at the large-file age. Deleting Mode "shot" images at 7 days would reverse a gate
+ruling and needs its own issue.</li>
+<li><b>N2 - takes.</b> Take attempts (TakeId set, camera-and-mic mode) are never transcribed by design (#230). Under this rule they
+have audio and no transcript, so the 7-day tier now keeps them until the 365-day tier. That is the safe direction, but it is a
+behaviour change for takes that the issue did not name.</li>
+<li><b>N3 - Linux/Mac suites ran in CI, not locally.</b> <code>dotnet test tests/AgentEyes.Tests.Linux</code> cannot build on a Windows
+host (NU1201: its AgentEyes.DesktopApp reference targets net8.0-windows there), and WSL on this machine has no .NET SDK. The CI linux
+and macos jobs on PR #245 are the proof for those platforms. Round 0: linux green; macos red only on #238's test, since fixed on main
+by #241 and merged into this branch.</li>
+<li><b>N4 - the footprint ceiling</b> can no longer reclaim the large files of an audio recording with no transcript. "Only when a
+usable transcript exists" is applied without exception.</li>
+<li><b>N5 - Review Gate round 1 (accepted).</b> The first version judged bytes: a transcript.json holding one segment with empty
+Text - what Package writes when hosted transcription returns no text, and which the backlog never retries - counted as usable, so its
+media would have gone at 7 days. The rule now parses the segments and needs real text. The gate's record is in
+<code>docs/cencon/reviews/pr-245-gate-round1.md</code>.</li>
+<li>Not run: the heavy smokes (api/gui-smoke, selftest). This change has no capture, audio or UI surface.</li>
+</ul>
+</body></html>

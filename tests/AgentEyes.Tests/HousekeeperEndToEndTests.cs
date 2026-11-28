@@ -74,7 +74,7 @@ namespace AgentEyes.Tests
                 Path.Combine(dir, "audio_16k.wav"),
             }, "test fixture 16k wav");
 
-            File.WriteAllText(Path.Combine(dir, "transcript.json"), "{\"segments\":[]}");
+            File.WriteAllText(Path.Combine(dir, "transcript.json"), "[{\"StartSeconds\":0,\"EndSeconds\":2.5,\"Text\":\"hello from the recording\"}]");
             File.WriteAllText(Path.Combine(dir, "recording.mp4"), new string('v', 4096));
             File.WriteAllText(Path.Combine(dir, "raw.mp4.ffmpeg.log"),
                 string.Join("\r\n", Enumerable.Range(0, 40_000).Select(i => $"frame={i} progress line")));
@@ -380,7 +380,7 @@ namespace AgentEyes.Tests
                 Path.Combine(dir, "system.original.wav"),
             }, "test fixture preserved wav");
 
-            File.WriteAllText(Path.Combine(dir, "transcript.json"), "{\"segments\":[]}");
+            File.WriteAllText(Path.Combine(dir, "transcript.json"), "[{\"StartSeconds\":0,\"EndSeconds\":2.5,\"Text\":\"hello from the recording\"}]");
             File.WriteAllText(Path.Combine(dir, "recording.mp4"), new string('v', 4096));
 
             ManifestStore.Replace(dir, new Manifest

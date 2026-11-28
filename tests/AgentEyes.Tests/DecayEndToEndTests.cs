@@ -76,7 +76,7 @@ namespace AgentEyes.Tests
             }, "test fixture extracted frame");
             File.WriteAllText(Path.Combine(shots, "region_640x480.png"), "the owner's own shot");
 
-            File.WriteAllText(Path.Combine(dir, "transcript.json"), "{\"segments\":[]}");
+            File.WriteAllText(Path.Combine(dir, "transcript.json"), "[{\"StartSeconds\":0,\"EndSeconds\":2.5,\"Text\":\"hello from the recording\"}]");
             File.WriteAllText(Path.Combine(dir, "walkthrough.html"),
                 "<html><body>"
                 + "<figure class=\"shot\"><img src=\"shots/frame_001.png\" alt=\"screenshot\"/>"
@@ -210,7 +210,7 @@ namespace AgentEyes.Tests
             File.WriteAllText(Path.Combine(dir, "recording.mp4"), new string('v', 5_000));
             File.WriteAllText(Path.Combine(dir, "camera.mp4"), new string('v', 700));
             File.WriteAllText(Path.Combine(dir, "shots", "frame_001.png"), new string('v', 200));
-            File.WriteAllText(Path.Combine(dir, "transcript.json"), "{\"segments\":[]}");
+            File.WriteAllText(Path.Combine(dir, "transcript.json"), "[{\"StartSeconds\":0,\"EndSeconds\":2.5,\"Text\":\"hello from the recording\"}]");
 
             ManifestStore.Replace(dir, new Manifest
             {
@@ -245,7 +245,7 @@ namespace AgentEyes.Tests
             long screenSize = 300;
             File.WriteAllText(Path.Combine(dir, "camera.mp4"), new string('v', (int)cameraSize));
             File.WriteAllText(Path.Combine(dir, "recording.screen.mp4"), new string('v', (int)screenSize));
-            File.WriteAllText(Path.Combine(dir, "transcript.json"), "{\"segments\":[]}");
+            File.WriteAllText(Path.Combine(dir, "transcript.json"), "[{\"StartSeconds\":0,\"EndSeconds\":2.5,\"Text\":\"hello from the recording\"}]");
 
             ManifestStore.Replace(dir, new Manifest
             {
@@ -277,7 +277,7 @@ namespace AgentEyes.Tests
             Directory.CreateDirectory(Path.Combine(dir, "shots"));
             File.WriteAllText(Path.Combine(dir, "recording.mp4"), new string('v', 5_000));
             File.WriteAllText(Path.Combine(dir, "shots", "frame_001.jpg"), new string('v', 90));
-            File.WriteAllText(Path.Combine(dir, "transcript.json"), "{\"segments\":[]}");
+            File.WriteAllText(Path.Combine(dir, "transcript.json"), "[{\"StartSeconds\":0,\"EndSeconds\":2.5,\"Text\":\"hello from the recording\"}]");
 
             ManifestStore.Replace(dir, new Manifest
             {
@@ -401,7 +401,7 @@ namespace AgentEyes.Tests
             }, "test fixture keeper video");
 
             File.WriteAllText(Path.Combine(shots, "frame_001.png"), "an extracted frame, in spirit");
-            File.WriteAllText(Path.Combine(dir, "transcript.json"), "{\"segments\":[]}");
+            File.WriteAllText(Path.Combine(dir, "transcript.json"), "[{\"StartSeconds\":0,\"EndSeconds\":2.5,\"Text\":\"hello from the recording\"}]");
             File.WriteAllText(Path.Combine(dir, "walkthrough.html"),
                 "<img src=\"shots/frame_001.png\" alt=\"screenshot\"/>");
 

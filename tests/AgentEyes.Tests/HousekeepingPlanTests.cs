@@ -56,7 +56,7 @@ namespace AgentEyes.Tests
         [Fact]
         public void For_PackagedRecording_DeletesTheTranscriberInput()
         {
-            var steps = HousekeepingPlan.For(Packaged(), TypicalDisk(), 1, Settings(), out string? skip);
+            var steps = HousekeepingPlan.For(Packaged(), TypicalDisk(), 1, Settings(), true, out string? skip);
 
             Assert.Null(skip);
             var step = Assert.Single(steps.Where(s => s.Kind == HousekeepingKind.DeleteDerived));
@@ -73,7 +73,7 @@ namespace AgentEyes.Tests
             var disk = TypicalDisk();
             disk.Remove("transcript.json");
 
-            var steps = HousekeepingPlan.For(Packaged(), disk, 1, Settings(), out _);
+            var steps = HousekeepingPlan.For(Packaged(), disk, 1, Settings(), true, out _);
 
             Assert.DoesNotContain(steps, s => s.Kind == HousekeepingKind.DeleteDerived);
         }
@@ -87,7 +87,7 @@ namespace AgentEyes.Tests
                 Mode = "video", Source = "mixed", FinalFile = "recording.mp4",
             });
 
-            var steps = HousekeepingPlan.For(manifest, TypicalDisk(), 1, Settings(), out _);
+            var steps = HousekeepingPlan.For(manifest, TypicalDisk(), 1, Settings(), true, out _);
 
             Assert.All(steps, s => Assert.Equal(HousekeepingKind.TruncateLog, s.Kind));
         }
@@ -98,7 +98,7 @@ namespace AgentEyes.Tests
             // If a future manifest starts naming audio_16k.wav as a kept file, it is no longer derived.
             var manifest = Packaged(m => m.Files.Add("audio_16k.wav"));
 
-            var steps = HousekeepingPlan.For(manifest, TypicalDisk(), 1, Settings(), out _);
+            var steps = HousekeepingPlan.For(manifest, TypicalDisk(), 1, Settings(), true, out _);
 
             Assert.DoesNotContain(steps, s => s.Kind == HousekeepingKind.DeleteDerived);
         }
@@ -106,7 +106,7 @@ namespace AgentEyes.Tests
         [Fact]
         public void For_ALargeFfmpegLog_IsTruncatedToItsTail()
         {
-            var steps = HousekeepingPlan.For(Packaged(), TypicalDisk(), 1, Settings(), out _);
+            var steps = HousekeepingPlan.For(Packaged(), TypicalDisk(), 1, Settings(), true, out _);
 
             var step = Assert.Single(steps.Where(s => s.Kind == HousekeepingKind.TruncateLog));
             Assert.Equal("raw.mp4.ffmpeg.log", step.File);
@@ -119,7 +119,7 @@ namespace AgentEyes.Tests
             var disk = TypicalDisk();
             disk["raw.mp4.ffmpeg.log"] = 1024;
 
-            var steps = HousekeepingPlan.For(Packaged(), disk, 1, Settings(), out _);
+            var steps = HousekeepingPlan.For(Packaged(), disk, 1, Settings(), true, out _);
 
             Assert.DoesNotContain(steps, s => s.Kind == HousekeepingKind.TruncateLog);
         }
@@ -139,7 +139,7 @@ namespace AgentEyes.Tests
             var disk = TypicalDisk();
             disk["raw.mp4.ffmpeg.log"] = size;
 
-            var steps = HousekeepingPlan.For(Packaged(), disk, 1, Settings(), out _);
+            var steps = HousekeepingPlan.For(Packaged(), disk, 1, Settings(), true, out _);
 
             Assert.Equal(expected, steps.Any(s => s.Kind == HousekeepingKind.TruncateLog));
         }
@@ -149,7 +149,7 @@ namespace AgentEyes.Tests
         [Fact]
         public void For_PreservedWav_IsTranscodedNotDeleted()
         {
-            var steps = HousekeepingPlan.For(Packaged(), TypicalDisk(), 1, Settings(), out _);
+            var steps = HousekeepingPlan.For(Packaged(), TypicalDisk(), 1, Settings(), true, out _);
 
             var step = Assert.Single(steps.Where(s => s.Kind == HousekeepingKind.TranscodePreservedAudio));
             Assert.Equal("system.original.wav", step.File);
@@ -162,7 +162,7 @@ namespace AgentEyes.Tests
         {
             // recording.original.mp4 is already compressed video; slice 1 leaves it entirely alone
             // until Tier 3 ages it out.
-            var steps = HousekeepingPlan.For(Packaged(), TypicalDisk(), 1, Settings(), out _);
+            var steps = HousekeepingPlan.For(Packaged(), TypicalDisk(), 1, Settings(), true, out _);
 
             Assert.DoesNotContain(steps, s => s.File == "recording.original.mp4");
         }
@@ -171,7 +171,7 @@ namespace AgentEyes.Tests
         public void For_SmallerCodecChosen_TargetsFlacInstead()
         {
             var steps = HousekeepingPlan.For(
-                Packaged(), TypicalDisk(), 1, Settings(s => s.PreservedAudioMustBeBitExact = false), out _);
+                Packaged(), TypicalDisk(), 1, Settings(s => s.PreservedAudioMustBeBitExact = false), true, out _);
 
             var step = Assert.Single(steps.Where(s => s.Kind == HousekeepingKind.TranscodePreservedAudio));
             Assert.Equal("system.original.flac", step.Output);
@@ -184,7 +184,7 @@ namespace AgentEyes.Tests
         public void For_OneDayInsideTheWindow_KeepsThePreservedOriginals()
         {
             var settings = Settings();
-            var steps = HousekeepingPlan.For(Packaged(), TypicalDisk(), settings.PreservedOriginalDays - 1, settings, out _);
+            var steps = HousekeepingPlan.For(Packaged(), TypicalDisk(), settings.PreservedOriginalDays - 1, settings, true, out _);
 
             Assert.DoesNotContain(steps, s => s.Kind == HousekeepingKind.DeletePreservedOriginal);
         }
@@ -192,7 +192,7 @@ namespace AgentEyes.Tests
         [Fact]
         public void For_OnTheWindowBoundary_DeletesThePreservedOriginals()
         {
-            var steps = HousekeepingPlan.For(Packaged(), TypicalDisk(), 30, Settings(), out _);
+            var steps = HousekeepingPlan.For(Packaged(), TypicalDisk(), 30, Settings(), true, out _);
 
             var deletes = steps.Where(s => s.Kind == HousekeepingKind.DeletePreservedOriginal)
                                .Select(s => s.File).ToList();
@@ -204,7 +204,7 @@ namespace AgentEyes.Tests
         [Fact]
         public void For_PastTheWindow_DoesNotAlsoTranscodeWhatItIsAboutToDelete()
         {
-            var steps = HousekeepingPlan.For(Packaged(), TypicalDisk(), 40, Settings(), out _);
+            var steps = HousekeepingPlan.For(Packaged(), TypicalDisk(), 40, Settings(), true, out _);
 
             Assert.DoesNotContain(steps, s => s.Kind == HousekeepingKind.TranscodePreservedAudio);
         }
@@ -214,7 +214,7 @@ namespace AgentEyes.Tests
         {
             // The expire tail (issue #59) is OFF here: this test is about the preserved-original window
             // alone. The keeper's own expiry has its own tests in DecayLadderTests.
-            var steps = HousekeepingPlan.For(Packaged(), TypicalDisk(), 40, Settings(s => s.KeepVideoDays = 0), out _);
+            var steps = HousekeepingPlan.For(Packaged(), TypicalDisk(), 40, Settings(s => s.KeepVideoDays = 0), true, out _);
 
             var deleted = steps.Where(s => s.Kind == HousekeepingKind.DeletePreservedOriginal)
                                .Select(s => s.File);
@@ -231,7 +231,7 @@ namespace AgentEyes.Tests
         {
             var manifest = Packaged(m => m.Keep = true);
 
-            var steps = HousekeepingPlan.For(manifest, TypicalDisk(), 900, Settings(), out string? skip);
+            var steps = HousekeepingPlan.For(manifest, TypicalDisk(), 900, Settings(), true, out string? skip);
 
             Assert.Empty(steps);
             Assert.Contains("pinned", skip!);
@@ -241,7 +241,7 @@ namespace AgentEyes.Tests
         public void For_HousekeepingOff_PlansNothing()
         {
             var steps = HousekeepingPlan.For(
-                Packaged(), TypicalDisk(), 900, Settings(s => s.Enabled = false), out string? skip);
+                Packaged(), TypicalDisk(), 900, Settings(s => s.Enabled = false), true, out string? skip);
 
             Assert.Empty(steps);
             Assert.Contains("turned off", skip!);
@@ -259,7 +259,7 @@ namespace AgentEyes.Tests
             disk.Remove("system.original.wav");
             disk.Remove("recording.original.mp4");
 
-            var steps = HousekeepingPlan.For(Packaged(), disk, 40, Settings(), out _);
+            var steps = HousekeepingPlan.For(Packaged(), disk, 40, Settings(), true, out _);
 
             Assert.DoesNotContain(steps, s => s.File.Contains(".original."));
         }
@@ -267,7 +267,7 @@ namespace AgentEyes.Tests
         [Fact]
         public void For_EmptyDirectory_PlansNothing()
         {
-            var steps = HousekeepingPlan.For(Packaged(), Disk(), 40, Settings(), out string? skip);
+            var steps = HousekeepingPlan.For(Packaged(), Disk(), 40, Settings(), true, out string? skip);
 
             Assert.Empty(steps);
             Assert.Null(skip);
@@ -282,7 +282,7 @@ namespace AgentEyes.Tests
                 m.Files = new List<string> { "recording.mp4" };
             });
 
-            var steps = HousekeepingPlan.For(manifest, TypicalDisk(), 1, Settings(), out _);
+            var steps = HousekeepingPlan.For(manifest, TypicalDisk(), 1, Settings(), true, out _);
 
             Assert.Contains(steps, s => s.Kind == HousekeepingKind.DeleteDerived);
             Assert.DoesNotContain(steps, s => s.Kind == HousekeepingKind.TranscodePreservedAudio);
@@ -303,7 +303,7 @@ namespace AgentEyes.Tests
         [InlineData(400)]
         public void For_AnyAge_NeverTouchesTheDurableArtifacts(int ageDays)
         {
-            var steps = HousekeepingPlan.For(Packaged(), TypicalDisk(), ageDays, Settings(), out _);
+            var steps = HousekeepingPlan.For(Packaged(), TypicalDisk(), ageDays, Settings(), true, out _);
 
             foreach (string durable in new[] { "recording.mp4", "transcript.json", "manifest.json" })
             {

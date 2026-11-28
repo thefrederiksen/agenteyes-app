@@ -54,7 +54,7 @@ namespace AgentEyes.Tests
             manifest.CameraFile = "camera.mp4";
             var disk = DiskWith(("recording.mp4", 5_000_000), ("camera.mp4", 700_000), ("recording.screen.mp4", 10_000));
 
-            var steps = HousekeepingPlan.For(manifest, disk, ageDays: 10, Ladder(), out _);
+            var steps = HousekeepingPlan.For(manifest, disk, ageDays: 10, Ladder(), true, out _);
 
             Assert.Equal(new[] { "camera.mp4", "recording.screen.mp4" },
                 steps.Where(s => s.Kind == HousekeepingKind.DeleteCompositionInput)
@@ -68,7 +68,7 @@ namespace AgentEyes.Tests
             manifest.CameraFile = "camera.mp4";
             var disk = DiskWith(("recording.mp4", 5_000_000), ("camera.mp4", 700_000));
 
-            var steps = HousekeepingPlan.For(manifest, disk, ageDays: 6, Ladder(), out _);
+            var steps = HousekeepingPlan.For(manifest, disk, ageDays: 6, Ladder(), true, out _);
 
             Assert.DoesNotContain(steps, s => s.Kind == HousekeepingKind.DeleteCompositionInput);
         }
@@ -81,7 +81,7 @@ namespace AgentEyes.Tests
             manifest.CameraFile = "camera.mp4";
             var disk = DiskWith(("camera.mp4", 700_000));
 
-            var steps = HousekeepingPlan.For(manifest, disk, ageDays: 40, Ladder(), out _);
+            var steps = HousekeepingPlan.For(manifest, disk, ageDays: 40, Ladder(), true, out _);
 
             Assert.DoesNotContain(steps, s => s.Kind == HousekeepingKind.DeleteCompositionInput);
         }
@@ -93,7 +93,7 @@ namespace AgentEyes.Tests
             manifest.VideoFile = "camera.mp4";
             var disk = DiskWith(("camera.mp4", 700_000));
 
-            var steps = HousekeepingPlan.For(manifest, disk, ageDays: 40, Ladder(), out _);
+            var steps = HousekeepingPlan.For(manifest, disk, ageDays: 40, Ladder(), true, out _);
 
             Assert.DoesNotContain(steps, s => s.Kind == HousekeepingKind.DeleteCompositionInput);
         }
@@ -110,7 +110,7 @@ namespace AgentEyes.Tests
                 ("shots/frame_001.png", 200_000),
                 ("shots/frame_002.jpg", 90_000));
 
-            var steps = HousekeepingPlan.For(manifest, disk, ageDays: 31, Ladder(), out _);
+            var steps = HousekeepingPlan.For(manifest, disk, ageDays: 31, Ladder(), true, out _);
 
             var expire = Assert.Single(steps.Where(s => s.Kind == HousekeepingKind.ExpireRecording));
             Assert.Equal("recording.mp4", expire.File);
@@ -131,7 +131,7 @@ namespace AgentEyes.Tests
         {
             var disk = DiskWith(("recording.mp4", 5_000_000));
 
-            var steps = HousekeepingPlan.For(Packaged(), disk, ageDays, Ladder(), out _);
+            var steps = HousekeepingPlan.For(Packaged(), disk, ageDays, Ladder(), true, out _);
 
             Assert.Equal(expected, steps.Any(s => s.Kind == HousekeepingKind.ExpireRecording));
         }
@@ -141,7 +141,7 @@ namespace AgentEyes.Tests
         {
             var disk = DiskWith(("recording.mp4", 5_000_000));
 
-            var steps = HousekeepingPlan.For(Packaged(), disk, ageDays: 400, Ladder(keepVideoDays: 0), out _);
+            var steps = HousekeepingPlan.For(Packaged(), disk, ageDays: 400, Ladder(keepVideoDays: 0), true, out _);
 
             Assert.DoesNotContain(steps, s => s.Kind == HousekeepingKind.ExpireRecording);
         }
@@ -151,7 +151,7 @@ namespace AgentEyes.Tests
         {
             var disk = DiskWith(("camera.mp4", 700_000));
 
-            var steps = HousekeepingPlan.For(Packaged(), disk, ageDays: 400, Ladder(), out _);
+            var steps = HousekeepingPlan.For(Packaged(), disk, ageDays: 400, Ladder(), true, out _);
 
             Assert.DoesNotContain(steps, s => s.Kind == HousekeepingKind.ExpireRecording);
         }
@@ -163,7 +163,7 @@ namespace AgentEyes.Tests
             manifest.Keep = true;
             var disk = DiskWith(("recording.mp4", 5_000_000), ("camera.mp4", 700_000));
 
-            var steps = HousekeepingPlan.For(manifest, disk, ageDays: 400, Ladder(), out string? skipped);
+            var steps = HousekeepingPlan.For(manifest, disk, ageDays: 400, Ladder(), true, out string? skipped);
 
             Assert.Empty(steps);
             Assert.NotNull(skipped);
@@ -185,7 +185,7 @@ namespace AgentEyes.Tests
             };
             var disk = DiskWith(("recording.mp4", 5_000_000), ("camera.mp4", 700_000), ("shots/frame_001.png", 200_000));
 
-            var steps = HousekeepingPlan.For(manifest, disk, ageDays: 40, Ladder(), out _);
+            var steps = HousekeepingPlan.For(manifest, disk, ageDays: 40, Ladder(), true, out _);
 
             var expire = Assert.Single(steps.Where(s => s.Kind == HousekeepingKind.ExpireRecording));
             Assert.Equal(5_900_000, expire.Bytes);
@@ -206,7 +206,7 @@ namespace AgentEyes.Tests
             };
             var disk = DiskWith(("shots/frame_002.jpg", 90_000));
 
-            var steps = HousekeepingPlan.For(manifest, disk, ageDays: 40, Ladder(), out _);
+            var steps = HousekeepingPlan.For(manifest, disk, ageDays: 40, Ladder(), true, out _);
 
             var expire = Assert.Single(steps.Where(s => s.Kind == HousekeepingKind.ExpireRecording));
             Assert.Equal(90_000, expire.Bytes);
@@ -406,7 +406,7 @@ namespace AgentEyes.Tests
             };
             var disk = DiskWith(("recording.mp4", 5_000_000), ("shots/frame_001.png", 200_000));
 
-            var steps = HousekeepingPlan.For(manifest, disk, ageDays: 40, Ladder(), out _);
+            var steps = HousekeepingPlan.For(manifest, disk, ageDays: 40, Ladder(), true, out _);
 
             Assert.DoesNotContain(steps, s => s.Kind == HousekeepingKind.ConvertFramesToJpeg);
             Assert.Contains(steps, s => s.Kind == HousekeepingKind.ExpireRecording);

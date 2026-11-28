@@ -110,8 +110,12 @@ namespace AgentEyes.Housekeeping
 
                 // The ceiling may advance the age for the large-file tiers, but the whole-recording
                 // delete always sees the real age (issue #235).
-                var steps = HousekeepingPlan.For(one.Manifest, one.Files, age, settings, out string? skip,
-                    trueAgeDays: one.AgeDays);
+                var steps = HousekeepingPlan.For(one.Manifest, one.Files, age, settings, one.TranscriptHasText,
+                    out string? skip, trueAgeDays: one.AgeDays);
+
+                // Every exemption is named in the log as well as the report (issue #243): a week-old
+                // recording that still holds its video must say why, where the owner will look.
+                if (skip is not null) Log.Info($"[Housekeeper] Run: {one.Name} ({one.AgeDays} days) skipped - {skip}");
 
                 var recordingReport = new HousekeepingRecordingReport
                 {
@@ -891,6 +895,30 @@ namespace AgentEyes.Housekeeping
             return null;
         }
 
+        /// <summary>
+        /// Read the manifest-named transcript and say whether its text is usable (issue #243). False
+        /// when the manifest names none, the file is not on disk, or it holds no segment with text
+        /// (<see cref="HousekeepingPlan.IsUsableTranscriptJson"/>). A read that fails is logged and
+        /// answers false - the direction that KEEPS the recording's large
+        /// files, the same way a file that cannot be sized is left out of the pass entirely.
+        /// </summary>
+        private static bool ReadTranscriptHasText(string dir, string name, Manifest manifest, IReadOnlyDictionary<string, long> files)
+        {
+            if (string.IsNullOrWhiteSpace(manifest.Transcript)) return false;
+            if (!files.ContainsKey(manifest.Transcript!)) return false;
+
+            try
+            {
+                return HousekeepingPlan.IsUsableTranscriptJson(File.ReadAllText(Path.Combine(dir, manifest.Transcript!)));
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"[Housekeeper] {name}: could not read the transcript {manifest.Transcript} - {ex.Message}; "
+                       + "treating it as not usable, so its large files are kept");
+                return false;
+            }
+        }
+
         /// <summary>One recording, read once.</summary>
         private sealed class LoadedRecording
         {
@@ -899,6 +927,10 @@ namespace AgentEyes.Housekeeping
             public Manifest Manifest { get; init; } = new();
             public Dictionary<string, long> Files { get; init; } = new(StringComparer.OrdinalIgnoreCase);
             public int AgeDays { get; init; }
+
+            /// <summary>True only when the manifest-named transcript was read and its text is usable
+            /// (issue #243). The planner is told this; it never reads a file.</summary>
+            public bool TranscriptHasText { get; init; }
         }
 
         /// <summary>
@@ -956,6 +988,7 @@ namespace AgentEyes.Housekeeping
                 Name = name,
                 Manifest = manifest,
                 Files = files,
+                TranscriptHasText = ReadTranscriptHasText(dir, name, manifest, files),
                 AgeDays = Math.Max(0, (int)(nowUtc - created).TotalDays),
             };
         }

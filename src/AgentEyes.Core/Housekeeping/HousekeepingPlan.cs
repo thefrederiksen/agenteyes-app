@@ -218,6 +218,94 @@ namespace AgentEyes.Housekeeping
         }
 
         /// <summary>
+        /// The skip reason a recording gets when the large-file age has come but it has audio and no
+        /// usable transcript (issue #243). Exact text, because the report and the log are where the
+        /// owner sees why a week-old recording still holds its video.
+        /// </summary>
+        public const string NoTranscriptYetReason = "no transcript yet - large files kept";
+
+        /// <summary>
+        /// True when a transcript's CONTENT is usable (issue #243, Review Gate round 1 on PR #245): the
+        /// file parses as the transcript AgentEyes writes - a JSON array of
+        /// <see cref="Packaging.TranscriptSegment"/>, the shape <c>Package.WriteTranscript</c> writes and
+        /// every reader deserializes - and at least one segment has non-whitespace Text.
+        ///
+        /// Judging bytes was not enough. When hosted transcription returns no text (silence, a muted or
+        /// wrong microphone) <c>Transcriber.ToSegments</c> emits one segment with empty Text, Package
+        /// writes it, the manifest names it, and the backlog never retries a recording whose
+        /// transcript exists. That file has bytes and is not whitespace, yet nothing in it is readable.
+        /// Unparseable, an empty array, or segments that are all textless: not usable, so the large
+        /// files are kept. The caller reads the file; this is the one place the rule is written.
+        /// </summary>
+        public static bool IsUsableTranscriptJson(string? json)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return false;
+
+            List<Packaging.TranscriptSegment>? segments;
+            try
+            {
+                segments = System.Text.Json.JsonSerializer.Deserialize<List<Packaging.TranscriptSegment>>(json);
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                // Not the transcript shape at all: there is no readable text to fall back to.
+                return false;
+            }
+
+            return segments is not null && segments.Any(s => s is not null && !string.IsNullOrWhiteSpace(s.Text));
+        }
+
+        /// <summary>
+        /// True when the recording has a USABLE transcript (issue #243): the manifest
+        /// names a transcript, that file is on disk with more than zero bytes, and the caller read its
+        /// text and found it usable (<see cref="IsUsableTranscriptJson"/>). All three are positive
+        /// conditions; a transcript that is merely named, merely present, or present but blank is not
+        /// one, because after the large-file age it would be the only thing left of the recording.
+        /// </summary>
+        /// <param name="manifest">The recording's manifest.</param>
+        /// <param name="filesOnDisk">Relative file name to size in bytes, for that directory.</param>
+        /// <param name="transcriptHasText">What the caller found when it read the manifest-named
+        /// transcript: true only when the file was read and its text is usable.</param>
+        public static bool HasUsableTranscript(Manifest manifest, IReadOnlyDictionary<string, long> filesOnDisk, bool transcriptHasText)
+        {
+            if (string.IsNullOrWhiteSpace(manifest.Transcript)) return false;
+            if (!filesOnDisk.TryGetValue(manifest.Transcript!, out long size)) return false;
+            return size > 0 && transcriptHasText;
+        }
+
+        /// <summary>
+        /// Whether a recording has audio that a transcript should exist for (issue #243, assumption
+        /// A1). THE RULE, decided from the manifest alone:
+        ///
+        ///  - Mode "shot" (a screenshot recording): NO audio.
+        ///  - Mode "video", not imported, VideoFile exactly "recording.mp4" (a native screen capture),
+        ///    with no Microphone and no AudioFile recorded: NO audio. Every native capture writes the
+        ///    audio source into Microphone ("(system)", a device name, or "device + (system)") and
+        ///    writes null only when the recording had no audio source at all.
+        ///  - Everything else: HAS audio. That includes audio recordings, camera recordings (which
+        ///    always record a microphone), imported videos (their audio is in the source file and is
+        ///    transcribed), bare-video manifests Package synthesizes, and any mode this code does not
+        ///    know.
+        ///
+        /// It is written as positive identification of NO audio, so an unknown or unfamiliar manifest
+        /// lands on "has audio" - and a recording with audio and no transcript is kept by the
+        /// large-file age, never emptied. Guessing "no audio" is the direction that loses data.
+        /// </summary>
+        public static bool HasAudioToTranscribe(Manifest manifest)
+        {
+            if (string.Equals(manifest.Mode, "shot", StringComparison.OrdinalIgnoreCase)) return false;
+
+            bool nativeScreenVideo = string.Equals(manifest.Mode, "video", StringComparison.OrdinalIgnoreCase)
+                                     && !manifest.Imported
+                                     && string.Equals(manifest.VideoFile, "recording.mp4", StringComparison.OrdinalIgnoreCase);
+            bool noAudioSource = string.IsNullOrWhiteSpace(manifest.Microphone)
+                                 && string.IsNullOrWhiteSpace(manifest.AudioFile);
+            if (nativeScreenVideo && noAudioSource) return false;
+
+            return true;
+        }
+
+        /// <summary>
         /// Plan one recording.
         /// </summary>
         /// <param name="manifest">Its manifest, already loaded.</param>
@@ -225,6 +313,9 @@ namespace AgentEyes.Housekeeping
         /// <param name="ageDays">How old the recording is. The caller decides this, because the
         /// footprint ceiling can legitimately age a recording forward (see #55).</param>
         /// <param name="settings">What the pass is allowed to do.</param>
+        /// <param name="transcriptHasText">True only when the caller read the manifest-named transcript
+        /// and its text is usable (<see cref="IsUsableTranscriptJson"/>). The planner stays pure: it is
+        /// told what the file says, it does not read it (issue #243).</param>
         /// <param name="skipReason">Set when the whole recording is exempt, for the report.</param>
         /// <param name="trueAgeDays">The recording's REAL age when <paramref name="ageDays"/> was
         /// advanced by the footprint ceiling; null when they are the same. The whole-recording delete
@@ -235,6 +326,7 @@ namespace AgentEyes.Housekeeping
             IReadOnlyDictionary<string, long> filesOnDisk,
             int ageDays,
             HousekeepingSettings settings,
+            bool transcriptHasText,
             out string? skipReason,
             int? trueAgeDays = null)
         {
@@ -295,9 +387,29 @@ namespace AgentEyes.Housekeeping
             // PostProcessing is documented as a journal rather than the authority (issues #152, #155),
             // and the artifact that proves transcription happened is the transcript itself - which is
             // precisely the thing that consumed audio_16k.wav. So this is both the honest test and the
-            // directly relevant one.
-            bool transcribed = !string.IsNullOrEmpty(manifest.Transcript)
-                               && filesOnDisk.ContainsKey(manifest.Transcript!);
+            // directly relevant one. Issue #243: the transcript must also hold readable text - at least
+            // one segment with non-whitespace Text. An empty file, or a file of textless segments, proves
+            // nothing was transcribed.
+            bool transcribed = HasUsableTranscript(manifest, filesOnDisk, transcriptHasText);
+
+            // ---- The transcript guard (issue #243) ----------------------------------------------
+            // "After seven days we only keep the transcript" presumes there IS one. A recording with
+            // audio and no usable transcript would otherwise be reduced to a manifest and a thumbnail
+            // - nothing readable left - which happened to 11 recordings on the first real pass. So
+            // once the large-file age (or the preserved-original window, its twin, or an expiry an
+            // earlier pass left half done) has come for such a recording, it is kept WHOLE: no step
+            // at all, and the report says why. The whole-recording age above is NOT guarded - the
+            // owner's ruling is "all of it deleted after 365 days" with or without a transcript.
+            // A recording with no audio (HasAudioToTranscribe) never gets a transcript, so it is
+            // cleaned at the large-file age as before.
+            bool largeFileAgeReached = (settings.KeepVideoDays > 0 && ageDays >= settings.KeepVideoDays)
+                                       || (settings.PreservedOriginalDays > 0 && ageDays >= settings.PreservedOriginalDays)
+                                       || manifest.PendingExpiry is { Count: > 0 };
+            if (largeFileAgeReached && !transcribed && HasAudioToTranscribe(manifest))
+            {
+                skipReason = NoTranscriptYetReason;
+                return steps;
+            }
 
             // The composed keeper video, on disk. The tail of the ladder and the composition-input
             // tier both key off it: the first cannot expire a recording whose video is already gone,

@@ -1,0 +1,33 @@
+  root: <scratch>/lib
+  mode: APPLY - this changes files on disk
+  preserved originals are deleted after 7 day(s)
+  the recording video or audio expires after 7 day(s) - the transcript survives
+  the whole recording, transcript included, is deleted after 365 day(s)
+  preserved audio -> wavpack (bit-exact)
+  frames -> JPEG quality 88 once a recording is 7 day(s) old
+
+  ac1-audio-transcript-8d  (8d)
+      done     DeleteDerived            audio_16k.wav (0.3 MB) -> reclaimed 0.3 MB
+      done     DeleteLog                raw.mp4.ffmpeg.log (0.0 MB) -> reclaimed 0.0 MB
+      done     DeleteScreenshots        shots (0.0 MB) -> reclaimed 0.0 MB
+      done     DeletePreservedOriginal  system.original.wav (0.7 MB) -> reclaimed 0.7 MB
+      done     ExpireRecording          recording.mp4 (0.9 MB) -> reclaimed 0.9 MB
+  ac2-audio-no-transcript-8d  (8d)
+      skipped: no transcript yet - large files kept
+  ac3a-audio-empty-transcript-8d  (8d)
+      skipped: no transcript yet - large files kept
+  ac3b-audio-whitespace-transcript-8d  (8d)
+      skipped: no transcript yet - large files kept
+  ac3c-audio-silent-segment-transcript-8d  (8d)
+      skipped: no transcript yet - large files kept
+  ac4b-video-no-audio-8d  (8d)
+      done     DeleteLog                raw.mp4.ffmpeg.log (0.0 MB) -> reclaimed 0.0 MB
+      done     DeleteScreenshots        shots (0.0 MB) -> reclaimed 0.0 MB
+      done     DeletePreservedOriginal  system.original.wav (0.7 MB) -> reclaimed 0.7 MB
+      done     ExpireRecording          recording.mp4 (0.9 MB) -> reclaimed 0.9 MB
+  ac5-audio-no-transcript-366d  (366d)
+      done     DeleteRecording           (1.8 MB) -> reclaimed 1.8 MB
+  keep-audio-no-transcript-8d  (8d)
+      skipped: pinned: manifest Keep is true
+
+[ok] 9 recording(s), 10 action(s), reclaimed 5 MB

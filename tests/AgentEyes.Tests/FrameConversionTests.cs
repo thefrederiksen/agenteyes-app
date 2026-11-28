@@ -92,7 +92,7 @@ namespace AgentEyes.Tests
             // ONE step, not one per frame. A recording can hold 2,775 frames; a step each would make the
             // record of what housekeeping did bigger than the transcript it protects.
             var steps = HousekeepingPlan.For(
-                Packaged(), DiskWithFrames(), 7, FrameTierOnly(), out _);
+                Packaged(), DiskWithFrames(), 7, FrameTierOnly(), true, out _);
 
             var step = Assert.Single(steps.Where(s => s.Kind == HousekeepingKind.ConvertFramesToJpeg));
             Assert.Equal("shots", step.File);
@@ -104,7 +104,7 @@ namespace AgentEyes.Tests
         public void Plan_TheManualShot_IsNeverCounted()
         {
             var steps = HousekeepingPlan.For(
-                Packaged(), DiskWithFrames(), 7, FrameTierOnly(), out _);
+                Packaged(), DiskWithFrames(), 7, FrameTierOnly(), true, out _);
 
             var disk = DiskWithFrames();
             long everyImage = disk.Where(f => f.Key.EndsWith(".png")).Sum(f => f.Value);
@@ -124,7 +124,7 @@ namespace AgentEyes.Tests
         public void Plan_TheFrameAgeBoundary_HoldsOnBothSides(int ageDays, bool expected)
         {
             var steps = HousekeepingPlan.For(
-                Packaged(), DiskWithFrames(), ageDays, FrameTierOnly(), out _);
+                Packaged(), DiskWithFrames(), ageDays, FrameTierOnly(), true, out _);
 
             Assert.Equal(expected, steps.Any(s => s.Kind == HousekeepingKind.ConvertFramesToJpeg));
         }
@@ -134,7 +134,7 @@ namespace AgentEyes.Tests
         {
             var settings = new HousekeepingSettings { ConvertFramesToJpeg = false };
 
-            var steps = HousekeepingPlan.For(Packaged(), DiskWithFrames(), 400, settings, out _);
+            var steps = HousekeepingPlan.For(Packaged(), DiskWithFrames(), 400, settings, true, out _);
 
             Assert.DoesNotContain(steps, s => s.Kind == HousekeepingKind.ConvertFramesToJpeg);
         }
@@ -148,7 +148,7 @@ namespace AgentEyes.Tests
                 ["shots/region_1920x1080.png"] = 900_000,
             };
 
-            var steps = HousekeepingPlan.For(Packaged(), disk, 400, new HousekeepingSettings(), out _);
+            var steps = HousekeepingPlan.For(Packaged(), disk, 400, new HousekeepingSettings(), true, out _);
 
             Assert.DoesNotContain(steps, s => s.Kind == HousekeepingKind.ConvertFramesToJpeg);
         }

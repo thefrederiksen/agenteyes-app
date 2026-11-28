@@ -1,0 +1,22 @@
+18:23:54.121 [pid 12092] [INFO] [Housekeeper] Run: ac2-audio-no-transcript-8d (8 days) skipped - no transcript yet - large files kept
+18:23:54.121 [pid 12092] [INFO] [Housekeeper] Run: ac3a-audio-empty-transcript-8d (8 days) skipped - no transcript yet - large files kept
+18:23:54.122 [pid 12092] [INFO] [Housekeeper] Run: ac3b-audio-whitespace-transcript-8d (8 days) skipped - no transcript yet - large files kept
+18:23:54.122 [pid 12092] [INFO] [Housekeeper] Run: ac3c-audio-silent-segment-transcript-8d (8 days) skipped - no transcript yet - large files kept
+18:23:54.122 [pid 12092] [INFO] [Housekeeper] Run: keep-audio-no-transcript-8d (8 days) skipped - pinned: manifest Keep is true
+18:23:54.453 [pid 65112] [INFO] [Housekeeper] Run: ac2-audio-no-transcript-8d (8 days) skipped - no transcript yet - large files kept
+18:23:54.454 [pid 65112] [INFO] [Housekeeper] Run: ac3a-audio-empty-transcript-8d (8 days) skipped - no transcript yet - large files kept
+18:23:54.454 [pid 65112] [INFO] [Housekeeper] Run: ac3b-audio-whitespace-transcript-8d (8 days) skipped - no transcript yet - large files kept
+18:23:54.454 [pid 65112] [INFO] [Housekeeper] Run: ac3c-audio-silent-segment-transcript-8d (8 days) skipped - no transcript yet - large files kept
+18:23:54.508 [pid 65112] [INFO] [Housekeeper] Run: keep-audio-no-transcript-8d (8 days) skipped - pinned: manifest Keep is true
+18:23:55.686 [pid 47192] [INFO] [Housekeeper] Run: mac-00 (7 days) skipped - no transcript yet - large files kept
+18:23:55.686 [pid 47192] [INFO] [Housekeeper] Run: mac-01 (12 days) skipped - no transcript yet - large files kept
+18:23:55.687 [pid 47192] [INFO] [Housekeeper] Run: mac-02 (17 days) skipped - no transcript yet - large files kept
+18:23:55.687 [pid 47192] [INFO] [Housekeeper] Run: mac-03 (22 days) skipped - no transcript yet - large files kept
+18:23:55.687 [pid 47192] [INFO] [Housekeeper] Run: mac-04 (27 days) skipped - no transcript yet - large files kept
+18:23:55.687 [pid 47192] [INFO] [Housekeeper] Run: mac-05 (32 days) skipped - no transcript yet - large files kept
+18:23:55.687 [pid 47192] [INFO] [Housekeeper] Run: mac-06 (37 days) skipped - no transcript yet - large files kept
+18:23:55.687 [pid 47192] [INFO] [Housekeeper] Run: mac-07 (42 days) skipped - no transcript yet - large files kept
+18:23:55.687 [pid 47192] [INFO] [Housekeeper] Run: mac-08 (47 days) skipped - no transcript yet - large files kept
+18:23:55.687 [pid 47192] [INFO] [Housekeeper] Run: mac-09 (52 days) skipped - no transcript yet - large files kept
+18:23:55.688 [pid 47192] [INFO] [Housekeeper] Run: mac-10 (57 days) skipped - no transcript yet - large files kept
+18:23:55.688 [pid 47192] [INFO] [Housekeeper] Run: mac-11 (62 days) skipped - no transcript yet - large files kept
