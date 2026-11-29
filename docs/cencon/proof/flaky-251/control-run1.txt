@@ -1,0 +1,37 @@
+Test run for D:\ReposFred\agenteyes-flaky-251-previewtap-dispose\tests\AgentEyes.Tests\bin\x64\Release\net8.0-windows10.0.19041.0\AgentEyes.Tests.dll (.NETCoreApp,Version=v8.0)
+Test run for D:\ReposFred\agenteyes-flaky-251-previewtap-dispose\tests\AgentEyes.Tests.DesktopApp\bin\x64\Release\net8.0-windows10.0.19041.0\AgentEyes.Tests.DesktopApp.dll (.NETCoreApp,Version=v8.0)
+A total of 1 test files matched the specified pattern.
+D:\ReposFred\agenteyes-flaky-251-previewtap-dispose\tests\AgentEyes.Tests.DesktopApp\bin\x64\Release\net8.0-windows10.0.19041.0\AgentEyes.Tests.DesktopApp.dll
+A total of 1 test files matched the specified pattern.
+D:\ReposFred\agenteyes-flaky-251-previewtap-dispose\tests\AgentEyes.Tests\bin\x64\Release\net8.0-windows10.0.19041.0\AgentEyes.Tests.dll
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v2.8.2+699d445a1a (64-bit .NET 8.0.31)
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v2.8.2+699d445a1a (64-bit .NET 8.0.31)
+[xUnit.net 00:00:00.57]   Discovering: AgentEyes.Tests.DesktopApp
+[xUnit.net 00:00:00.61]   Discovered:  AgentEyes.Tests.DesktopApp
+[xUnit.net 00:00:00.61]   Starting:    AgentEyes.Tests.DesktopApp
+[xUnit.net 00:00:00.62]   Finished:    AgentEyes.Tests.DesktopApp
+No test matches the given testcase filter `FullyQualifiedName~Issue251ControlTests` in D:\ReposFred\agenteyes-flaky-251-previewtap-dispose\tests\AgentEyes.Tests.DesktopApp\bin\x64\Release\net8.0-windows10.0.19041.0\AgentEyes.Tests.DesktopApp.dll
+
+[xUnit.net 00:00:00.81]   Discovering: AgentEyes.Tests
+[xUnit.net 00:00:01.01]   Discovered:  AgentEyes.Tests
+[xUnit.net 00:00:01.01]   Starting:    AgentEyes.Tests
+  Passed AgentEyes.Tests.Issue251ControlTests.Control_OldShape_TestEndsRightAfterRelease [30 s]
+  Standard Output Messages:
+   396  ok (publisher was still alive at teardown)
+     4  UnauthorizedAccessException: Access to the path 'screen.jpg' is denied.
+ TOTAL 400 trials, teardown exceptions: 4
+
+
+[xUnit.net 00:01:02.07]   Finished:    AgentEyes.Tests
+  Passed AgentEyes.Tests.Issue251ControlTests.Control_NewShape_TestWaitsForThePublisher [30 s]
+  Standard Output Messages:
+   400  ok (publisher was still alive at teardown)
+ TOTAL 400 trials, teardown exceptions: 0
+
+
+
+Test Run Successful.
+Total tests: 2
+     Passed: 2
+ Total time: 1.0567 Minutes
+

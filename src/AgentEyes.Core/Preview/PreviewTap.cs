@@ -309,6 +309,21 @@ namespace AgentEyes.Preview
         }
 
         /// <summary>
+        /// Wait for the publisher THREAD to end. For TESTS only, and the counterpart of
+        /// <see cref="Dispose"/>'s bounded join: Dispose is allowed to return while a wedged
+        /// publisher is still inside a filesystem call (that is the whole design), and a publisher
+        /// that is let go AFTER Dispose returned then finishes its last chore - removing the frame
+        /// file - on its own time. A test that released a wedged publisher must wait for this before
+        /// it ends, or its teardown deletes the test directory while that removal is still in flight
+        /// (issue #251). Returns false when the thread is still running.
+        /// </summary>
+        internal bool WaitForPublisherToEnd(int milliseconds)
+        {
+            var publisher = _publisher;
+            return publisher == null || publisher.Join(milliseconds);
+        }
+
+        /// <summary>
         /// The drain loop, and the one method here that is not allowed to wait for anything. This is
         /// a THREAD ENTRY POINT, which is why it carries a try/catch at all - and the catch is the
         /// last line of the recording's defence: an exception escaping this thread would stop the
