@@ -34,6 +34,24 @@ namespace AgentEyes.Video
         /// </summary>
         internal static readonly System.Threading.AsyncLocal<Action<Process>?> ChildStartedObserver = new();
 
+        /// <summary>
+        /// Issue #248: how often ffmpeg writes a progress block for the watchdog (-stats_period), and
+        /// how often the waiting thread asks the watchdog whether the run has stalled. Together they
+        /// bound how late a stall is reported: the output is frozen for at most the limit plus one
+        /// poll interval when a prompt check fires (the tests allow one progress period of slack on
+        /// top for a late wake-up).
+        /// </summary>
+        internal static readonly TimeSpan WatchdogProgressPeriod = TimeSpan.FromSeconds(1);
+        internal static readonly TimeSpan WatchdogPollInterval = TimeSpan.FromMilliseconds(500);
+
+        /// <summary>
+        /// Issue #248: a test-only override of <see cref="WatchdogPollInterval"/> for the current
+        /// async flow. Its one use is the control that proves the stall-timing test fails when the
+        /// check is deliberately late. AsyncLocal like <see cref="PostProcessStallTimeoutOverride"/>.
+        /// Production never sets it.
+        /// </summary>
+        internal static readonly System.Threading.AsyncLocal<TimeSpan?> WatchdogPollIntervalOverride = new();
+
         /// <summary>The stall bound a post-processing stage runs under right now.</summary>
         internal static TimeSpan CurrentPostProcessStallTimeout =>
             PostProcessStallTimeoutOverride.Value ?? PostProcessStallTimeout;
@@ -84,7 +102,7 @@ namespace AgentEyes.Video
                 psi.ArgumentList.Add("-progress");
                 psi.ArgumentList.Add("pipe:1");
                 psi.ArgumentList.Add("-stats_period");
-                psi.ArgumentList.Add("1");
+                psi.ArgumentList.Add(WatchdogProgressPeriod.TotalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture));
             }
             foreach (var a in args) psi.ArgumentList.Add(a);
 
@@ -148,7 +166,8 @@ namespace AgentEyes.Video
             var progress = ChildPipeReader.Start(p.StandardOutput, line => { lock (gate) dog.Observe(line, clock.Elapsed); },
                                                  $"ffmpeg [{label}] progress");
 
-            while (!p.WaitForExit(500))
+            int pollMs = (int)(WatchdogPollIntervalOverride.Value ?? WatchdogPollInterval).TotalMilliseconds;
+            while (!p.WaitForExit(pollMs))
             {
                 bool stalled;
                 double? outSec;
@@ -163,7 +182,7 @@ namespace AgentEyes.Video
 
                 string at = outSec == null ? "before any output" : $"at {outSec.Value:F1}s of output";
                 string msg = $"ffmpeg stalled during {label}: output stopped advancing {at} for " +
-                             $"{frozen.TotalSeconds:F0}s (limit {stallTimeout.TotalSeconds:F0}s) after " +
+                             $"{frozen.TotalSeconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)}s (limit {stallTimeout.TotalSeconds:F0}s) after " +
                              $"{clock.Elapsed.TotalSeconds:F0}s - process killed";
                 string tail;
                 lock (err) tail = Tail(err.ToString(), 600);

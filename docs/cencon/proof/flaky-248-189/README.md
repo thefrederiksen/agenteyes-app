@@ -42,7 +42,7 @@ not recoverable from that run.
 | Child pipes drained on dedicated threads (`ChildPipeReader`), no `Begin*ReadLine`, so `WaitForExit` never waits on the pool | `src/AgentEyes.Core/ChildPipeReader.cs`, `Video/Ffmpeg.cs`, `Audio/MicMeasure.cs` |
 | Test bodies on xunit's own threads: `parallelAlgorithm: aggressive` | `tests/AgentEyes.Tests/xunit.runner.json` |
 | Bounded blocking runs use `OwnThread.Run`, never `Task.Run` (3 tests) | `MicChainStallTests`, `MicChainSampleRateTests`, `OwnThread.cs` |
-| #248's test asserts on the watchdog's own account (frozen >= its 5 s limit, fired before output would have resumed at 28 s), not on the runner's clock; the call runs on the test's own thread | `MicChainStallTests.RunStage_OutputStopsAdvancing_IsFailedByTheWatchdog` |
+| #248's test asserts on the watchdog's own account, never the runner's clock: its frozen-for figure must lie in [limit, limit + one poll + one progress period] = [5 s, 6.5 s]. The bound is derived from the named `Ffmpeg.WatchdogPollInterval` (500 ms) and `WatchdogProgressPeriod` (1 s). A committed control (20 s poll) must fail it | `MicChainStallTests`, `Video/Ffmpeg.cs` |
 | Regression pins, deterministic: test body off the pool; reader delivers off the pool and rethrows; no `Begin*ReadLine` in the ffmpeg run paths (IL scan, fail-closed) | `tests/AgentEyes.Tests/TestHostThreadTests.cs` |
 | The test-host rule, written down; pointer in CLAUDE.md | `docs/testing/test-host-threads.md` |
 
@@ -59,7 +59,26 @@ on the two other watchdog tests (60 s / 90 s bounded joins) are unchanged.
 | #189 AC4 | #161's dedicated-thread stand-ins removed, or a statement why they stay | They are **not on main**: they exist only on the unmerged #161 branch (PR #175, commit 5eaf3fd), so there is nothing here to remove. Statement: their accept loop calls the synchronous `AcceptTcpClient`, which is blocking work, so rule 1 of the test-host doc keeps it on its own thread, as the documented pattern. A pool-hosted (async) stand-in is now also fine: a fresh pool item waits at most 30 ms on CI (AC3). `OwnedFfmpegTests.OnOwnThread` on main follows the same pattern for a blocking ffmpeg run and stays. |
 | #189 AC5 | Test-host rule documented where a seat reads it | `docs/testing/test-host-threads.md`, linked from CLAUDE.md "5. Testing required" |
 | #189 AC6 | CI green across several consecutive Windows runs, both arms | Listed in the PR (3+ runs of the final commit). |
-| #248 | The watchdog test no longer fails on the runner's clock | Asserts on the watchdog's own numbers; 30/30 local loop; green under the capped control 5/5 where main hung. |
+| #248 | The watchdog test no longer fails on the runner's clock, and still catches a late watchdog | Upper bound on the watchdog's own figure: 30/30 at 5.1 s frozen against the 6.5 s bound; the 20 s-poll control was rejected 30/30; 27 s is rejected deterministically. Green under the capped control 5/5 where main hung. |
+
+## Review finding 1 (review of 03b0d4c): ACCEPTED
+
+The review found that `frozenFor >= 5 && after < 28` let a 27 s-frozen report pass, so a late watchdog
+check would stay green. **Accepted.** The test now bounds the watchdog's own "frozen for" figure from
+above at limit + one poll interval + one progress period = **6.5 s**, derived from two named
+constants. The stall message prints that figure to one decimal, because whole seconds could not
+express the bound. Controls:
+
+- **Deterministic (default gate):** 5.0, 5.4 and 6.5 are within the bound; 4.9, 6.6 and **27.0**
+  are breaches. A message with no frozen figure is also a breach.
+- **Real ffmpeg (opt-in, committed):** `StallReportBreach_CheckDeliberatelyLate_IsCaught` forces the
+  watchdog's poll to 20 s through `Ffmpeg.WatchdogPollIntervalOverride`. It reported 20.0 s frozen
+  and the bound rejected it, 30 of 30 times. The real test reported 5.1 s in 30 of 30.
+
+Progress-pipe delivery: that delivery happens through the new reader is held by the NaN-stall test,
+which needs observed output of at least 20 s. Delivery latency is not bounded by any test. A late
+feed can only make the watchdog fire early, never late, so it cannot hide a hang.
+[evidence/06-review-finding-1.txt](evidence/06-review-finding-1.txt).
 
 ## Positive control
 
@@ -78,7 +97,7 @@ readers only: 2.06 s; test bodies off the pool only: 2.03 s). The 9 ms needs bot
 
 [evidence/05-gates.txt](evidence/05-gates.txt): `dotnet build AgentEyes.sln -c Release` clean,
 `dotnet test` default and `AGENTEYES_FFMPEG_TESTS=1` green with counts, the 30-iteration loop
-(`MicChainStallTests` + `TestHostThreadTests`, opt-in: 30/30), and the mutation check: with
+(`MicChainStallTests` + `TestHostThreadTests`, 39 tests, opt-in: 30/30), and the mutation check: with
 `Ffmpeg.cs` reverted and `xunit.runner.json` removed, both pins fail by name.
 
 ## Not proven

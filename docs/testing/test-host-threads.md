@@ -30,6 +30,9 @@ blocking call.
 6. **A timing bound is asserted on what the code under test observed, not on the runner's
    clock.** A `Stopwatch` started before a `Task.Run` also counts the time the task waited in the
    pool's queue. #248's test measured 39.5 s against a 5 s limit that way.
+   The bound still needs a CEILING as well as a floor, derived from the code's own intervals
+   (for the stall watchdog: limit + one poll + one progress period), and a control that makes the
+   code deliberately late must fail it.
 
 ## Why: what was measured
 

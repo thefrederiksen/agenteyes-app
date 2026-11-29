@@ -1,53 +1,54 @@
-GATES on the final tree (fix rebased onto origin/main 1d1ca69), Windows 11, SDK building net8.0
+GATES on the final tree (fix + review finding 1, on origin/main 1d1ca69), Windows 11, SDK building net8.0
 
 == dotnet build AgentEyes.sln -c Release
   Build succeeded.
-      26 Warning(s)
+      0 Warning(s)
       0 Error(s)
 
 == dotnet test AgentEyes.sln -c Release --no-build   (default arm)
-  Passed!  - Failed:     0, Passed:    23, Skipped:     0, Total:    23, Duration: 702 ms - AgentEyes.Tests.DesktopApp.dll (net8.0)
-  Passed!  - Failed:     0, Passed:  2732, Skipped:    16, Total:  2748, Duration: 25 s - AgentEyes.Tests.dll (net8.0)
+  Passed!  - Failed:     0, Passed:    23, Skipped:     0, Total:    23, Duration: 904 ms - AgentEyes.Tests.DesktopApp.dll (net8.0)
+  Passed!  - Failed:     0, Passed:  2739, Skipped:    17, Total:  2756, Duration: 22 s - AgentEyes.Tests.dll (net8.0)
 
 == AGENTEYES_FFMPEG_TESTS=1 dotnet test AgentEyes.sln -c Release --no-build   (opt-in arm)
-  Passed!  - Failed:     0, Passed:    23, Skipped:     0, Total:    23, Duration: 230 ms - AgentEyes.Tests.DesktopApp.dll (net8.0)
-  Passed!  - Failed:     0, Passed:  2751, Skipped:     1, Total:  2752, Duration: 41 s - AgentEyes.Tests.dll (net8.0)
+  Passed!  - Failed:     0, Passed:    23, Skipped:     0, Total:    23, Duration: 165 ms - AgentEyes.Tests.DesktopApp.dll (net8.0)
+  Passed!  - Failed:     0, Passed:  2759, Skipped:     1, Total:  2760, Duration: 55 s - AgentEyes.Tests.dll (net8.0)
 
-== 30-iteration loop, opt-in, AgentEyes.sln x64 output:
-   --filter MicChainStallTests|TestHostThreadTests  (27 + 4 = 31 tests per run; the 4 pins prove each run had both fixes)
-  run 1: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 28 s - AgentEyes.Tests.dll (net8.0)
-  run 2: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 28 s - AgentEyes.Tests.dll (net8.0)
-  run 3: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 30 s - AgentEyes.Tests.dll (net8.0)
-  run 4: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 28 s - AgentEyes.Tests.dll (net8.0)
-  run 5: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 27 s - AgentEyes.Tests.dll (net8.0)
-  run 6: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 27 s - AgentEyes.Tests.dll (net8.0)
-  run 7: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 27 s - AgentEyes.Tests.dll (net8.0)
-  run 8: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 27 s - AgentEyes.Tests.dll (net8.0)
-  run 9: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 28 s - AgentEyes.Tests.dll (net8.0)
-  run 10: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 27 s - AgentEyes.Tests.dll (net8.0)
-  run 11: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 28 s - AgentEyes.Tests.dll (net8.0)
-  run 12: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 28 s - AgentEyes.Tests.dll (net8.0)
-  run 13: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 28 s - AgentEyes.Tests.dll (net8.0)
-  run 14: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 28 s - AgentEyes.Tests.dll (net8.0)
-  run 15: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 28 s - AgentEyes.Tests.dll (net8.0)
-  run 16: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 28 s - AgentEyes.Tests.dll (net8.0)
-  run 17: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 28 s - AgentEyes.Tests.dll (net8.0)
-  run 18: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 27 s - AgentEyes.Tests.dll (net8.0)
-  run 19: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 27 s - AgentEyes.Tests.dll (net8.0)
-  run 20: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 28 s - AgentEyes.Tests.dll (net8.0)
-  run 21: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 27 s - AgentEyes.Tests.dll (net8.0)
-  run 22: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 28 s - AgentEyes.Tests.dll (net8.0)
-  run 23: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 28 s - AgentEyes.Tests.dll (net8.0)
-  run 24: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 28 s - AgentEyes.Tests.dll (net8.0)
-  run 25: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 27 s - AgentEyes.Tests.dll (net8.0)
-  run 26: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 27 s - AgentEyes.Tests.dll (net8.0)
-  run 27: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 27 s - AgentEyes.Tests.dll (net8.0)
-  run 28: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 27 s - AgentEyes.Tests.dll (net8.0)
-  run 29: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 27 s - AgentEyes.Tests.dll (net8.0)
-  run 30: Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 27 s - AgentEyes.Tests.dll (net8.0)
-  PASS 30/30
+== 30-iteration loop, opt-in, AgentEyes.sln x64 output, --logger console;verbosity=detailed:
+   --filter MicChainStallTests|TestHostThreadTests  (35 + 4 = 39 tests per run; the 4 pins prove each run had both fixes)
+  run 1: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 2: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 3: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 4: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 5: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 6: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 7: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 8: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 9: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 10: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 11: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 12: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 13: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 14: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 15: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 16: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 17: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 18: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 19: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 20: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 21: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 22: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 23: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 24: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 25: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 26: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 27: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 28: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 29: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  run 30: Totaltests:39 Passed:39 Failed:0 Skipped:0
+  PASS 30/30 (each run: 39 tests, 0 failed, 0 skipped)
+   Frozen figures per iteration: 06-review-finding-1.txt
 
-== Mutation check: Ffmpeg.cs reverted to main and xunit.runner.json removed -> both pins fail by name
+== Mutation check (first round, on 1043af7 + fix): Ffmpeg.cs reverted to main and xunit.runner.json removed -> both pins fail
     Failed AgentEyes.Tests.TestHostThreadTests.TestBody_RunsOnXunitsOwnThread_NotOnTheThreadPool [< 1 ms]
     Error Message:
      this test body runs on a pool thread ('.NET TP Worker') - xunit.runner.json's parallelAlgorithm=aggressive is not in effect, so every blocking test holds a pool thread again (#189)
