@@ -1,0 +1,14 @@
+reader pid 74588 reading <repo>\plugins\qa-walk-companion\plugin.json
+run 1 of 5 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    13, Skipped:     0, Total:    13, Duration: 2 s - AgentEyes.Tests.dll (net8.0)
+run 2 of 5 : dotnet test --filter PluginRegistryChannelTests
+  Failed!  - Failed:     1, Passed:    12, Skipped:     0, Total:    13, Duration: 2 s - AgentEyes.Tests.dll (net8.0)
+run 3 of 5 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    13, Skipped:     0, Total:    13, Duration: 2 s - AgentEyes.Tests.dll (net8.0)
+run 4 of 5 : dotnet test --filter PluginRegistryChannelTests
+  Failed!  - Failed:     2, Passed:    11, Skipped:     0, Total:    13, Duration: 2 s - AgentEyes.Tests.dll (net8.0)
+run 5 of 5 : dotnet test --filter PluginRegistryChannelTests
+  Failed!  - Failed:     1, Passed:    12, Skipped:     0, Total:    13, Duration: 2 s - AgentEyes.Tests.dll (net8.0)
+READER: reads=212826 violations=583 first=The process cannot access the file '<repo>\plugins\qa-walk-companion\plugin.json' because it is being used by another process.
+TEST RUNS FAILED: 3 of 5
+RESULT: SHARING VIOLATIONS on the repository plugin.json

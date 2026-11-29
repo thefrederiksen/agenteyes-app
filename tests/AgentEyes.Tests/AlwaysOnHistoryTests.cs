@@ -8,6 +8,7 @@ using AgentEyes.App;
 using AgentEyes.Audio;
 using AgentEyes.Video;
 using Xunit;
+using AgentEyes.Tests.Shared;
 
 namespace AgentEyes.Tests
 {
@@ -928,12 +929,11 @@ namespace AgentEyes.Tests
             var engine = new AlwaysOnEngine(() => throw new InvalidOperationException("no recorder in this test"), () => _now, ownTimer: false, h);
             var svc = new RecordingService();
             using var ao = new AlwaysOnController(svc, new Config(), engine);
-            int port = FreePort();
-            using var server = new RestServer(svc, port) { AlwaysOn = ao };
-            server.Start();
+            using var server = TestPorts.StartOnFreePort(p => { var s = new RestServer(svc, p) { AlwaysOn = ao }; s.Start(); return s; });
+            string url = server.Url;
             using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(10) };
 
-            string all = await http.GetStringAsync($"http://127.0.0.1:{port}/always-on/history");
+            string all = await http.GetStringAsync($"{url}always-on/history");
             using (var doc = JsonDocument.Parse(all))
             {
                 var root = doc.RootElement;
@@ -953,7 +953,7 @@ namespace AgentEyes.Tests
                 Assert.Equal(JsonValueKind.Null, events[3].GetProperty("detail").ValueKind);
             }
 
-            string problems = await http.GetStringAsync($"http://127.0.0.1:{port}/always-on/history?kind=problems");
+            string problems = await http.GetStringAsync($"{url}always-on/history?kind=problems");
             using (var doc = JsonDocument.Parse(problems))
             {
                 Assert.Equal("problems", doc.RootElement.GetProperty("kind").GetString());
@@ -961,7 +961,7 @@ namespace AgentEyes.Tests
                 Assert.Equal(new[] { "Capture failed" }, texts);
             }
 
-            string since = await http.GetStringAsync($"http://127.0.0.1:{port}/always-on/history?since={Uri.EscapeDataString(T0.AddMinutes(1).ToString("o"))}&kind=all");
+            string since = await http.GetStringAsync($"{url}always-on/history?since={Uri.EscapeDataString(T0.AddMinutes(1).ToString("o"))}&kind=all");
             using (var doc = JsonDocument.Parse(since))
             {
                 var texts = doc.RootElement.GetProperty("events").EnumerateArray().Select(e => e.GetProperty("text").GetString()).ToList();
@@ -969,7 +969,7 @@ namespace AgentEyes.Tests
                 Assert.Equal(T0.AddMinutes(1), doc.RootElement.GetProperty("since").GetDateTime().ToUniversalTime());
             }
 
-            string decisions = await http.GetStringAsync($"http://127.0.0.1:{port}/always-on/history?kind=decisions&since={Uri.EscapeDataString(T0.AddMinutes(3).ToString("o"))}");
+            string decisions = await http.GetStringAsync($"{url}always-on/history?kind=decisions&since={Uri.EscapeDataString(T0.AddMinutes(3).ToString("o"))}");
             using (var doc = JsonDocument.Parse(decisions))
             {
                 Assert.Equal(0, doc.RootElement.GetProperty("count").GetInt32());
@@ -983,12 +983,11 @@ namespace AgentEyes.Tests
             var engine = new AlwaysOnEngine(() => throw new InvalidOperationException("no recorder in this test"), () => _now, ownTimer: false, History());
             var svc = new RecordingService();
             using var ao = new AlwaysOnController(svc, new Config(), engine);
-            int port = FreePort();
-            using var server = new RestServer(svc, port) { AlwaysOn = ao };
-            server.Start();
+            using var server = TestPorts.StartOnFreePort(p => { var s = new RestServer(svc, p) { AlwaysOn = ao }; s.Start(); return s; });
+            string url = server.Url;
             using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(10) };
 
-            var badKind = await http.GetAsync($"http://127.0.0.1:{port}/always-on/history?kind=errors");
+            var badKind = await http.GetAsync($"{url}always-on/history?kind=errors");
             Assert.Equal(System.Net.HttpStatusCode.BadRequest, badKind.StatusCode);
             using (var doc = JsonDocument.Parse(await badKind.Content.ReadAsStringAsync()))
             {
@@ -996,14 +995,14 @@ namespace AgentEyes.Tests
                 Assert.Contains("kind must be all, decisions, levels or problems", doc.RootElement.GetProperty("error").GetString());
             }
 
-            var badSince = await http.GetAsync($"http://127.0.0.1:{port}/always-on/history?since=yesterday");
+            var badSince = await http.GetAsync($"{url}always-on/history?since=yesterday");
             Assert.Equal(System.Net.HttpStatusCode.BadRequest, badSince.StatusCode);
             using (var doc = JsonDocument.Parse(await badSince.Content.ReadAsStringAsync()))
             {
                 Assert.Contains("since must be an ISO 8601 date/time", doc.RootElement.GetProperty("error").GetString());
             }
 
-            string discovery = await http.GetStringAsync($"http://127.0.0.1:{port}/");
+            string discovery = await http.GetStringAsync($"{url}");
             Assert.Contains("GET /always-on/history {since?, kind?:all|decisions|levels|problems}", discovery);
         }
 
@@ -1015,12 +1014,11 @@ namespace AgentEyes.Tests
             engine.Start(Options(), why: "test");
             var svc = new RecordingService();
             using var ao = new AlwaysOnController(svc, new Config(), engine);
-            int port = FreePort();
-            using var server = new RestServer(svc, port) { AlwaysOn = ao };
-            server.Start();
+            using var server = TestPorts.StartOnFreePort(p => { var s = new RestServer(svc, p) { AlwaysOn = ao }; s.Start(); return s; });
+            string url = server.Url;
             using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(10) };
 
-            string body = await http.GetStringAsync($"http://127.0.0.1:{port}/always-on");
+            string body = await http.GetStringAsync($"{url}always-on");
 
             using var doc = JsonDocument.Parse(body);
             var status = doc.RootElement.GetProperty("status");
@@ -1028,15 +1026,6 @@ namespace AgentEyes.Tests
             Assert.True(status.GetProperty("MicMuted").GetBoolean());
             Assert.Equal(80, status.GetProperty("MicVolumePercent").GetDouble());
             Assert.Equal("Headset Microphone (USB Audio)", status.GetProperty("MicDevice").GetString());
-        }
-
-        private static int FreePort()
-        {
-            var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-            listener.Start();
-            int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
-            listener.Stop();
-            return port;
         }
 
         // ---- the History tab's pure helpers ------------------------------------------------------------

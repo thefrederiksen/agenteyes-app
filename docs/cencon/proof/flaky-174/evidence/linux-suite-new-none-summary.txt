@@ -1,0 +1,15 @@
+[xUnit.net 00:00:00.90]     AgentEyes.Tests.OwnedFfmpegTests.KillOwned_FailurePath_KillsTheStuckRunAndLeavesUnrelatedFfmpegRunning [SKIP]
+  Skipped AgentEyes.Tests.OwnedFfmpegTests.KillOwned_FailurePath_KillsTheStuckRunAndLeavesUnrelatedFfmpegRunning [1 ms]
+  Failed AgentEyes.Tests.CaptureOwnershipTests.TryAcquire_HolderProcessKilled_ClaimIsFreedByTheOs [1 ms]
+  Error Message:
+  Failed AgentEyes.Tests.ProcessIdentityTests.ReadLinuxProcOwner_ThisProcessRootAndMissingPid_OwnerAndGone [5 ms]
+  Error Message:
+[xUnit.net 00:00:03.70]     AgentEyes.Tests.ProcessIdentityTests.ReadLinuxProcOwner_LiveSubjectWhoseUidAndGidDiffer_ReadsUidNotGid [SKIP]
+  Skipped AgentEyes.Tests.ProcessIdentityTests.ReadLinuxProcOwner_LiveSubjectWhoseUidAndGidDiffer_ReadsUidNotGid [1 ms]
+[xUnit.net 00:00:03.70]     AgentEyes.Tests.ProcessIdentityTests.PackageCli_SandboxedProberLiveWriter_DeclinesUndeterminedAndKeepsTheClaim [SKIP]
+  Skipped AgentEyes.Tests.ProcessIdentityTests.PackageCli_SandboxedProberLiveWriter_DeclinesUndeterminedAndKeepsTheClaim [1 ms]
+  Failed AgentEyes.Tests.ProcessIdentityTests.ReadLinuxProcOwner_StatxAbsent_StatAnswersTheSameOwner [6 ms]
+  Error Message:
+  Failed AgentEyes.Tests.ProcessIdentityTests.ClassifyUnreadable_RealProbePidOne_NotMineAnotherUser [< 1 ms]
+  Error Message:
+Failed!  - Failed:     4, Passed:   580, Skipped:     3, Total:   587, Duration: 3 s - AgentEyes.Tests.Linux.dll (net8.0)

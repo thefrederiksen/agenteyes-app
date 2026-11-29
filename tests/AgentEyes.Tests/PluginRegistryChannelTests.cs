@@ -269,15 +269,18 @@ namespace AgentEyes.Tests
         [Fact]
         public void PackagePlugin_GeneratesAZipUrlOnTheConsolidatedRepo()
         {
-            // Read the name literally: this RUNS scripts/package-plugin.ps1 against this repository and
-            // reads the `zipUrl` in the registry entry it prints. It does NOT reach the network, so it
+            // Read the name literally: this RUNS this repository's scripts/package-plugin.ps1 over a
+            // copy of this repository's plugins/qa-walk-companion/ (staged in a temp repo so the zip's
+            // exclusive file opens never touch the real tree - issue #256) and reads the `zipUrl` in
+            // the registry entry it prints. It does NOT reach the network, so it
             // does not claim that URL resolves today - the zips are uploaded to the agenteyes-app
             // `plugins` release by hand, and that step is recorded in the issue #186 handoff.
             //
             // It exists because the registry URL and the download URLs inside the registry are two
             // separate dependencies on the retired repo. Fixing PluginRegistry.cs alone would still
             // have had this script minting dead download URLs into every new registry entry.
-            var entry = RunPackagePlugin(Path.Combine(RepoSource.Root, "scripts", "package-plugin.ps1"),
+            var entry = RunPackagePlugin(
+                StagePackagingRepo(RepoSource.Read("scripts/package-plugin.ps1"), "qa-walk-companion"),
                 "qa-walk-companion");
 
             string version = SourcePluginVersion("qa-walk-companion");
@@ -298,31 +301,39 @@ namespace AgentEyes.Tests
             // of the script with line 53 put back the way it was before this issue. The same operation
             // over that script's real output must go red, otherwise the check above would only ever
             // have meant "this code ran a script and looked at nothing".
-            string fakeRepo = NewTempDir();
-            string scripts = Directory.CreateDirectory(Path.Combine(fakeRepo, "scripts")).FullName;
-            string plugin = Directory.CreateDirectory(
-                Path.Combine(fakeRepo, "plugins", "qa-walk-companion")).FullName;
-
-            File.Copy(Path.Combine(RepoSource.Root, "plugins", "qa-walk-companion", "plugin.json"),
-                Path.Combine(plugin, "plugin.json"));
-            File.Copy(Path.Combine(RepoSource.Root, "plugins", "qa-walk-companion", "run.ps1"),
-                Path.Combine(plugin, "run.ps1"));
-
-            string mutated = Path.Combine(scripts, "package-plugin.ps1");
             string text = RepoSource.Read("scripts/package-plugin.ps1");
             string reverted = text.Replace(
                 "https://github.com/thefrederiksen/agenteyes-app/releases/download/plugins/",
                 "https://github.com/thefrederiksen/AgentEyes-releases/releases/download/plugins/");
             Assert.NotEqual(text, reverted);   // the mutation landed; otherwise this proves nothing
-            File.WriteAllText(mutated, reverted);
 
-            var entry = RunPackagePlugin(mutated, "qa-walk-companion");
+            var entry = RunPackagePlugin(StagePackagingRepo(reverted, "qa-walk-companion"), "qa-walk-companion");
             string zipUrl = entry.GetProperty("zipUrl").GetString()!;
 
             var failure = Assert.ThrowsAny<Xunit.Sdk.XunitException>(
                 () => AssertZipUrlIsOnTheConsolidatedRepo(zipUrl));
             Assert.Contains("agenteyes-app", failure.Message, StringComparison.Ordinal);
             Assert.Contains("AgentEyes-releases", zipUrl, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void RunPackagePlugin_ScriptInsideTheRepository_RefusesBeforeZippingAnything()
+        {
+            // The regression test for issue #256. Running the repository's own package-plugin.ps1 in
+            // place makes Compress-Archive open the repository's plugin files FileShare.None, which is
+            // the sharing violation PublishedPluginAssetTests hit in parallel. The harness must refuse
+            // that run outright, so no future test can bring the in-place run back.
+            string inPlace = Path.Combine(RepoSource.Root, "scripts", "package-plugin.ps1");
+            Assert.True(File.Exists(inPlace), $"the real script is not at {inPlace} - this check would prove nothing");
+
+            var ex = Assert.Throws<InvalidOperationException>(() => RunPackagePlugin(inPlace, "qa-walk-companion"));
+            Assert.Contains("#256", ex.Message, StringComparison.Ordinal);
+
+            // The same script, staged, is accepted - so the refusal is about WHERE it runs, not the script.
+            var entry = RunPackagePlugin(
+                StagePackagingRepo(RepoSource.Read("scripts/package-plugin.ps1"), "qa-walk-companion"),
+                "qa-walk-companion");
+            Assert.Equal("qa-walk-companion", entry.GetProperty("id").GetString());
         }
 
         /// <summary>The version plugins/&lt;id&gt;/plugin.json declares - the ONE source the packaging
@@ -340,13 +351,54 @@ namespace AgentEyes.Tests
             return version;
         }
 
+        /// <summary>A throwaway repo (scripts/ + plugins/&lt;id&gt;/) holding <paramref name="scriptText"/>
+        /// as scripts/package-plugin.ps1 and a copy of every file in this repository's plugins/&lt;id&gt;/.
+        /// Returns the staged script's path.
+        ///
+        /// package-plugin.ps1 resolves the folder it zips from its OWN location ($PSScriptRoot\..), so
+        /// running it in place zips the repository's plugins/&lt;id&gt;/. Windows PowerShell 5.1's
+        /// Compress-Archive opens every input with [IO.File]::Open(path, Open, Read) - no FileShare
+        /// argument, so FileShare.None - and while it holds plugin.json any other test reading that
+        /// repository file (PublishedPluginAssetTests via RepoSource.Read) gets a sharing violation, and
+        /// any reader already holding it makes Compress-Archive itself fail (issue #256). Staged here, the
+        /// exclusive open lands on this test's own copy. File.Copy opens the source with read sharing,
+        /// so the copy never blocks a concurrent reader.</summary>
+        private string StagePackagingRepo(string scriptText, string pluginId)
+        {
+            string source = Path.Combine(RepoSource.Root, "plugins", pluginId);
+            string[] files = Directory.GetFiles(source, "*", SearchOption.AllDirectories);
+            if (files.Length == 0)
+                throw new InvalidOperationException($"plugins/{pluginId} holds no files - staging it would package nothing.");
+
+            string fakeRepo = NewTempDir();
+            string scripts = Directory.CreateDirectory(Path.Combine(fakeRepo, "scripts")).FullName;
+            string plugin = Directory.CreateDirectory(Path.Combine(fakeRepo, "plugins", pluginId)).FullName;
+            foreach (string file in files)
+            {
+                string target = Path.Combine(plugin, Path.GetRelativePath(source, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(file, target);
+            }
+
+            string script = Path.Combine(scripts, "package-plugin.ps1");
+            File.WriteAllText(script, scriptText);
+            return script;
+        }
+
         /// <summary>Run package-plugin.ps1 and return the registry entry it printed. Throws on a
         /// non-zero exit, on empty output, or when no JSON object was printed - so "the zipUrl looked
-        /// fine" can never be produced by a run that did not happen.</summary>
+        /// fine" can never be produced by a run that did not happen. Refuses a script inside this
+        /// repository: that run would zip - and exclusively lock - the repository's own plugin files
+        /// (issue #256); stage it with <see cref="StagePackagingRepo"/> instead.</summary>
         private JsonElement RunPackagePlugin(string scriptPath, string pluginId)
         {
             if (!File.Exists(scriptPath))
                 throw new FileNotFoundException("package-plugin.ps1 is not where this test expects it", scriptPath);
+            string repoRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(RepoSource.Root)) + Path.DirectorySeparatorChar;
+            if (Path.GetFullPath(scriptPath).StartsWith(repoRoot, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException(
+                    $"Refusing to run '{scriptPath}' in place: it would zip and exclusively lock this repository's "
+                    + "plugin files while other tests read them (issue #256). Stage it with StagePackagingRepo.");
 
             string outDir = NewTempDir();
             var psi = new ProcessStartInfo(WindowsPowerShellExe())
@@ -480,7 +532,8 @@ NestedModules = @('Microsoft.PowerShell.Commands.Utility.dll')
             {
                 Environment.SetEnvironmentVariable("PSModulePath", powerShell7Modules);
 
-                var entry = RunPackagePlugin(Path.Combine(RepoSource.Root, "scripts", "package-plugin.ps1"),
+                var entry = RunPackagePlugin(
+                    StagePackagingRepo(RepoSource.Read("scripts/package-plugin.ps1"), "qa-walk-companion"),
                     "qa-walk-companion");
 
                 Assert.Equal(ExpectedZipUrlPrefix + $"qa-walk-companion-{SourcePluginVersion("qa-walk-companion")}.zip",
