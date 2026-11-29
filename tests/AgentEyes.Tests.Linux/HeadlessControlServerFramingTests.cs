@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using AgentEyes.Headless;
+using AgentEyes.Tests.Shared;
 using Xunit;
 
 namespace AgentEyes.Tests.Linux
@@ -27,8 +28,8 @@ namespace AgentEyes.Tests.Linux
 
         public HeadlessControlServerFramingTests()
         {
-            _server = new HeadlessControlServer(new RecordingService(), FreePort());
-            _server.Start();
+            // Issue #174: the port comes from TestPorts, which probes and starts under one process-wide lock.
+            _server = TestPorts.StartOnFreePort(p => { var s = new HeadlessControlServer(new RecordingService(), p); s.Start(); return s; });
         }
 
         public void Dispose() => _server.Dispose();
@@ -163,15 +164,6 @@ namespace AgentEyes.Tests.Linux
             int code = int.Parse(response.Substring(9, 3));
             int split = response.IndexOf("\r\n\r\n", StringComparison.Ordinal);
             return (code, split < 0 ? "" : response.Substring(split + 4));
-        }
-
-        private static int FreePort()
-        {
-            var l = new TcpListener(IPAddress.Loopback, 0);
-            l.Start();
-            int port = ((IPEndPoint)l.LocalEndpoint).Port;
-            l.Stop();
-            return port;
         }
     }
 }

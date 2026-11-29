@@ -1,0 +1,7 @@
+Passed!  - Failed:     0, Passed:    58, Skipped:     0, Total:    58, Duration: 211 ms - AgentEyes.Tests.DesktopApp.dll (net8.0)
+  Failed AgentEyes.Tests.PublishedPluginAssetTests.PublishedScripts_MatchRepoSource_AndCarryNoStaleCredentialPath [1 s]
+  Error Message:
+   System.IO.IOException : The process cannot access the file 'D:\ReposFred\agenteyes-flaky-174-test-ports\plugins\qa-walk-companion\plugin.json' because it is being used by another process.
+[xUnit.net 00:00:33.49]     AgentEyes.Tests.ProcessIdentityTests.PackageCli_SandboxedProberLiveWriter_DeclinesUndeterminedAndKeepsTheClaim [SKIP]
+  Skipped AgentEyes.Tests.ProcessIdentityTests.PackageCli_SandboxedProberLiveWriter_DeclinesUndeterminedAndKeepsTheClaim [1 ms]
+Failed!  - Failed:     1, Passed:  2783, Skipped:     1, Total:  2785, Duration: 39 s - AgentEyes.Tests.dll (net8.0)

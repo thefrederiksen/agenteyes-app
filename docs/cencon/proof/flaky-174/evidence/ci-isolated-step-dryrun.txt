@@ -1,0 +1,12 @@
+interfaces in this namespace:  lo 
+An issue was encountered verifying workloads. For more information, run "dotnet workload update".
+Test run for /src/tests/AgentEyes.Tests.Linux/bin/Release/net8.0/AgentEyes.Tests.Linux.dll (.NETCoreApp,Version=v8.0)
+VSTest version 17.11.2 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration: < 1 ms - AgentEyes.Tests.Linux.dll (net8.0)
+VSTEST_ARTIFACTS_DIRECTORY environment variable was not found, falling back to a user-private temporary directory. This is most likely caused by an outdated Microsoft.NET.Test.Sdk package reference in the test project.
+[OK] the isolated-network tests ran and passed inside an isolated network namespace
+step exit code: 0
