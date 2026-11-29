@@ -213,37 +213,60 @@ internal static class Program
         Directory.CreateDirectory(root);
         DateTime now = DateTime.UtcNow;
 
-        // Exactly what an untranscribed recording looks like on disk: the video and its raw inputs,
-        // a manifest, a thumbnail - and no transcript of any kind.
-        foreach (var (name, mode) in new[] { ("u008-video", "video"), ("u008-audio", "audio") })
+        // Three 8-day recordings, none of them transcribed, differing only in whether a transcript
+        // could ever be made for them - which is the line PR #245 drew:
+        //
+        //   u008-audio  an audio recording           -> guarded: kept whole
+        //   u008-mic    a screen recording with a mic -> guarded: kept whole
+        //   u008-video  a SILENT screen recording     -> NOT guarded: HasAudioToTranscribe is false
+        //                                                for a native screen video with no mic and
+        //                                                no audio file, so the large-file age takes
+        //                                                its video and leaves a manifest and a thumb
+        //
+        // The third is not a defect in #245 - it is what #245 says in its own comment. It is here
+        // because it is the case the owner has to decide about, and because it is the shape 'no
+        // transcript' takes on a machine that records screens without a microphone.
+        string created8 = now.AddDays(-8).ToString("o", CultureInfo.InvariantCulture);
+
+        string audioDir = Path.Combine(root, "u008-audio");
+        Directory.CreateDirectory(audioDir);
+        Write(Path.Combine(audioDir, "thumb.jpg"), 10_000);
+        Write(Path.Combine(audioDir, "audio.wav"), 2_300_000);
+        ManifestStore.Replace(audioDir, new Manifest
         {
-            string dir = Path.Combine(root, name);
-            Directory.CreateDirectory(dir);
-            Write(Path.Combine(dir, "thumb.jpg"), 10_000);
-            if (mode == "video")
-            {
-                Write(Path.Combine(dir, "recording.mp4"), 14_800_000);
-                Write(Path.Combine(dir, "recording.original.mp4"), 12_600_000);
-                Write(Path.Combine(dir, "audio_16k.wav"), 1_200_000);
-                ManifestStore.Replace(dir, new Manifest
-                {
-                    Mode = "video", Label = name, CreatedUtc = now.AddDays(-8).ToString("o", CultureInfo.InvariantCulture),
-                    Title = null, Transcript = null, VideoFile = "recording.mp4",
-                    Files = new List<string> { "recording.mp4", "recording.original.mp4" },
-                    OriginalFiles = new List<string> { "recording.original.mp4" },
-                });
-            }
-            else
-            {
-                Write(Path.Combine(dir, "audio.wav"), 2_300_000);
-                ManifestStore.Replace(dir, new Manifest
-                {
-                    Mode = "audio", Label = name, CreatedUtc = now.AddDays(-8).ToString("o", CultureInfo.InvariantCulture),
-                    Title = null, Transcript = null, AudioFile = "audio.wav",
-                    Files = new List<string> { "audio.wav" },
-                });
-            }
-        }
+            Mode = "audio", Label = "u008-audio", CreatedUtc = created8,
+            Title = null, Transcript = null, AudioFile = "audio.wav",
+            Files = new List<string> { "audio.wav" },
+        });
+
+        string micDir = Path.Combine(root, "u008-mic");
+        Directory.CreateDirectory(micDir);
+        Write(Path.Combine(micDir, "thumb.jpg"), 10_000);
+        Write(Path.Combine(micDir, "recording.mp4"), 14_800_000);
+        Write(Path.Combine(micDir, "recording.original.mp4"), 12_600_000);
+        Write(Path.Combine(micDir, "audio_16k.wav"), 1_200_000);
+        ManifestStore.Replace(micDir, new Manifest
+        {
+            Mode = "video", Label = "u008-mic", CreatedUtc = created8,
+            Title = null, Transcript = null, VideoFile = "recording.mp4",
+            Microphone = "MacBook Pro Microphone",
+            Files = new List<string> { "recording.mp4", "recording.original.mp4" },
+            OriginalFiles = new List<string> { "recording.original.mp4" },
+        });
+
+        string silentDir = Path.Combine(root, "u008-video");
+        Directory.CreateDirectory(silentDir);
+        Write(Path.Combine(silentDir, "thumb.jpg"), 10_000);
+        Write(Path.Combine(silentDir, "recording.mp4"), 14_800_000);
+        Write(Path.Combine(silentDir, "recording.original.mp4"), 12_600_000);
+        Write(Path.Combine(silentDir, "audio_16k.wav"), 1_200_000);
+        ManifestStore.Replace(silentDir, new Manifest
+        {
+            Mode = "video", Label = "u008-video", CreatedUtc = created8,
+            Title = null, Transcript = null, VideoFile = "recording.mp4",
+            Files = new List<string> { "recording.mp4", "recording.original.mp4" },
+            OriginalFiles = new List<string> { "recording.original.mp4" },
+        });
 
         Console.WriteLine("BEFORE:");
         Console.WriteLine(ListTree(root));
@@ -254,14 +277,50 @@ internal static class Program
         Console.WriteLine("AFTER:");
         Console.WriteLine(ListTree(root));
 
-        foreach (string name in new[] { "u008-video", "u008-audio" })
+        foreach (string name in new[] { "u008-audio", "u008-mic", "u008-video" })
         {
             var m = Manifest.Load(Path.Combine(root, name));
             string[] left = Directory.GetFiles(Path.Combine(root, name)).Select(Path.GetFileName).OrderBy(f => f, StringComparer.Ordinal).ToArray()!;
             Console.WriteLine($"{name}: Transcript={m.Transcript ?? "null"} files left = {string.Join(", ", left)}");
         }
-        return 0;
+
+        // The probe ASSERTS the contract instead of only printing it, in BOTH directions: a
+        // regression either way would otherwise come back as a quietly different output in a run that
+        // still exited 0. Each expectation is what the merged code says it does.
+        Console.WriteLine();
+        int wrong = 0;
+        void Expect(string what, bool ok)
+        {
+            Console.WriteLine((ok ? "[OK]   " : "[FAIL] ") + what);
+            if (!ok) wrong++;
+        }
+        bool Has(string name, string file) => File.Exists(Path.Combine(root, name, file));
+
+        Expect("GUARDED: the audio recording with no transcript keeps its audio (issue #243)",
+            Has("u008-audio", "audio.wav"));
+        Expect("GUARDED: the screen recording with a microphone and no transcript keeps its video",
+            Has("u008-mic", "recording.mp4") && Has("u008-mic", "recording.original.mp4"));
+        Expect("NOT GUARDED: the SILENT screen recording loses its video, as #245's own comment says "
+             + "(no audio source, so no transcript can ever be made)",
+            !Has("u008-video", "recording.mp4"));
+        Expect("NOT GUARDED: and what is left of it is a manifest and a thumbnail",
+            Has("u008-video", "thumb.jpg") && Has("u008-video", "manifest.json"));
+
+        Console.WriteLine(wrong == 0
+            ? "[OK] PROBE RESULT: the transcript guard holds where it applies, and the silent-recording "
+              + "class it does not cover is the one measured in evidence/12"
+            : $"[FAIL] PROBE RESULT: {wrong} expectation(s) about the transcript guard did not hold");
+        return wrong == 0 ? 0 : 1;
     }
+
+    /// <summary>
+    /// A transcript the product would call usable: the shape Packaging.TranscriptSegment
+    /// deserializes, with text in it (issue #243 / PR #245 reads the manifest-named transcript and
+    /// requires segments with non-blank text).
+    /// </summary>
+    private const string UsableTranscriptJson =
+        "[{\"StartSeconds\":0.0,\"EndSeconds\":3.5,\"Text\":\"This is a fabricated transcript segment.\"},"
+        + "{\"StartSeconds\":3.5,\"EndSeconds\":7.0,\"Text\":\"It exists so the housekeeper sees a usable transcript.\"}]";
 
     private static async Task Run(string scratch)
     {
@@ -639,8 +698,13 @@ internal static class Program
         Directory.CreateDirectory(dir);
         void W(string rel, int bytes) => Write(Path.Combine(dir, rel), bytes);
 
+        // What the product calls a USABLE transcript (issue #243, PR #245): the manifest names it,
+        // it is on disk, it is more than 0 bytes, and it deserializes to segments with text. The
+        // recorder names transcript.json (Package.cs), so the fixture must too - a transcript.txt of
+        // filler bytes is not one, and a recording carrying that is now kept whole instead of
+        // expiring, which is how this fixture was caught being unrealistic.
+        File.WriteAllText(Path.Combine(dir, "transcript.json"), UsableTranscriptJson);
         W("transcript.txt", 4_000);
-        W("transcript.json", 12_000);
         W("transcript.en.vtt", 6_000);
         W("thumb.jpg", 10_000);
         if (audio)
@@ -650,7 +714,7 @@ internal static class Program
             ManifestStore.Replace(dir, new Manifest
             {
                 Mode = "audio", Label = name, CreatedUtc = createdUtc.ToString("o", CultureInfo.InvariantCulture),
-                Title = "Fabricated audio " + name, Transcript = "transcript.txt", AudioFile = "audio.wav",
+                Title = "Fabricated audio " + name, Transcript = "transcript.json", AudioFile = "audio.wav",
                 Walkthrough = "walkthrough.html", Keep = keep,
                 Files = new List<string> { "audio.wav" },
             });
@@ -668,7 +732,7 @@ internal static class Program
         ManifestStore.Replace(dir, new Manifest
         {
             Mode = "video", Label = name, CreatedUtc = createdUtc.ToString("o", CultureInfo.InvariantCulture),
-            Title = "Fabricated video " + name, Transcript = "transcript.txt", VideoFile = "recording.mp4",
+            Title = "Fabricated video " + name, Transcript = "transcript.json", VideoFile = "recording.mp4",
             Walkthrough = "walkthrough.html", Keep = keep,
             Files = new List<string> { "recording.mp4", "recording.original.mp4", "system.original.wv" },
             OriginalFiles = new List<string> { "recording.original.mp4", "system.original.wv" },

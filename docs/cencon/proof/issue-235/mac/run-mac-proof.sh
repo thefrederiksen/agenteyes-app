@@ -80,6 +80,14 @@ grep -q "\[OK\] the INSTALLED service" "$out/11-installed-service.txt" \
   || { echo "[FAIL] the installed service's own periodic pass is not evidenced by this run"; fail=1; }
 
 python3 -I "$here/survey-library.py" 2>&1 | scrub | tee "$out/12-library-survey.txt"
+# The survey promises to print no recording name and no exact figure. Assert the SHAPE of what it
+# wrote rather than trusting it to keep that promise: a recording directory is a timestamp
+# (YYYY-MM-DD_HHMMSS_mode - and no real one is written out here either), and an exact count of bytes
+# is comma-grouped. Either one in this file
+# would be new private operating history in a public repository.
+if grep -nE '[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}|[0-9],[0-9]{3}' "$out/12-library-survey.txt"; then
+  echo "[FAIL] the library survey printed a recording name or an exact figure (above)"; fail=1
+fi
 
 say "2. the macOS gate: build AgentEyes.Core (net8.0) and run tests/AgentEyes.Tests.Mac"
 # --no-incremental on purpose: an up-to-date build prints "Build succeeded" without compiling a
@@ -143,6 +151,8 @@ say "7. PROBE: FolderIdentity on macOS, under a canonical base and under the ord
 
 say "8. PROBE: what the large-file tier does to a recording with no transcript"
 "$dotnet" "$harness" --probe-untranscribed "$scratch/probe" 2>&1 | scrub | tee "$out/10-probe-untranscribed.txt"
+grep -q "\[OK\] PROBE RESULT" "$out/10-probe-untranscribed.txt" \
+  || { echo "[FAIL] the 7-day tier took the keeper of a recording with no transcript (issue #243)"; fail=1; }
 
 say "result"
 if [ "$fail" -eq 0 ]; then

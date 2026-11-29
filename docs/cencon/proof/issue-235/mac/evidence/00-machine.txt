@@ -1,8 +1,8 @@
-date:    2026-11-28 18:35:49 -0500
+date:    2026-11-28 19:02:35 -0500
 uname:   Darwin 25.5.0 arm64
 sw_vers: macOS 26.5.2 (25F84)
 dotnet:  10.0.403
-commit:  46f9b2e1b317d34d54d29dcbdc1fb800899a6c85
+commit:  a3aa0224bf1e237a8c514291787f6084a350ae71
 branch:  proof/issue-235-macos
-main:    ef76bfcee61ebc49be087b369ebfa2ff599fad70
-tree:    23 modified or untracked path(s) at the time of the run
+main:    7d3a5b95a51ba761dffe8180da71bf690aa898d2
+tree:    22 modified or untracked path(s) at the time of the run

@@ -1,5 +1,5 @@
 == recordings root ==
-r006-video/manifest.json  694
+r006-video/manifest.json  695
 r006-video/raw.mp4.ffmpeg.log  41,000
 r006-video/recording.mp4  14,800,000
 r006-video/recording.original.mp4  12,600,000
@@ -8,34 +8,34 @@ r006-video/shots/frame_002.png  300,000
 r006-video/system.original.wv  12,800,000
 r006-video/thumb.jpg  10,000
 r006-video/transcript.en.vtt  6,000
-r006-video/transcript.json  12,000
+r006-video/transcript.json  191
 r006-video/transcript.txt  4,000
 r006-video/walkthrough.html  77
-r007-video/manifest.json  1,285
+r007-video/manifest.json  1,286
 r007-video/thumb.jpg  10,000
 r007-video/transcript.en.vtt  6,000
-r007-video/transcript.json  12,000
+r007-video/transcript.json  191
 r007-video/transcript.txt  4,000
 r007-video/walkthrough.html  471
-r008-audio/manifest.json  704
+r008-audio/manifest.json  706
 r008-audio/thumb.jpg  10,000
 r008-audio/transcript.en.vtt  6,000
-r008-audio/transcript.json  12,000
+r008-audio/transcript.json  191
 r008-audio/transcript.txt  4,000
 r008-audio/walkthrough.html  44
-r008-video/manifest.json  1,285
+r008-video/manifest.json  1,286
 r008-video/thumb.jpg  10,000
 r008-video/transcript.en.vtt  6,000
-r008-video/transcript.json  12,000
+r008-video/transcript.json  191
 r008-video/transcript.txt  4,000
 r008-video/walkthrough.html  471
-r364-video/manifest.json  1,285
+r364-video/manifest.json  1,286
 r364-video/thumb.jpg  10,000
 r364-video/transcript.en.vtt  6,000
-r364-video/transcript.json  12,000
+r364-video/transcript.json  191
 r364-video/transcript.txt  4,000
 r364-video/walkthrough.html  471
-r400-keep/manifest.json  691
+r400-keep/manifest.json  692
 r400-keep/raw.mp4.ffmpeg.log  41,000
 r400-keep/recording.mp4  14,800,000
 r400-keep/recording.original.mp4  12,600,000
@@ -44,17 +44,17 @@ r400-keep/shots/frame_002.png  300,000
 r400-keep/system.original.wv  12,800,000
 r400-keep/thumb.jpg  10,000
 r400-keep/transcript.en.vtt  6,000
-r400-keep/transcript.json  12,000
+r400-keep/transcript.json  191
 r400-keep/transcript.txt  4,000
 r400-keep/walkthrough.html  77
 
 == Pictures/AgentEyes ==
-AGENTEYES_2026-11-19_183556_1920x1080.png  80,000
-AgentEyes_2026-11-20_183556_1920x1080.jpg  70,000
-AgentEyes_2026-11-22_183556_1280x720.png  150,000
-holiday-AgentEyes_2026-11-20_183556_1920x1080.png  90,000
+AGENTEYES_2026-11-19_190241_1920x1080.png  80,000
+AgentEyes_2026-11-20_190241_1920x1080.jpg  70,000
+AgentEyes_2026-11-22_190241_1280x720.png  150,000
+holiday-AgentEyes_2026-11-20_190241_1920x1080.png  90,000
 not-agenteyes-holiday.png  50,000
-subfolder/AgentEyes_2026-11-20_183556_1920x1080.png  60,000
+subfolder/AgentEyes_2026-11-20_190241_1920x1080.png  60,000
 
 == the protected folder ==
-AgentEyes_2026-10-19_183556_2560x1440.png  310,000
+AgentEyes_2026-10-19_190241_2560x1440.png  310,000

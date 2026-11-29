@@ -30,6 +30,40 @@ KEEPER = ("recording.mp4", "audio.wav")
 INPUTS = ("raw.mp4", "screen.mp4", "camera.mp4", "system.wav", "mic.wav")
 
 
+def has_usable_transcript(d: str, m: dict) -> bool:
+    """The product's own rule (HousekeepingPlan.HasUsableTranscript / IsUsableTranscriptJson, PR
+    #245): the manifest names a transcript, it is on disk, it is more than 0 bytes, and it
+    deserializes to segments with non-blank text. Anything weaker is not a transcript the
+    housekeeper will expire a recording down to."""
+    named = m.get("Transcript")
+    if not named:
+        return False
+    path = os.path.join(d, named)
+    if not os.path.isfile(path) or os.path.getsize(path) == 0:
+        return False
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            segments = json.load(f)
+    except Exception:                                # noqa: BLE001 - unreadable is not usable
+        return False
+    return isinstance(segments, list) and any(
+        isinstance(x, dict) and (x.get("Text") or "").strip() for x in segments)
+
+
+def has_audio_to_transcribe(m: dict) -> bool:
+    """The product's own rule (HousekeepingPlan.HasAudioToTranscribe, PR #245). False for a native
+    screen recording with no microphone and no audio file: nothing to transcribe, ever. Those
+    recordings are the ones the transcript guard does NOT cover, so the large-file tier still takes
+    their video at 7 days and leaves a manifest and a thumbnail."""
+    mode = (m.get("Mode") or "").lower()
+    if mode == "shot":
+        return False
+    native_screen_video = (mode == "video" and not m.get("Imported")
+                           and (m.get("VideoFile") or "").lower() == "recording.mp4")
+    no_audio_source = not (m.get("Microphone") or "").strip() and not (m.get("AudioFile") or "").strip()
+    return not (native_screen_video and no_audio_source)
+
+
 def main() -> int:
     if not os.path.isdir(ROOT):
         print(f"no recordings root at {ROOT} - nothing to survey")
@@ -37,9 +71,10 @@ def main() -> int:
 
     now = datetime.datetime.now(datetime.timezone.utc)
     total = old = pinned = no_transcript = no_fallback = 0
-    doomed_bytes = 0
+    guarded = unguarded = 0
+    doomed_bytes = unguarded_bytes = 0
     whole_delete = 0
-    oldest = []
+    ages = []
 
     for name in sorted(os.listdir(ROOT)):
         d = os.path.join(ROOT, name)
@@ -51,7 +86,10 @@ def main() -> int:
             with open(manifest, encoding="utf-8-sig") as f:
                 m = json.load(f)
         except Exception as ex:                      # noqa: BLE001 - a bad manifest is a fact to report
-            print(f"  {name}: manifest unreadable ({ex})")
+            # Neither the name nor the exception's message: a message from open() carries the path,
+            # and this output is committed to a public repository. The position in the sorted listing
+            # is enough to find it on the machine.
+            print(f"  manifest {total} of the listing is unreadable ({type(ex).__name__})")
             continue
 
         created = (m.get("CreatedUtc") or "").replace("Z", "+00:00")
@@ -61,7 +99,8 @@ def main() -> int:
                 when = when.replace(tzinfo=datetime.timezone.utc)
             age = (now - when).days
         except ValueError:
-            print(f"  {name}: CreatedUtc is not a date, so it has no age")
+            print(f"  manifest {total} of the listing has a CreatedUtc that is not a date, so it has "
+                  "no age")
             continue
 
         if m.get("Keep"):
@@ -73,35 +112,52 @@ def main() -> int:
 
         transcript = m.get("Transcript")
         files = [f for f in os.listdir(d) if os.path.isfile(os.path.join(d, f))]
-        if not (transcript and os.path.exists(os.path.join(d, transcript))):
+        usable = has_usable_transcript(d, m)
+        if not usable:
             no_transcript += 1
             if "audio_16k.wav" not in files:
                 no_fallback += 1
+            # Which side of PR #245's line it falls on: kept whole, or still stripped at 7 days.
+            if has_audio_to_transcribe(m):
+                guarded += 1
+            else:
+                unguarded += 1
         if age >= DELETE_RECORDING_DAYS:
             whole_delete += 1
 
+        mine = 0
         for f in files:
             if f in KEEPER or f in INPUTS or f in m.get("OriginalFiles", []) or f.endswith(".ffmpeg.log"):
-                doomed_bytes += os.path.getsize(os.path.join(d, f))
+                mine += os.path.getsize(os.path.join(d, f))
         shots = os.path.join(d, "shots")
         if os.path.isdir(shots):
             for f in os.listdir(shots):
                 p = os.path.join(shots, f)
                 if f.startswith("frame_") and os.path.isfile(p):
-                    doomed_bytes += os.path.getsize(p)
-        oldest.append((age, name, transcript is not None))   # name stays local; never printed
+                    mine += os.path.getsize(p)
+        doomed_bytes += mine
+        if not usable and not has_audio_to_transcribe(m):
+            unguarded_bytes += mine
+        # The name is deliberately NOT carried into this list: a value that is never held cannot be
+        # printed by a later edit of the reporting code below.
+        ages.append((age, transcript is not None))
 
     print(f"recordings root                                 : {ROOT}")
     print(f"recordings with a manifest                      : {bucket(total)}")
     print(f"pinned (manifest Keep - never cleaned)          : {share(pinned, total)}")
     print(f"unpinned and >= {LARGE_FILE_DAYS} days old (large-file tier)    : {share(old, total)}")
-    print(f"  of those with NO transcript on disk           : {share(no_transcript, old)}")
+    print(f"  of those with NO usable transcript            : {share(no_transcript, old)}")
     print(f"  of those with no audio_16k.wav to redo it from: {share(no_fallback, old)}")
+    print()
+    print("of the ones with no usable transcript, which side of PR #245's guard they fall on:")
+    print(f"  kept whole (there is audio to transcribe)     : {share(guarded, no_transcript)}")
+    print(f"  STILL stripped at 7 days (no audio, ever)     : {share(unguarded, no_transcript)}")
+    print(f"  size of the files that would still be taken   : {size(unguarded_bytes)}")
     print(f"unpinned and >= {DELETE_RECORDING_DAYS} days old (whole-recording tier): {share(whole_delete, total)}")
-    print(f"size of the files the large-file tier would take : {size(doomed_bytes)}")
-    print(f"oldest recording in the large-file set          : {max((a for a, _, _ in oldest), default=0)} days")
+    print(f"size of the files the tier would take before #245: {size(doomed_bytes)}")
+    print(f"oldest recording in the large-file set          : {max((a for a, _ in ages), default=0)} days")
     print(f"any of them naming a transcript in the manifest : "
-          f"{'yes' if any(named for _, _, named in oldest) else 'no'}")
+          f"{'yes' if any(named for _, named in ages) else 'no'}")
     print()
     print("No recording name, exact count or exact byte total is printed: see the note at the top of")
     print("this script. The proportions above are what the finding rests on.")
