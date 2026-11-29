@@ -63,6 +63,7 @@ namespace AgentEyes.Headless
             }
             catch (HttpListenerException ex)
             {
+                _startFailed = true;   // the runtime has closed the listener; see Dispose
                 Log.Error($"[HeadlessControlServer] Start FAILED: {Url}", ex);
                 throw new UsageException(
                     $"the Control API could not listen on {Url} ({ex.Message}). Another AgentEyes (or another "
@@ -531,13 +532,35 @@ namespace AgentEyes.Headless
             }
         }
 
+        /// <summary>
+        /// Releases the port exactly once and never binds it again (issue #174).
+        ///
+        /// The managed HttpListener (Linux and macOS) re-binds the port inside Close() for every prefix it does
+        /// not find in its live endpoint table. Stop() takes the prefix out of that table, so the old Dispose -
+        /// Stop() then Close() - bound the port a SECOND time just after releasing it, and threw "Address
+        /// already in use" if anything had taken it in between (the intermittent CI failure, run 43912705840). A
+        /// listener that never started has no table entry either, so its Close() binds the port too. And after
+        /// a FAILED Start() - another AgentEyes holds the port - Stop() throws ObjectDisposedException yet still
+        /// leaves the listener in a state where the Close() that follows re-binds, so `agenteyes serve` reported
+        /// that raw "Address already in use" instead of Start()'s explanation of what to do.
+        ///
+        /// So there is no Stop(): clear the prefixes (which removes a live one through the normal path and binds
+        /// nothing), then Close() once. After a failed Start() the runtime has already closed the listener - its
+        /// prefixes throw ObjectDisposedException - and Close() alone binds nothing. Each shape is measured on
+        /// Linux and Windows in docs/cencon/proof/flaky-174/.
+        /// </summary>
         public void Dispose()
         {
-            Log.Info("[HeadlessControlServer] Dispose");
+            Log.Info($"[HeadlessControlServer] Dispose: {Url} startFailed={_startFailed}");
+            if (_disposed) return;
+            _disposed = true;
             _running = false;
-            try { _listener.Stop(); }
-            catch (ObjectDisposedException) { }
+            if (!_startFailed) _listener.Prefixes.Clear();
             _listener.Close();
+            Log.Info($"[HeadlessControlServer] Dispose: released {Url}");
         }
+
+        private bool _disposed;
+        private bool _startFailed;
     }
 }

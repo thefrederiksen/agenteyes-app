@@ -5,6 +5,7 @@ using System.Text.Json;
 using AgentEyes.AlwaysOn;
 using AgentEyes.App;
 using Xunit;
+using AgentEyes.Tests.Shared;
 
 namespace AgentEyes.Tests
 {
@@ -337,12 +338,11 @@ namespace AgentEyes.Tests
                 () => DateTime.UtcNow, ownTimer: false);
             var svc = new RecordingService();
             using var ao = new AlwaysOnController(svc, cfg, engine);
-            int port = FreePort();
-            using var server = new RestServer(svc, port) { AlwaysOn = ao };
-            server.Start();
+            using var server = TestPorts.StartOnFreePort(p => { var s = new RestServer(svc, p) { AlwaysOn = ao }; s.Start(); return s; });
+            string url = server.Url;
             using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(10) };
 
-            string body = await http.GetStringAsync($"http://127.0.0.1:{port}/always-on");
+            string body = await http.GetStringAsync($"{url}always-on");
 
             using var doc = JsonDocument.Parse(body);
             var settings = doc.RootElement.GetProperty("settings");
@@ -355,15 +355,6 @@ namespace AgentEyes.Tests
             Assert.DoesNotContain("afterMinutes", body);
             Assert.DoesNotContain("beforeMinutes", body);
             Assert.DoesNotContain("KeepAfterMinutes", body);
-        }
-
-        private static int FreePort()
-        {
-            var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-            listener.Start();
-            int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
-            listener.Stop();
-            return port;
         }
 
         // ---- the tray --------------------------------------------------------------------------------

@@ -39,6 +39,10 @@
     <Compile Include="..\Shared\DesktopAppQuitTests.cs" Link="Shared\DesktopAppQuitTests.cs" />
     <!-- Issue #118: the macOS bundle's committed inputs (Info.plist, AgentEyes.icns) and the app name. -->
     <Compile Include="..\Shared\MacBundleTests.cs" Link="Shared\MacBundleTests.cs" />
+    <!-- Issue #174: the product-port tripwire and source rule run in this suite too (it drives ControlClient, whose default is 7882). -->
+    <Compile Include="..\Shared\TestPorts.cs" Link="Shared\TestPorts.cs" />
+    <Compile Include="..\Shared\ProductPortGuard.cs" Link="Shared\ProductPortGuard.cs" />
+    <Compile Include="..\Shared\ProductPortGuardTests.cs" Link="Shared\ProductPortGuardTests.cs" />
   </ItemGroup>
 
 </Project>

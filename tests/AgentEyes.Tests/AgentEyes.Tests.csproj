@@ -87,6 +87,11 @@
     <Compile Include="../Shared/SessionRemedyGuardTests.cs" Link="Shared/SessionRemedyGuardTests.cs" />
     <!-- Issue #243: the large-file age keeps a recording's video until it has a transcript (planner + runner, platform-neutral). -->
     <Compile Include="../Shared/HousekeepingTranscriptGuardTests.cs" Link="Shared/HousekeepingTranscriptGuardTests.cs" />
+    <!-- Issue #174: test ports come from the OS through one allocator, and no test may bind or connect to 7882. -->
+    <Compile Include="../Shared/TestPorts.cs" Link="Shared/TestPorts.cs" />
+    <Compile Include="../Shared/ProductPortGuard.cs" Link="Shared/ProductPortGuard.cs" />
+    <Compile Include="../Shared/ProductPortGuardTests.cs" Link="Shared/ProductPortGuardTests.cs" />
+    <Compile Include="../Shared/HeadlessControlServerDisposeTests.cs" Link="Shared/HeadlessControlServerDisposeTests.cs" />
   </ItemGroup>
 
 </Project>
