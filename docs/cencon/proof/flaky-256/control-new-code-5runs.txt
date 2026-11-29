@@ -1,0 +1,14 @@
+reader pid 74440 reading <repo>\plugins\qa-walk-companion\plugin.json
+run 1 of 5 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 3 s - AgentEyes.Tests.dll (net8.0)
+run 2 of 5 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 3 s - AgentEyes.Tests.dll (net8.0)
+run 3 of 5 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 3 s - AgentEyes.Tests.dll (net8.0)
+run 4 of 5 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 3 s - AgentEyes.Tests.dll (net8.0)
+run 5 of 5 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 2 s - AgentEyes.Tests.dll (net8.0)
+READER: reads=221692 violations=0 first=
+TEST RUNS FAILED: 0 of 5
+RESULT: no sharing violation on the repository plugin.json

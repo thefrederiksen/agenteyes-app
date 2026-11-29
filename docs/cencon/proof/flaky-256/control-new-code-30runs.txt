@@ -1,0 +1,64 @@
+reader pid 56472 reading <repo>\plugins\qa-walk-companion\plugin.json
+run 1 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 2 s - AgentEyes.Tests.dll (net8.0)
+run 2 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 2 s - AgentEyes.Tests.dll (net8.0)
+run 3 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 2 s - AgentEyes.Tests.dll (net8.0)
+run 4 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 3 s - AgentEyes.Tests.dll (net8.0)
+run 5 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 3 s - AgentEyes.Tests.dll (net8.0)
+run 6 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 2 s - AgentEyes.Tests.dll (net8.0)
+run 7 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 2 s - AgentEyes.Tests.dll (net8.0)
+run 8 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 2 s - AgentEyes.Tests.dll (net8.0)
+run 9 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 2 s - AgentEyes.Tests.dll (net8.0)
+run 10 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 2 s - AgentEyes.Tests.dll (net8.0)
+run 11 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 3 s - AgentEyes.Tests.dll (net8.0)
+run 12 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 2 s - AgentEyes.Tests.dll (net8.0)
+run 13 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 3 s - AgentEyes.Tests.dll (net8.0)
+run 14 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 3 s - AgentEyes.Tests.dll (net8.0)
+run 15 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 3 s - AgentEyes.Tests.dll (net8.0)
+run 16 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 3 s - AgentEyes.Tests.dll (net8.0)
+run 17 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 3 s - AgentEyes.Tests.dll (net8.0)
+run 18 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 3 s - AgentEyes.Tests.dll (net8.0)
+run 19 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 3 s - AgentEyes.Tests.dll (net8.0)
+run 20 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 3 s - AgentEyes.Tests.dll (net8.0)
+run 21 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 3 s - AgentEyes.Tests.dll (net8.0)
+run 22 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 3 s - AgentEyes.Tests.dll (net8.0)
+run 23 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 3 s - AgentEyes.Tests.dll (net8.0)
+run 24 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 3 s - AgentEyes.Tests.dll (net8.0)
+run 25 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 2 s - AgentEyes.Tests.dll (net8.0)
+run 26 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 2 s - AgentEyes.Tests.dll (net8.0)
+run 27 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 2 s - AgentEyes.Tests.dll (net8.0)
+run 28 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 3 s - AgentEyes.Tests.dll (net8.0)
+run 29 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 2 s - AgentEyes.Tests.dll (net8.0)
+run 30 of 30 : dotnet test --filter PluginRegistryChannelTests
+  Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 3 s - AgentEyes.Tests.dll (net8.0)
+READER: reads=1276293 violations=0 first=
+TEST RUNS FAILED: 0 of 30
+RESULT: no sharing violation on the repository plugin.json
