@@ -296,6 +296,9 @@ namespace AgentEyes.Tests
 
             stalled.Set();
             tap.Dispose();
+            // Dispose's join is bounded, so it may return with the publisher still running; the test
+            // does not end until it has ended, or teardown races its last removal (issue #251).
+            Assert.True(tap.WaitForPublisherToEnd(10000), "the released publisher never ended");
         }
 
         /// <summary>
@@ -338,6 +341,9 @@ namespace AgentEyes.Tests
 
             stalled.Set();
             tap.Dispose();
+            // As above: the test does not end while the publisher it released is still running, or
+            // teardown races its last removal (issue #251).
+            Assert.True(tap.WaitForPublisherToEnd(10000), "the released publisher never ended");
         }
 
         /// <summary>
@@ -528,6 +534,10 @@ namespace AgentEyes.Tests
                 + "measured nothing.");
             Assert.True(File.Exists(FramePath), "no frame was ever published, so there is nothing "
                 + "whose survival could show that the stopping thread left the path alone");
+            // Every frame is offered before Dispose, so no late offer can slip in behind it and be
+            // published after the publisher is released (that would put a frame back on disk after
+            // the removal this test checks for below).
+            Assert.True(tap.WaitForDrain(5000), "the pump did not reach the end of its stream");
 
             var clock = Stopwatch.StartNew();
             tap.Dispose();
@@ -545,7 +555,22 @@ namespace AgentEyes.Tests
                 + "the stop path followed it in. On a preview directory that is a reparse point onto "
                 + "an unavailable share, that delete never returns and Stop never returns with it.");
 
+            // Let the filesystem answer again, and WAIT FOR THE PUBLISHER TO FINISH before this test
+            // ends (issue #251). Dispose returned while the publisher was wedged - correctly - so the
+            // removal it asked for is still owed, and the publisher performs it the moment it is let
+            // go. Ending here without waiting raced that removal against this class's teardown, which
+            // deletes the same directory: two deletes of screen.jpg at once, and Windows answers the
+            // loser with "Access to the path 'screen.jpg' is denied".
             stalled.Set();
+            Assert.True(tap.WaitForPublisherToEnd(10000),
+                "The publisher did not end after its stalled write was released, so the removal "
+                + "Dispose asked for is still running and this test cannot hand a quiet directory to "
+                + "teardown.");
+
+            // And the promise the wedge put off is kept: once the path answers, the publisher itself
+            // removes the frame it could not remove while stuck.
+            Assert.False(File.Exists(FramePath),
+                "A publisher released after Dispose ended without removing the published frame.");
         }
 
         /// <summary>

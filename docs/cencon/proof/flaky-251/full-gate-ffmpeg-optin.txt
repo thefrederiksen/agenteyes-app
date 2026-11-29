@@ -1,0 +1,11 @@
+Test run for D:\ReposFred\agenteyes-flaky-251-previewtap-dispose\tests\AgentEyes.Tests.DesktopApp\bin\x64\Release\net8.0-windows10.0.19041.0\AgentEyes.Tests.DesktopApp.dll (.NETCoreApp,Version=v8.0)
+Test run for D:\ReposFred\agenteyes-flaky-251-previewtap-dispose\tests\AgentEyes.Tests\bin\x64\Release\net8.0-windows10.0.19041.0\AgentEyes.Tests.dll (.NETCoreApp,Version=v8.0)
+A total of 1 test files matched the specified pattern.A total of 1 test files matched the specified pattern.
+
+
+Passed!  - Failed:     0, Passed:    23, Skipped:     0, Total:    23, Duration: 182 ms - AgentEyes.Tests.DesktopApp.dll (net8.0)
+[xUnit.net 00:00:38.87]     AgentEyes.Tests.ProcessIdentityTests.PackageCli_SandboxedProberLiveWriter_DeclinesUndeterminedAndKeepsTheClaim [SKIP]
+  Skipped AgentEyes.Tests.ProcessIdentityTests.PackageCli_SandboxedProberLiveWriter_DeclinesUndeterminedAndKeepsTheClaim [1 ms]
+
+Passed!  - Failed:     0, Passed:  2746, Skipped:     1, Total:  2747, Duration: 39 s - AgentEyes.Tests.dll (net8.0)
+

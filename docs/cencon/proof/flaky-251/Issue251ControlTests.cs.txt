@@ -1,0 +1,91 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using AgentEyes.Preview;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace AgentEyes.Tests
+{
+    /// <summary>
+    /// TEMPORARY positive control for issue #251 - not part of the suite; kept in the proof folder.
+    /// Runs the body of Dispose_WhileThePublisherIsWedged many times in parallel, each trial in its
+    /// own directory, and then performs exactly what the class teardown does. OLD shape: the test
+    /// ends right after stalled.Set(). NEW shape: it waits for the publisher to end first.
+    /// </summary>
+    public class Issue251ControlTests
+    {
+        private readonly ITestOutputHelper _out;
+        public Issue251ControlTests(ITestOutputHelper output) => _out = output;
+
+        private static byte[] Frame(byte marker)
+        {
+            var f = new List<byte> { 0xFF, 0xD8, 0xFF, 0xE0 };
+            for (int i = 0; i < 8; i++) f.Add(marker);
+            f.Add(0xFF);
+            f.Add(0xD9);
+            return f.ToArray();
+        }
+
+        private static string Trial(bool waitForPublisher)
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "agenteyes-251-control", Guid.NewGuid().ToString("N"));
+            string framePath = Path.Combine(dir, "screen.jpg");
+            using var stalled = new ManualResetEventSlim(false);
+            int writesEntered = 0;
+
+            var tap = PreviewTap.TryCreateAt("screen", framePath, frame =>
+            {
+                File.WriteAllBytes(framePath, frame);
+                Interlocked.Increment(ref writesEntered);
+                stalled.Wait(TimeSpan.FromSeconds(30));
+            })!;
+            tap.Publishing = true;
+            tap.Pump(new MemoryStream(Frame(0x11).Concat(Frame(0x22)).ToArray()));
+            while (Volatile.Read(ref writesEntered) < 1) Thread.Sleep(5);
+            tap.WaitForDrain(5000);
+            tap.Dispose();   // returns after the 3 s bounded join, publisher still wedged
+
+            stalled.Set();
+            bool alive = !tap.WaitForPublisherToEnd(0);
+            if (waitForPublisher && !tap.WaitForPublisherToEnd(10000)) return "PUBLISHER-DID-NOT-END";
+
+            // Exactly the class teardown.
+            try
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+                return alive ? "ok (publisher was still alive at teardown)" : "ok";
+            }
+            catch (Exception ex)
+            {
+                return ex.GetType().Name + ": " + ex.Message;
+            }
+        }
+
+        private void RunTrials(bool waitForPublisher, int rounds, int parallel)
+        {
+            var results = new List<string>();
+            for (int r = 0; r < rounds; r++)
+            {
+                var batch = new string[parallel];
+                var threads = Enumerable.Range(0, parallel).Select(i => new Thread(() => batch[i] = Trial(waitForPublisher))).ToList();
+                threads.ForEach(t => t.Start());
+                threads.ForEach(t => t.Join());
+                results.AddRange(batch);
+            }
+            foreach (var g in results.GroupBy(x => x).OrderByDescending(g => g.Count()))
+                _out.WriteLine($"{g.Count(),5}  {g.Key}");
+            _out.WriteLine($"TOTAL {results.Count} trials, teardown exceptions: {results.Count(x => !x.StartsWith("ok"))}");
+            if (waitForPublisher)
+                Assert.Equal(0, results.Count(x => !x.StartsWith("ok")));
+        }
+
+        [Fact]
+        public void Control_OldShape_TestEndsRightAfterRelease() => RunTrials(false, 10, 40);
+
+        [Fact]
+        public void Control_NewShape_TestWaitsForThePublisher() => RunTrials(true, 10, 40);
+    }
+}
