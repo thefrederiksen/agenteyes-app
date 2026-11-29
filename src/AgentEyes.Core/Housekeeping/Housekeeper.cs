@@ -33,12 +33,19 @@ namespace AgentEyes.Housekeeping
         /// <param name="shouldYield">Asked before every step; true stops the pass. This is how the
         /// capture-epoch guard reaches in without this class knowing anything about capture.</param>
         /// <param name="nowUtc">The clock, injectable so age boundaries are testable.</param>
+        /// <param name="beforeDeleteRecordingValidates">TEST SEAM (issue #235, Review Gate on PR #236):
+        /// runs between the plan and the final validation of a whole-recording delete, with the
+        /// directory, so a test can change a safety signal (Keep, a pending mux, a live capture) in
+        /// exactly the window the review named. It belongs to THIS pass only (issue #250): it was a
+        /// process-wide static, and a seam one test set fired inside another test's concurrent pass.
+        /// Production passes null.</param>
         public static HousekeepingReport Run(
             string root,
             HousekeepingSettings settings,
             string trigger,
             Func<bool> shouldYield,
-            DateTime nowUtc)
+            DateTime nowUtc,
+            Action<string>? beforeDeleteRecordingValidates = null)
         {
             var report = new HousekeepingReport
             {
@@ -136,7 +143,7 @@ namespace AgentEyes.Housekeeping
 
                     recordingReport.Steps.Add(settings.ReportOnly
                         ? Planned(step)
-                        : Apply(one.Path, step, settings, nowUtc));
+                        : Apply(one.Path, step, settings, nowUtc, beforeDeleteRecordingValidates));
                 }
 
                 if (recordingReport.Steps.Count > 0 || skip is not null) report.Recordings.Add(recordingReport);
@@ -178,7 +185,9 @@ namespace AgentEyes.Housekeeping
         };
 
         /// <summary>Carry one step out. Every failure is caught and recorded; none is fatal to the pass.</summary>
-        private static HousekeepingStepReport Apply(string dir, HousekeepingStep step, HousekeepingSettings settings, DateTime nowUtc)
+        private static HousekeepingStepReport Apply(
+            string dir, HousekeepingStep step, HousekeepingSettings settings, DateTime nowUtc,
+            Action<string>? beforeDeleteRecordingValidates)
         {
             var result = new HousekeepingStepReport
             {
@@ -212,7 +221,7 @@ namespace AgentEyes.Housekeeping
                         break;
 
                     case HousekeepingKind.DeleteRecording:
-                        ApplyDeleteRecording(dir, step, settings, nowUtc, result);
+                        ApplyDeleteRecording(dir, step, settings, nowUtc, result, beforeDeleteRecordingValidates);
                         // On success the folder - manifest included - is gone, so there is nowhere to
                         // record it; the report and the log are the record. A refusal is recorded.
                         if (result.Outcome == "done") return result;
@@ -321,13 +330,6 @@ namespace AgentEyes.Housekeeping
         }
 
         /// <summary>
-        /// TEST SEAM (issue #235, Review Gate on PR #236): runs between the plan and the final
-        /// validation of a whole-recording delete, with the directory, so a test can change a safety
-        /// signal (Keep, a pending mux, a live capture) in exactly the window the review named.
-        /// </summary>
-        internal static Action<string>? BeforeDeleteRecordingValidates;
-
-        /// <summary>
         /// Delete a whole recording folder (issue #235).
         ///
         /// The plan was made from a snapshot taken at the start of the pass, and a pass can run for a
@@ -343,7 +345,8 @@ namespace AgentEyes.Housekeeping
         /// Any doubt refuses; the recording is still there for the next pass.
         /// </summary>
         private static void ApplyDeleteRecording(
-            string dir, HousekeepingStep step, HousekeepingSettings settings, DateTime nowUtc, HousekeepingStepReport result)
+            string dir, HousekeepingStep step, HousekeepingSettings settings, DateTime nowUtc, HousekeepingStepReport result,
+            Action<string>? beforeDeleteRecordingValidates)
         {
             void Refuse(string why)
             {
@@ -352,7 +355,8 @@ namespace AgentEyes.Housekeeping
                 Log.Warn($"[Housekeeper] refusing to delete the whole recording {dir}: {why}");
             }
 
-            BeforeDeleteRecordingValidates?.Invoke(dir);
+            // The caller's own seam, never a process-wide one (issue #250). Null in production.
+            beforeDeleteRecordingValidates?.Invoke(dir);
 
             if (!RecordingWorkset.TryClaim(dir, RecordingWorkKind.FullPipeline, "housekeeping: delete the whole recording", out var ticket))
             {

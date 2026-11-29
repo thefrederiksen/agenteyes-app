@@ -546,12 +546,8 @@ namespace AgentEyes.Tests
             return Fabricate(root, "r400", 400);
         }
 
-        private HousekeepingReport RunWithSeam(string root, Action<string> seam)
-        {
-            Housekeeper.BeforeDeleteRecordingValidates = seam;
-            try { return Housekeeper.Run(root, new HousekeepingSettings(), "test", () => false, Now); }
-            finally { Housekeeper.BeforeDeleteRecordingValidates = null; }
-        }
+        private HousekeepingReport RunWithSeam(string root, Action<string> seam) =>
+            Housekeeper.Run(root, new HousekeepingSettings(), "test", () => false, Now, beforeDeleteRecordingValidates: seam);
 
         [Fact]
         public void Run_DeleteRecording_MarkedKeepAfterPlanning_IsRefused()
@@ -610,6 +606,66 @@ namespace AgentEyes.Tests
             {
                 RecordingWorkset.Release(ticket);
             }
+        }
+
+        /// <summary>
+        /// Issue #250: the seam belongs to the pass it was handed to. It used to be a process-wide
+        /// static, so while one of the tests above held it, a whole-recording delete in ANOTHER test
+        /// class running in parallel (HousekeepingTranscriptGuardTests) went through it, was marked
+        /// Keep, and was refused - an intermittent red on Windows CI (run 46203293885).
+        ///
+        /// This forces that interleaving instead of hoping for it: pass A is parked INSIDE its seam
+        /// (so the seam is unambiguously "set") while the very test that flaked runs to completion on
+        /// this thread. The seam marks Keep on any directory it is given, exactly like the offending
+        /// seams; if it fires for the other pass, that pass's recording survives and the guard test
+        /// fails. The waits are deadlock guards only - every step is ordered by an event.
+        /// </summary>
+        [Fact]
+        public void Run_DeleteRecording_SeamOnOnePass_IsNotInvokedByAConcurrentPass()
+        {
+            string dirA = FabricateOld(out string rootA);
+            var foreign = new List<string>();
+            using var parked = new System.Threading.ManualResetEventSlim(false);
+            using var release = new System.Threading.ManualResetEventSlim(false);
+
+            void Seam(string d)
+            {
+                ManifestStore.Update(d, m => m.Keep = true);
+                if (!string.Equals(d, dirA, StringComparison.OrdinalIgnoreCase))
+                {
+                    lock (foreign) foreign.Add(d);
+                    return;
+                }
+                parked.Set();
+                Assert.True(release.Wait(TimeSpan.FromSeconds(60)), "pass A was never released");
+            }
+
+            var passA = System.Threading.Tasks.Task.Factory.StartNew(
+                () => Housekeeper.Run(rootA, new HousekeepingSettings(), "test", () => false, Now, beforeDeleteRecordingValidates: Seam),
+                System.Threading.Tasks.TaskCreationOptions.LongRunning);
+
+            Exception? guardFailure = null;
+            try
+            {
+                Assert.True(parked.Wait(TimeSpan.FromSeconds(60)), "pass A never reached its seam");
+
+                // Pass B: the test that flaked, unchanged, while pass A's seam is live.
+                using var guard = new HousekeepingTranscriptGuardTests();
+                try { guard.Run_AudioNoTranscript_366Days_DeletedWhole(); }
+                catch (Exception ex) { guardFailure = ex; }
+            }
+            finally
+            {
+                release.Set();
+            }
+
+            var reportA = passA.GetAwaiter().GetResult();
+
+            Assert.Null(guardFailure);
+            Assert.Empty(foreign);
+            // The seam DID run in its own pass: it marked A's recording Keep, and A refused it.
+            Assert.True(Directory.Exists(dirA));
+            Assert.Contains(reportA.Recordings.Single().Steps, s => s.Outcome == "refused" && s.Error!.Contains("Keep"));
         }
 
         [Fact]
