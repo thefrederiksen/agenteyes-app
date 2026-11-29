@@ -1,0 +1,74 @@
+// POSITIVE CONTROL for issue #250, compiled ONLY against the OLD code (origin/main 1043af7), where
+// Housekeeper.BeforeDeleteRecordingValidates is a process-wide static. It is the same harness as
+// StorageSettingsTests.Run_DeleteRecording_SeamOnOnePass_IsNotInvokedByAConcurrentPass on the new
+// code; the one difference is how pass A is given its seam (the static, the only way the old code
+// offers). Kept here as text so it is never compiled into the suite.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using AgentEyes;
+using AgentEyes.Housekeeping;
+using Xunit;
+
+namespace AgentEyes.Tests
+{
+    public sealed class Flaky250OldCodeControl : IDisposable
+    {
+        private static readonly DateTime Now = new(2026, 11, 28, 12, 0, 0, DateTimeKind.Utc);
+        private readonly string _root = Path.Combine(Path.GetTempPath(), "agenteyes-250-control-" + Guid.NewGuid().ToString("N"));
+
+        public void Dispose() { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }
+
+        [Fact]
+        public void OldCode_StaticSeamHeldByPassA_FiresInsideTheGuardTest()
+        {
+            string dirA = Path.Combine(_root, "r400");
+            Directory.CreateDirectory(dirA);
+            File.WriteAllBytes(Path.Combine(dirA, "recording.mp4"), new byte[1000]);
+            ManifestStore.Replace(dirA, new Manifest { Mode = "video", VideoFile = "recording.mp4",
+                CreatedUtc = Now.AddDays(-400).ToString("o"), Files = new List<string> { "recording.mp4" } });
+
+            var foreign = new List<string>();
+            using var parked = new System.Threading.ManualResetEventSlim(false);
+            using var release = new System.Threading.ManualResetEventSlim(false);
+
+            void Seam(string d)
+            {
+                ManifestStore.Update(d, m => m.Keep = true);
+                if (!string.Equals(d, dirA, StringComparison.OrdinalIgnoreCase))
+                {
+                    lock (foreign) foreign.Add(d);
+                    return;
+                }
+                parked.Set();
+                Assert.True(release.Wait(TimeSpan.FromSeconds(60)), "pass A was never released");
+            }
+
+            Housekeeper.BeforeDeleteRecordingValidates = Seam;   // the old, process-wide seam
+            var passA = System.Threading.Tasks.Task.Factory.StartNew(
+                () => Housekeeper.Run(_root, new HousekeepingSettings(), "test", () => false, Now),
+                System.Threading.Tasks.TaskCreationOptions.LongRunning);
+
+            Exception? guardFailure = null;
+            try
+            {
+                Assert.True(parked.Wait(TimeSpan.FromSeconds(60)), "pass A never reached its seam");
+                using var guard = new HousekeepingTranscriptGuardTests();
+                try { guard.Run_AudioNoTranscript_366Days_DeletedWhole(); }
+                catch (Exception ex) { guardFailure = ex; }
+            }
+            finally
+            {
+                release.Set();
+            }
+            passA.GetAwaiter().GetResult();
+            Housekeeper.BeforeDeleteRecordingValidates = null;
+
+            Console.WriteLine("CONTROL foreign seam calls: " + foreign.Count + " -> " + string.Join(", ", foreign));
+            Console.WriteLine("CONTROL guard test outcome: " + (guardFailure is null ? "PASSED" : "FAILED: " + guardFailure.GetType().Name + ": " + guardFailure.Message.Replace("\r", " ").Replace("\n", " ")));
+            Assert.Null(guardFailure);
+            Assert.Empty(foreign);
+        }
+    }
+}
