@@ -241,11 +241,11 @@ namespace AgentEyes.Tests
 
             // Run on a worker and wait a bounded time, so that a guard which does NOT fire fails this
             // test by name instead of hanging the whole suite.
-            var run = System.Threading.Tasks.Task.Run(() => Ffmpeg.RunWatched(new[]
+            // Its own thread, not Task.Run (#189): see OwnThread.
+            var (finished, error) = OwnThread.Run(() => Ffmpeg.RunWatched(new[]
             {
                 "-y", "-i", input, "-af", "speechnorm=e=4:p=0.95", "-c:a", "pcm_f32le", output,
-            }, "test stall", limit));
-            bool finished = ((System.IAsyncResult)run).AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(60));
+            }, "test stall", limit), TimeSpan.FromSeconds(60), "test stall");
             sw.Stop();
             if (!finished)
             {
@@ -254,7 +254,7 @@ namespace AgentEyes.Tests
                 foreach (string line in owned.KillOwned()) _out.WriteLine("failure path: " + line);
             }
             Assert.True(finished, "RunWatched was still running after 60 s - the stall guard did not fire");
-            var ex = Assert.IsType<UsageException>(run.Exception?.InnerException);
+            var ex = Assert.IsType<UsageException>(error);
             string msg = ex.Message;   // quoted whole in every failure below - xunit truncates otherwise
 
             Assert.True(msg.Contains("ffmpeg stalled during test stall") && msg.Contains("limit 10s")
@@ -378,28 +378,112 @@ namespace AgentEyes.Tests
             // first 28 s are trimmed away, so ffmpeg writes no output for 28 s and then finishes ON
             // ITS OWN at ~30 s: with the watchdog (5 s bound) the stage fails at ~6 s; without it the
             // stage SUCCEEDS at ~30 s and this test fails by name - and nothing is left running.
+            //
+            // Issue #248: the bound is asserted on the WATCHDOG'S OWN account of what it saw, never
+            // on the runner's wall clock. The old Task.Run + Stopwatch version measured 39.5 s on the
+            // Windows CI runner because the clock also counted the time its Task.Run waited for a
+            // starved pool thread (#189), which says nothing about the watchdog.
             string output = Path.Combine(_root, "frozen.wav");
-            var sw = Stopwatch.StartNew();
-            var run = System.Threading.Tasks.Task.Run(() =>
+            string msg = RunFrozenStage(output, pollOverride: null);
+
+            // Issue #248 review: the watchdog's own account must be near its limit, not merely over
+            // it. A check that slipped from ~5 s to 27 s would still stop a 28 s fixture in time.
+            _out.WriteLine("watchdog report: " + msg);
+            string? breach = StallReportBreach(msg, TimeSpan.FromSeconds(5));
+            Assert.True(breach == null, breach);
+            Assert.False(File.Exists(output), "the stalled stage left its partial output behind");
+        }
+
+        [Theory]
+        [InlineData("5.0", false)]   // at the limit: IsStalled is "> limit", so 5.0 is the earliest possible report
+        [InlineData("5.4", false)]   // a prompt check: within one 500 ms poll
+        [InlineData("6.5", false)]   // the ceiling itself
+        [InlineData("4.9", true)]    // early: under the limit
+        [InlineData("6.6", true)]    // late: over limit + poll + progress period
+        [InlineData("27.0", true)]   // the #248 review's case: passed the previous version of this test
+        public void StallReportBreach_FrozenFigure_IsJudgedAgainstLimitPlusPollPlusProgress(string frozen, bool breached)
+        {
+            string msg = $"ffmpeg stalled during x: output stopped advancing before any output for {frozen}s (limit 5s) after 9s - process killed";
+
+            string? breach = StallReportBreach(msg, TimeSpan.FromSeconds(5));
+
+            Assert.True((breach != null) == breached, $"frozen {frozen}s: expected breached={breached}, got: {breach ?? "(within bound)"}");
+        }
+
+        [Fact]
+        public void StallReportBreach_MessageWithoutAFrozenFigure_IsABreach()
+        {
+            Assert.NotNull(StallReportBreach("ffmpeg stalled during x: output stopped advancing for 5s (limit 5s)", TimeSpan.FromSeconds(5)));
+        }
+
+        [FfmpegOptInFact]
+        public void StallReportBreach_CheckDeliberatelyLate_IsCaught()
+        {
+            // The positive control for the bound above (#248 review): the same frozen stage with the
+            // watchdog's poll forced from 500 ms to 20 s. It still stalls - but ~15 s late, and the
+            // same bound check that the real test must pass has to reject it.
+            string output = Path.Combine(_root, "frozen-late.wav");
+            string msg = RunFrozenStage(output, pollOverride: TimeSpan.FromSeconds(20));
+
+            string? breach = StallReportBreach(msg, TimeSpan.FromSeconds(5));
+            Assert.True(breach != null, "a stall reported with the check 20 s late passed the bound: " + msg);
+            _out.WriteLine("control rejected, as it must: " + breach);
+        }
+
+        /// <summary>
+        /// Run the product stage runner on a stage whose output is frozen for its first 28 s (read at
+        /// real time, -re), under a 5 s stall limit, and return the stall message. If the runner is
+        /// not watched the stage SUCCEEDS at ~30 s and this fails by name; nothing is left running,
+        /// so it needs no bounded wait and runs on the calling test's own thread.
+        /// </summary>
+        private static string RunFrozenStage(string output, TimeSpan? pollOverride)
+        {
+            UsageException? stalled = null;
+            Ffmpeg.PostProcessStallTimeoutOverride.Value = TimeSpan.FromSeconds(5);
+            Ffmpeg.WatchdogPollIntervalOverride.Value = pollOverride;
+            try
             {
-                Ffmpeg.PostProcessStallTimeoutOverride.Value = TimeSpan.FromSeconds(5);
                 AudioMix.RunStage(new[]
                 {
                     "-y", "-re", "-f", "lavfi", "-i", "sine=f=300:r=48000:d=30", "-af", "atrim=start=28", output,
                 }, output, "test frozen stage");
-            });
-            bool finished = ((System.IAsyncResult)run).AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(90));
-            sw.Stop();
-            Assert.True(finished, "RunStage was still running after 90 s");
-            Assert.True(run.Exception != null,
-                $"RunStage COMPLETED after {sw.Elapsed.TotalSeconds:F0}s on a stage whose output did not advance for 28 s - " +
-                "the product stage runner is not watched");
-            var ex = Assert.IsType<UsageException>(run.Exception!.InnerException);
-            string msg = ex.Message;
+            }
+            catch (UsageException ex) { stalled = ex; }
+            finally
+            {
+                Ffmpeg.PostProcessStallTimeoutOverride.Value = null;
+                Ffmpeg.WatchdogPollIntervalOverride.Value = null;
+            }
+
+            Assert.True(stalled != null,
+                "RunStage COMPLETED on a stage whose output did not advance for 28 s - the product stage runner is not watched");
+            string msg = stalled!.Message;
             Assert.True(msg.Contains("ffmpeg stalled during test frozen stage") && msg.Contains("limit 5s")
                         && msg.Contains("process killed"), "unexpected stall message: " + msg);
-            Assert.True(sw.Elapsed < TimeSpan.FromSeconds(25), $"took {sw.Elapsed.TotalSeconds:F1}s - not the 5 s bound");
-            Assert.False(File.Exists(output), "the stalled stage left its partial output behind");
+            return msg;
+        }
+
+        /// <summary>
+        /// Null if the watchdog's OWN account of a stall (its "frozen for" figure, not the runner's
+        /// clock - #248) is inside the bound; otherwise why not. The watchdog measures "frozen" from
+        /// the last progress observation and checks once per <see cref="Ffmpeg.WatchdogPollInterval"/>,
+        /// so a prompt check reports frozen in (limit, limit + one poll]. The bound adds one
+        /// <see cref="Ffmpeg.WatchdogProgressPeriod"/> of slack for a late wake-up of the polling thread:
+        /// 5 s + 0.5 s + 1 s = 6.5 s. Under it is early; over it is a late check.
+        /// </summary>
+        internal static string? StallReportBreach(string msg, TimeSpan limit)
+        {
+            var seen = System.Text.RegularExpressions.Regex.Match(msg, @"for (\d+\.\d)s \(limit (\d+)s\)");
+            if (!seen.Success) return "the stall message carries no 'frozen for N.Ns (limit Ns)' account: " + msg;
+            double frozenFor = double.Parse(seen.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+            double ceiling = (limit + Ffmpeg.WatchdogPollInterval + Ffmpeg.WatchdogProgressPeriod).TotalSeconds;
+            if (frozenFor < limit.TotalSeconds)
+                return $"the watchdog fired after {frozenFor:F1}s frozen, under its {limit.TotalSeconds:F0} s limit: " + msg;
+            if (frozenFor > ceiling)
+                return $"the watchdog reported {frozenFor:F1}s frozen against a {limit.TotalSeconds:F0} s limit - over the " +
+                       $"{ceiling:F1} s bound (limit + one {Ffmpeg.WatchdogPollInterval.TotalMilliseconds:F0} ms poll + one " +
+                       $"{Ffmpeg.WatchdogProgressPeriod.TotalSeconds:F0} s progress period), so the check was late: " + msg;
+            return null;
         }
 
         // ---- round two, D3: arnndn's own end-of-stream NaN frame ------------------------------
@@ -527,16 +611,16 @@ namespace AgentEyes.Tests
             var o = Defaults(model: null);
 
             var sw = Stopwatch.StartNew();
-            var run = System.Threading.Tasks.Task.Run(() =>
+            // Its own thread, not Task.Run (#189): see OwnThread.
+            var (finished, error) = OwnThread.Run(() =>
             {
                 Ffmpeg.PostProcessStallTimeoutOverride.Value = TimeSpan.FromSeconds(15);
                 AudioMix.ProcessVideoMic(raw, outMp4, o);
-            });
-            bool finished = ((System.IAsyncResult)run).AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(90));
+            }, TimeSpan.FromSeconds(90), "test ProcessVideoMic");
             sw.Stop();
             Assert.True(finished, "ProcessVideoMic was still running after 90 s");
-            Assert.True(run.Exception == null,
-                $"the default chain failed on finite NaN-free input ({FfmpegVersion()}): {run.Exception?.InnerException?.Message}");
+            Assert.True(error == null,
+                $"the default chain failed on finite NaN-free input ({FfmpegVersion()}): {error?.Message}");
             Assert.True(new FileInfo(outMp4).Length > 10_000, "no final media written");
             _out.WriteLine($"{FfmpegVersion()}: completed in {sw.Elapsed.TotalSeconds:F1}s");
         }

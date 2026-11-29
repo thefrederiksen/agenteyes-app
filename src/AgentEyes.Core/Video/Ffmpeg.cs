@@ -34,6 +34,24 @@ namespace AgentEyes.Video
         /// </summary>
         internal static readonly System.Threading.AsyncLocal<Action<Process>?> ChildStartedObserver = new();
 
+        /// <summary>
+        /// Issue #248: how often ffmpeg writes a progress block for the watchdog (-stats_period), and
+        /// how often the waiting thread asks the watchdog whether the run has stalled. Together they
+        /// bound how late a stall is reported: the output is frozen for at most the limit plus one
+        /// poll interval when a prompt check fires (the tests allow one progress period of slack on
+        /// top for a late wake-up).
+        /// </summary>
+        internal static readonly TimeSpan WatchdogProgressPeriod = TimeSpan.FromSeconds(1);
+        internal static readonly TimeSpan WatchdogPollInterval = TimeSpan.FromMilliseconds(500);
+
+        /// <summary>
+        /// Issue #248: a test-only override of <see cref="WatchdogPollInterval"/> for the current
+        /// async flow. Its one use is the control that proves the stall-timing test fails when the
+        /// check is deliberately late. AsyncLocal like <see cref="PostProcessStallTimeoutOverride"/>.
+        /// Production never sets it.
+        /// </summary>
+        internal static readonly System.Threading.AsyncLocal<TimeSpan?> WatchdogPollIntervalOverride = new();
+
         /// <summary>The stall bound a post-processing stage runs under right now.</summary>
         internal static TimeSpan CurrentPostProcessStallTimeout =>
             PostProcessStallTimeoutOverride.Value ?? PostProcessStallTimeout;
@@ -84,7 +102,7 @@ namespace AgentEyes.Video
                 psi.ArgumentList.Add("-progress");
                 psi.ArgumentList.Add("pipe:1");
                 psi.ArgumentList.Add("-stats_period");
-                psi.ArgumentList.Add("1");
+                psi.ArgumentList.Add(WatchdogProgressPeriod.TotalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture));
             }
             foreach (var a in args) psi.ArgumentList.Add(a);
 
@@ -96,14 +114,17 @@ namespace AgentEyes.Video
                 Log.Info($"ffmpeg [{label}]: pid {p.Id} reported to the test observer (issue #151)");
                 observer(p);
             }
+            // Issues #189/#248: stderr is drained on a dedicated thread, not with BeginErrorReadLine,
+            // whose Windows reads block a pool thread and make WaitForExit() wait on the pool (see
+            // ChildPipeReader). The lock is for the watchdog's failure message, read while it runs.
             var err = new StringBuilder();
-            p.ErrorDataReceived += (_, e) => { if (e.Data != null) err.AppendLine(e.Data); };
-            p.BeginErrorReadLine();
+            var stderr = ChildPipeReader.Start(p.StandardError, line => { lock (err) err.AppendLine(line); }, $"ffmpeg [{label}] stderr");
 
             if (stallTimeout == null)
             {
                 p.StandardOutput.ReadToEnd();
                 p.WaitForExit();
+                stderr.Join();
             }
             else
             {
@@ -114,7 +135,7 @@ namespace AgentEyes.Video
                 FfmpegChildRegistry.Register(p, label);
                 try
                 {
-                    WaitWatched(p, label, stallTimeout.Value, clock, err);
+                    WaitWatched(p, label, stallTimeout.Value, clock, err, stderr);
                 }
                 finally
                 {
@@ -135,14 +156,18 @@ namespace AgentEyes.Video
         /// Wait for <paramref name="p"/> while feeding its progress lines to a watchdog; on a stall,
         /// kill the whole process tree and throw. Never returns while ffmpeg is hung.
         /// </summary>
-        private static void WaitWatched(Process p, string label, TimeSpan stallTimeout, Stopwatch clock, StringBuilder err)
+        private static void WaitWatched(Process p, string label, TimeSpan stallTimeout, Stopwatch clock, StringBuilder err,
+                                        ChildPipeReader stderr)
         {
             var dog = new FfmpegProgressWatchdog(stallTimeout, clock.Elapsed);
             var gate = new object();
-            p.OutputDataReceived += (_, e) => { lock (gate) dog.Observe(e.Data, clock.Elapsed); };
-            p.BeginOutputReadLine();
+            // The progress feed on its own thread too (#189): a pool-hosted feed that gets no thread
+            // looks to the watchdog exactly like a frozen ffmpeg.
+            var progress = ChildPipeReader.Start(p.StandardOutput, line => { lock (gate) dog.Observe(line, clock.Elapsed); },
+                                                 $"ffmpeg [{label}] progress");
 
-            while (!p.WaitForExit(500))
+            int pollMs = (int)(WatchdogPollIntervalOverride.Value ?? WatchdogPollInterval).TotalMilliseconds;
+            while (!p.WaitForExit(pollMs))
             {
                 bool stalled;
                 double? outSec;
@@ -157,14 +182,20 @@ namespace AgentEyes.Video
 
                 string at = outSec == null ? "before any output" : $"at {outSec.Value:F1}s of output";
                 string msg = $"ffmpeg stalled during {label}: output stopped advancing {at} for " +
-                             $"{frozen.TotalSeconds:F0}s (limit {stallTimeout.TotalSeconds:F0}s) after " +
+                             $"{frozen.TotalSeconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)}s (limit {stallTimeout.TotalSeconds:F0}s) after " +
                              $"{clock.Elapsed.TotalSeconds:F0}s - process killed";
-                Log.Error($"ffmpeg [{label}] {msg}. {Tail(err.ToString(), 600)}");
+                string tail;
+                lock (err) tail = Tail(err.ToString(), 600);
+                Log.Error($"ffmpeg [{label}] {msg}. {tail}");
                 p.Kill(entireProcessTree: true);
                 p.WaitForExit();
+                progress.Join();
+                stderr.Join();
                 throw new UsageException(msg);
             }
-            p.WaitForExit(); // drain the async stdout/stderr readers
+            p.WaitForExit();
+            progress.Join();   // every progress and stderr line delivered before the exit code is judged
+            stderr.Join();
         }
 
         /// <summary>

@@ -1,0 +1,83 @@
+WHAT HOLDS THE POOL - managed stacks taken by dotnet-stack from inside the test host when a probe work item
+had waited over 2 s. Only pool WORKER threads are shown (frames below WorkerThreadStart); 'IDLE' = parked.
+
+== 1. LOCAL, main 1043af7, pool capped at 6, opt-in arm, t=32.5 s, probe waiting 12.9 s (it never ran again)
+BUSY Thread (0x5F14): 
+    top: System.Net.Sockets.il!Interop+Winsock.select(int32,int*,int*,int*,value class TimeValue&) | System.Net.Sockets.il!System.Net.Sockets.SocketPal.Poll(class System.Net.Sockets.SafeSocketHandle,int32,value  
+    ae : 
+BUSY Thread (0x11BB8): 
+    top: System.Threading.ManualResetEventSlim.Wait(int32,value class System.Threading.CancellationToken) | System.Threading.Tasks.Task.SpinThenBlockingWait(int32,value class System.Threading.CancellationToken) 
+    ae : agenteyes!AgentEyes.Video.Ffmpeg.WaitWatched(class System.Diagnostics.Process,class System.String,value class System.TimeSpan,class System.D | agenteyes!AgentEyes.Video.Ffmpeg.RunCore(class System.Collections.Generic.IReadOnlyList`1<class System.String>,class System.String,value cla | agenteyes!AgentEyes.Video.Ffmpeg.RunWatched(class System.Collections.Generic.IReadOnlyList`1<class System.String>,class System.String,value 
+BUSY Thread (0x1107C): 
+    top: System.Threading.WaitHandle.WaitOneNoCheck(int32) | AgentEyes.Tests!AgentEyes.Tests.MicChainStallTests.RunStage_OutputStopsAdvancing_IsFailedByTheWatchdog() 
+    ae : AgentEyes.Tests!AgentEyes.Tests.MicChainStallTests.RunStage_OutputStopsAdvancing_IsFailedByTheWatchdog()
+BUSY Thread (0x119D0): 
+    top: System.Threading.ManualResetEventSlim.Wait(int32,value class System.Threading.CancellationToken) | System.Threading.Tasks.Task.SpinThenBlockingWait(int32,value class System.Threading.CancellationToken) 
+    ae : agenteyes!AgentEyes.Video.Ffmpeg.RunCore(class System.Collections.Generic.IReadOnlyList`1<class System.String>,class System.String,value cla | agenteyes!AgentEyes.Video.Ffmpeg.Run(class System.Collections.Generic.IReadOnlyList`1<class System.String>,class System.String) | AgentEyes.Tests!AgentEyes.Tests.MuxTwoPassTests.VideoWithMicTrack(class System.String,float64)
+
+-- the sync-over-async wait in full (thread 0x11BB8): WaitForExit() blocks a pool thread on the pipe readers' EOF
+-- task, and that task needs a pool thread of its own to complete.
+Thread (0x11BB8):
+  [Native Frames]
+  System.Threading.ManualResetEventSlim.Wait(int32,value class System.Threading.CancellationToken)
+  System.Threading.Tasks.Task.SpinThenBlockingWait(int32,value class System.Threading.CancellationToken)
+  System.Threading.Tasks.Task.InternalWaitCore(int32,value class System.Threading.CancellationToken)
+  System.Runtime.CompilerServices.TaskAwaiter.HandleNonSuccessAndDebuggerNotification(class System.Threading.Tasks.Task,value class System.Threading.Tasks.ConfigureAwaitOptions)
+  System.Diagnostics.Process.il!System.Diagnostics.Process.WaitForExitCore(int32)
+  System.Diagnostics.Process.il!System.Diagnostics.Process.WaitForExit()
+  agenteyes!AgentEyes.Video.Ffmpeg.WaitWatched(class System.Diagnostics.Process,class System.String,value class System.TimeSpan,class System.Diagnostics.Stopwatch,class System.Text.StringBuilder)
+  agenteyes!AgentEyes.Video.Ffmpeg.RunCore(class System.Collections.Generic.IReadOnlyList`1<class System.String>,class System.String,value class System.Nullable`1<value class System.TimeSpan>)
+  agenteyes!AgentEyes.Video.Ffmpeg.RunWatched(class System.Collections.Generic.IReadOnlyList`1<class System.String>,class System.String,value class System.TimeSpan)
+  agenteyes!AgentEyes.Audio.AudioMix.RunStage(class System.Collections.Generic.IReadOnlyList`1<class System.String>,class System.String,class System.String)
+  AgentEyes.Tests!AgentEyes.Tests.MicChainStallTests+<>c__DisplayClass27_0.<RunStage_OutputStopsAdvancing_IsFailedByTheWatchdog>b__0()
+  System.Threading.ExecutionContext.RunFromThreadPoolDispatchLoop(class System.Threading.Thread,class System.Threading.ExecutionContext,class System.Threading.ContextCallback,class System.Object)
+  System.Threading.Tasks.Task.ExecuteWithThreadLocal(class System.Threading.Tasks.Task&,class System.Threading.Thread)
+  System.Threading.ThreadPoolWorkQueue.Dispatch()
+
+-- a pipe reader on the uncapped run (thread 0xBD34, main, t=24.6 s): a blocking ReadFile parked on a pool worker
+Thread (0xBD34):
+  [Native Frames]
+  Interop+Kernel32.ReadFile(class System.Runtime.InteropServices.SafeHandle,unsigned int8*,int32,int32&,value class System.Threading.NativeOverlapped*)
+  System.IO.RandomAccess.ReadAtOffset(class Microsoft.Win32.SafeHandles.SafeFileHandle,value class System.Span`1<unsigned int8>,int64)
+  System.IO.RandomAccess+<>c.<ReadAtOffsetAsync>b__19_0(value class System.ValueTuple`4<class Microsoft.Win32.SafeHandles.SafeFileHandle,value class System.Memory`1<unsigned int8>,int64,class System.IO.Strategies.OSFileStreamStrategy>)
+  System.Threading.AsyncOverSyncWithIoCancellation+<InvokeAsync>d__8`2[System.ValueTuple`4[System.__Canon,System.Memory`1[System.Byte],System.Int64,System.__Canon],System.Int32].MoveNext()
+  System.Threading.ExecutionContext.RunInternal(class System.Threading.ExecutionContext,class System.Threading.ContextCallback,class System.Object)
+  System.Threading.ThreadPoolWorkQueue.Dispatch()
+  System.Threading.PortableThreadPool+WorkerThread.WorkerThreadStart()
+
+== 2. CI windows-latest, main + probe (run 46222159438 attempt 1), opt-in arm, t=2.3 s, probe waiting 2.0 s
+BUSY Thread (0x2234): 
+    top: Interop+Kernel32.FlushFileBuffers(class System.Runtime.InteropServices.SafeHandle) | System.IO.Strategies.FileStreamHelpers.FlushToDisk(class Microsoft.Win32.SafeHandles.SafeFileHandle) 
+    ae : agenteyes!AgentEyes.ManifestStore.WriteAtomic(class System.String,class AgentEyes.Manifest) | agenteyes!AgentEyes.ManifestStore.Replace(class System.String,class AgentEyes.Manifest) | AgentEyes.Tests!AgentEyes.Tests.TranscriptPresenceTests.Recording(class System.String)
+BUSY Thread (0x1340): 
+    top: System.Net.Sockets.il!Interop+Winsock.select(int32,int*,int*,int*,value class TimeValue&) | System.Net.Sockets.il!System.Net.Sockets.SocketPal.Poll(class System.Net.Sockets.SafeSocketHandle,int32,value  
+    ae : 
+BUSY Thread (0x2534): 
+    top: CPU_TIME | System.Buffer._Memmove(unsigned int8&,unsigned int8&,unsigned int) 
+    ae : AgentEyes.Tests!AgentEyes.Tests.CompiledCode.CallSites(class System.String,class System.Func`2<class System.String,bool>) | AgentEyes.Tests!AgentEyes.Tests.CameraFailurePathTests.EveryCallerThatOpensACamera_ConstructsTheRecorderInTheSameMethod()
+BUSY Thread (0x223C): 
+    top: Interop+Kernel32.CreateDirectoryPrivate(class System.String,value class SECURITY_ATTRIBUTES*) | System.IO.FileSystem.CreateDirectory(class System.String,unsigned int8[]) 
+    ae : AgentEyes.Tests!AgentEyes.Tests.StorageSettingsTests.Run_CaptureFolderIsAJunctionToTheProtectedFolder_IsRefused()
+BUSY Thread (0x604): 
+    top: CPU_TIME | System.Text.RegularExpressions.il!System.Text.RegularExpressions.Regex.ScanInternal(value class System.Text.Re 
+    ae : AgentEyes.Tests!AgentEyes.Tests.CompiledCode.Fold(class System.String,class System.String) | AgentEyes.Tests!AgentEyes.Tests.CompiledCode.CallSites(class System.String,class System.Func`2<class System.String,bool>) | AgentEyes.Tests!AgentEyes.Tests.CompiledCode.Reachable(class System.String,class System.Collections.Generic.IEnumerable`1<class System.Strin
+
+== 3. CI windows-latest, main + probe (run 46222159438 attempt 1), default arm, t=2.4 s, probe waiting 2.0 s
+BUSY Thread (0x348): 
+    top: System.Net.Sockets.il!Interop+Winsock.select(int32,int*,int*,int*,value class TimeValue&) | System.Net.Sockets.il!System.Net.Sockets.SocketPal.Poll(class System.Net.Sockets.SafeSocketHandle,int32,value  
+    ae : 
+IDLE
+BUSY Thread (0x2338): 
+    top: System.Threading.Monitor.Wait(class System.Object,int32) | System.Threading.ManualResetEventSlim.Wait(int32,value class System.Threading.CancellationToken) 
+    ae : agenteyes!AgentEyes.Video.Ffmpeg.RunCore(class System.Collections.Generic.IReadOnlyList`1<class System.String>,class System.String,value cla | agenteyes!AgentEyes.Video.Ffmpeg.Run(class System.Collections.Generic.IReadOnlyList`1<class System.String>,class System.String) | AgentEyes.Tests!AgentEyes.Tests.FrameConversionTests.MakeRecordingWithFrames(int32)
+BUSY Thread (0x1B78): 
+    top: Interop+Kernel32.CreateFilePrivate(class System.String,int32,value class System.IO.FileShare,value class SECUR | Microsoft.Win32.SafeHandles.SafeFileHandle.CreateFile(class System.String,value class System.IO.FileMode,value 
+    ae : agenteyes!AgentEyes.ManifestStore.WriteAtomic(class System.String,class AgentEyes.Manifest) | agenteyes!AgentEyes.ManifestStore.Replace(class System.String,class AgentEyes.Manifest) | AgentEyes.Tests!AgentEyes.Tests.TranscriptionBacklogTests.MakeDir(class System.String,bool,bool,bool,int32,class System.String)
+BUSY Thread (0x1D7C): 
+    top: System.Runtime.InteropServices.Marshal.PrelinkCore(class System.Reflection.MethodInfo) | DirectWriteForwarder.il!<Module>.<CrtImplementationDetails>.LanguageSupport.ForceLoadRuntimeApis(optional_modi 
+    ae : AgentEyesApp!AgentEyes.App.RecentItem.From(class System.String) | AgentEyes.Tests!AgentEyes.Tests.LibraryFlatListTests.TheCardShowsThatDateLabel_AndNoOtherDate()
+BUSY Thread (0x236C): 
+    top: CPU_TIME | AgentEyes.Tests!AgentEyes.Tests.CompiledCode.Fold(class System.String,class System.String) 
+    ae : AgentEyes.Tests!AgentEyes.Tests.CompiledCode.Fold(class System.String,class System.String) | AgentEyes.Tests!AgentEyes.Tests.CompiledCode.DelegateHandoffs(class System.String) | AgentEyes.Tests!AgentEyes.Tests.CompiledCode.Reachable(class System.String,class System.Collections.Generic.IEnumerable`1<class System.Strin
+
+== 4. LOCAL, both fixes, capped at 6: no snapshot was ever triggered (no probe waited over 2 s; worst 9 ms).

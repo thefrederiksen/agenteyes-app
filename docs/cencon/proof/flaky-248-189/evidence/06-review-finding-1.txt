@@ -1,0 +1,93 @@
+REVIEW FINDING 1 (PR #259, review of 03b0d4c) - ACCEPTED
+
+Finding: the #248 test asserted only frozenFor >= 5 and after < 28, so a watchdog report of 27 s frozen
+against a 5 s limit passed. A check or delivery that slipped from ~5 s to 27 s would stay green.
+
+Fix: an upper bound on the watchdog's OWN 'frozen for' figure, derived from its two intervals, now named
+constants in Ffmpeg.cs: WatchdogPollInterval = 500 ms (WaitForExit poll) and WatchdogProgressPeriod = 1 s
+(-stats_period). FfmpegProgressWatchdog measures 'frozen' from the last progress observation and IsStalled
+is 'frozen > limit', so a prompt check reports frozen in (limit, limit + one poll]. The bound allows one
+progress period on top for a late wake-up: 5 + 0.5 + 1 = 6.5 s. The stall message now prints frozen with
+one decimal (it was rounded to whole seconds, which could not express this bound).
+
+Deterministic cases (default gate), StallReportBreach_FrozenFigure_IsJudgedAgainstLimitPlusPollPlusProgress:
+  5.0 within | 5.4 within | 6.5 within | 4.9 BREACH (early) | 6.6 BREACH (late) | 27.0 BREACH (the review's case)
+  plus StallReportBreach_MessageWithoutAFrozenFigure_IsABreach (fail closed on a changed message).
+
+Positive control (opt-in, committed): StallReportBreach_CheckDeliberatelyLate_IsCaught runs the same frozen
+stage with Ffmpeg.WatchdogPollIntervalOverride = 20 s. The stage still stalls, and the same bound check the
+real test must pass has to reject it.
+
+Observed over the 30-iteration loop (one line per iteration, real test then control):
+  run 1: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 1: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 2: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 2: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 3: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 3: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 4: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 4: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 5: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 5: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 6: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 6: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 7: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 7: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 8: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 8: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 9: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 9: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 10: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 10: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 11: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 11: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 12: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 12: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 13: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 13: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 14: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 14: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 15: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 15: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 16: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 16: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 17: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 17: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 18: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 18: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 19: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 19: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 20: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 20: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 21: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 21: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 22: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 22: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 23: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 23: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 24: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 24: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 25: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 25: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 26: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 26: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 27: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 27: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 28: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 28: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 29: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 29: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+  run 30: real test: frozen 5.1 s, after 5 s - within 6.5 s bound
+  run 30: control (20 s poll): frozen 20.0 s - REJECTED by the bound
+
+  Summary: real test 30 of 30 at 5.1 s frozen (inside 6.5 s). Control 30 of 30 at 20.0 s frozen, rejected.
+
+Progress-pipe delivery (the review's second concern), stated as what is and is not proven:
+  - That progress IS delivered through the new dedicated reader is held by
+    RunWatched_FilterThatStallsOnNan_FailsWithinTheBound: it requires the watchdog to have observed output
+    advancing to between 20 s and 30.1 s before the freeze; with no delivery it would report "before any
+    output" and fail. It passed in all 30 iterations.
+  - Delivery LATENCY is not bounded by any test. It does not need to be for this guard: the watchdog
+    measures "frozen" from the last observation it received, so a late or missing progress line can only
+    make it fire EARLIER (a false stall), never later. A slow feed cannot hide a hang; the late-CHECK
+    case, which can, is the one the new bound and the 20 s-poll control cover.

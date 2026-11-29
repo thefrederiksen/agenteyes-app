@@ -160,11 +160,12 @@ namespace AgentEyes.Audio
             }
 
             using var p = Process.Start(psi)!;
+            // Issue #189: stderr on a dedicated thread, never BeginErrorReadLine (see ChildPipeReader).
             var err = new StringBuilder();
-            p.ErrorDataReceived += (_, e) => { if (e.Data != null) err.AppendLine(e.Data); };
-            p.BeginErrorReadLine();
+            var stderr = ChildPipeReader.Start(p.StandardError, line => err.AppendLine(line), "ffmpeg astats stderr");
             p.StandardOutput.ReadToEnd();
             p.WaitForExit();
+            stderr.Join();
             return err.ToString();
         }
     }
