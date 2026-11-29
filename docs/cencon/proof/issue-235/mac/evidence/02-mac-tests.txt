@@ -1,0 +1,14 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  AgentEyes.Core -> /Users/<user>/ReposFred/agenteyes-mac235/src/AgentEyes.Core/bin/Release/net8.0/agenteyes.dll
+/Users/<user>/ReposFred/agenteyes-mac235/tests/Shared/CaptureWatchdogWiringTests.cs(292,33): warning xUnit1031: Test methods should not use blocking task operations, as they can cause deadlocks. Use an async test method and await instead. (https://xunit.net/xunit.analyzers/rules/xUnit1031) [/Users/<user>/ReposFred/agenteyes-mac235/tests/AgentEyes.Tests.Mac/AgentEyes.Tests.Mac.csproj]
+/Users/<user>/ReposFred/agenteyes-mac235/tests/Shared/CaptureWatchdogWiringTests.cs(395,33): warning xUnit1031: Test methods should not use blocking task operations, as they can cause deadlocks. Use an async test method and await instead. (https://xunit.net/xunit.analyzers/rules/xUnit1031) [/Users/<user>/ReposFred/agenteyes-mac235/tests/AgentEyes.Tests.Mac/AgentEyes.Tests.Mac.csproj]
+  AgentEyes.Tests.Mac -> /Users/<user>/ReposFred/agenteyes-mac235/tests/AgentEyes.Tests.Mac/bin/Release/net8.0/AgentEyes.Tests.Mac.dll
+Test run for /Users/<user>/ReposFred/agenteyes-mac235/tests/AgentEyes.Tests.Mac/bin/Release/net8.0/AgentEyes.Tests.Mac.dll (.NETCoreApp,Version=v8.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.14]     AgentEyes.Tests.OwnedFfmpegTests.KillOwned_FailurePath_KillsTheStuckRunAndLeavesUnrelatedFfmpegRunning [SKIP]
+  Skipped AgentEyes.Tests.OwnedFfmpegTests.KillOwned_FailurePath_KillsTheStuckRunAndLeavesUnrelatedFfmpegRunning [1 ms]
+[xUnit.net 00:00:02.70]     AgentEyes.Tests.ProcessIdentityTests.PackageCli_SandboxedProberLiveWriter_DeclinesUndeterminedAndKeepsTheClaim [SKIP]
+  Skipped AgentEyes.Tests.ProcessIdentityTests.PackageCli_SandboxedProberLiveWriter_DeclinesUndeterminedAndKeepsTheClaim [1 ms]
+
+Passed!  - Failed:     0, Passed:   502, Skipped:     2, Total:   504, Duration: 2 s - AgentEyes.Tests.Mac.dll (net8.0)

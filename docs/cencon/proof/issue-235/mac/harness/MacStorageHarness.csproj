@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Issue #235 macOS verification harness. NOT part of the product and not in AgentEyes.sln.
+       Named AgentEyes.Tests.Mac only so the product's existing InternalsVisibleTo lets it construct
+       the internal HousekeepingSettings, Housekeeper, RepairService and Manifest types. It redirects
+       every AgentEyes data folder (LocalAppData, Videos, Pictures) into a scratch folder before
+       anything resolves a path. The redirect alone is not what keeps the real recordings, config and
+       captures safe: the delete guard in Program.cs (PrepareScratch) runs BEFORE it, refuses any path
+       that is, holds or sits inside one of the real folders, and refuses to empty a directory it did
+       not stamp. See the README, and checks M14. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <AssemblyName>AgentEyes.Tests.Mac</AssemblyName>
+    <RootNamespace>MacStorageHarness</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\..\..\src\AgentEyes.Core\AgentEyes.Core.csproj" />
+  </ItemGroup>
+</Project>

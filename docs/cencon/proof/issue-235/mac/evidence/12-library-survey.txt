@@ -1,0 +1,18 @@
+recordings root                                 : /Users/<user>/Movies/AgentEyes
+recordings with a manifest                      : between 50 and 100
+pinned (manifest Keep - never cleaned)          : none of them (0%)
+unpinned and >= 7 days old (large-file tier)    : ALL of them (100%)
+  of those with NO usable transcript            : ALL of them (100%)
+  of those with no audio_16k.wav to redo it from: 44% of them
+
+of the ones with no usable transcript, which side of PR #245's guard they fall on:
+  kept whole (there is audio to transcribe)     : 73% of them
+  STILL stripped at 7 days (no audio, ever)     : 27% of them
+  size of the files that would still be taken   : under 1 GB
+unpinned and >= 365 days old (whole-recording tier): none of them (0%)
+size of the files the tier would take before #245: about 12 GB (GB = 10^9 bytes)
+oldest recording in the large-file set          : 16 days
+any of them naming a transcript in the manifest : no
+
+No recording name, exact count or exact byte total is printed: see the note at the top of
+this script. The proportions above are what the finding rests on.
