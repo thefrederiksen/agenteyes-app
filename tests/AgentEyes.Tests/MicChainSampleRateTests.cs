@@ -172,16 +172,16 @@ namespace AgentEyes.Tests
             var o = Defaults(model: null);
 
             var sw = Stopwatch.StartNew();
-            var run = System.Threading.Tasks.Task.Run(() =>
+            // Its own thread, not Task.Run (#189): see OwnThread.
+            var (finished, error) = OwnThread.Run(() =>
             {
                 Ffmpeg.PostProcessStallTimeoutOverride.Value = TimeSpan.FromSeconds(15);
                 AudioMix.ProcessVideoMic(raw, outMp4, o);
-            });
-            bool finished = ((IAsyncResult)run).AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(90));
+            }, TimeSpan.FromSeconds(90), "test ProcessVideoMic 44.1k");
             sw.Stop();
             Assert.True(finished, "ProcessVideoMic was still running after 90 s");
-            Assert.True(run.Exception == null,
-                $"the default chain failed on a 44.1 kHz mic ({Version()}): {run.Exception?.InnerException?.Message}");
+            Assert.True(error == null,
+                $"the default chain failed on a 44.1 kHz mic ({Version()}): {error?.Message}");
             Assert.True(new FileInfo(outMp4).Length > 10_000, "no final media written");
             _out.WriteLine($"{Version()}: completed in {sw.Elapsed.TotalSeconds:F1}s");
         }

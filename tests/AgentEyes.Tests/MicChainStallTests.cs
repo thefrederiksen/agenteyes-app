@@ -241,11 +241,11 @@ namespace AgentEyes.Tests
 
             // Run on a worker and wait a bounded time, so that a guard which does NOT fire fails this
             // test by name instead of hanging the whole suite.
-            var run = System.Threading.Tasks.Task.Run(() => Ffmpeg.RunWatched(new[]
+            // Its own thread, not Task.Run (#189): see OwnThread.
+            var (finished, error) = OwnThread.Run(() => Ffmpeg.RunWatched(new[]
             {
                 "-y", "-i", input, "-af", "speechnorm=e=4:p=0.95", "-c:a", "pcm_f32le", output,
-            }, "test stall", limit));
-            bool finished = ((System.IAsyncResult)run).AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(60));
+            }, "test stall", limit), TimeSpan.FromSeconds(60), "test stall");
             sw.Stop();
             if (!finished)
             {
@@ -254,7 +254,7 @@ namespace AgentEyes.Tests
                 foreach (string line in owned.KillOwned()) _out.WriteLine("failure path: " + line);
             }
             Assert.True(finished, "RunWatched was still running after 60 s - the stall guard did not fire");
-            var ex = Assert.IsType<UsageException>(run.Exception?.InnerException);
+            var ex = Assert.IsType<UsageException>(error);
             string msg = ex.Message;   // quoted whole in every failure below - xunit truncates otherwise
 
             Assert.True(msg.Contains("ffmpeg stalled during test stall") && msg.Contains("limit 10s")
@@ -377,28 +377,40 @@ namespace AgentEyes.Tests
             // This drives the product runner itself. The input is read at real time (-re) and the
             // first 28 s are trimmed away, so ffmpeg writes no output for 28 s and then finishes ON
             // ITS OWN at ~30 s: with the watchdog (5 s bound) the stage fails at ~6 s; without it the
-            // stage SUCCEEDS at ~30 s and this test fails by name - and nothing is left running.
+            // stage SUCCEEDS at ~30 s and this test fails by name - and nothing is left running, so
+            // the call needs no bounded wait and runs right here on the test's own thread.
+            //
+            // Issue #248: the bound is asserted on the WATCHDOG'S OWN account of what it saw, never
+            // on the runner's wall clock. The old Task.Run + Stopwatch version measured 39.5 s on the
+            // Windows CI runner because the clock also counted the time its Task.Run waited for a
+            // starved pool thread (#189), which says nothing about the watchdog.
             string output = Path.Combine(_root, "frozen.wav");
-            var sw = Stopwatch.StartNew();
-            var run = System.Threading.Tasks.Task.Run(() =>
+            UsageException? stalled = null;
+            Ffmpeg.PostProcessStallTimeoutOverride.Value = TimeSpan.FromSeconds(5);
+            try
             {
-                Ffmpeg.PostProcessStallTimeoutOverride.Value = TimeSpan.FromSeconds(5);
                 AudioMix.RunStage(new[]
                 {
                     "-y", "-re", "-f", "lavfi", "-i", "sine=f=300:r=48000:d=30", "-af", "atrim=start=28", output,
                 }, output, "test frozen stage");
-            });
-            bool finished = ((System.IAsyncResult)run).AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(90));
-            sw.Stop();
-            Assert.True(finished, "RunStage was still running after 90 s");
-            Assert.True(run.Exception != null,
-                $"RunStage COMPLETED after {sw.Elapsed.TotalSeconds:F0}s on a stage whose output did not advance for 28 s - " +
-                "the product stage runner is not watched");
-            var ex = Assert.IsType<UsageException>(run.Exception!.InnerException);
-            string msg = ex.Message;
+            }
+            catch (UsageException ex) { stalled = ex; }
+            finally { Ffmpeg.PostProcessStallTimeoutOverride.Value = null; }
+
+            Assert.True(stalled != null,
+                "RunStage COMPLETED on a stage whose output did not advance for 28 s - the product stage runner is not watched");
+            string msg = stalled!.Message;
             Assert.True(msg.Contains("ffmpeg stalled during test frozen stage") && msg.Contains("limit 5s")
                         && msg.Contains("process killed"), "unexpected stall message: " + msg);
-            Assert.True(sw.Elapsed < TimeSpan.FromSeconds(25), $"took {sw.Elapsed.TotalSeconds:F1}s - not the 5 s bound");
+            // What the watchdog saw: the output frozen for at least its limit (it did not fire early),
+            // and it fired while the output was still frozen - before the 28 s at which output would
+            // have started to advance, which is what "within the bound, not at the end" means here.
+            var seen = System.Text.RegularExpressions.Regex.Match(msg, @"for (\d+)s \(limit 5s\) after (\d+)s");
+            Assert.True(seen.Success, "the stall message carries no frozen/elapsed account: " + msg);
+            int frozenFor = int.Parse(seen.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+            int after = int.Parse(seen.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+            Assert.True(frozenFor >= 5, $"the watchdog fired after {frozenFor}s frozen, under its 5 s limit: " + msg);
+            Assert.True(after < 28, $"the watchdog fired {after}s into the run - not while the output was frozen: " + msg);
             Assert.False(File.Exists(output), "the stalled stage left its partial output behind");
         }
 
@@ -527,16 +539,16 @@ namespace AgentEyes.Tests
             var o = Defaults(model: null);
 
             var sw = Stopwatch.StartNew();
-            var run = System.Threading.Tasks.Task.Run(() =>
+            // Its own thread, not Task.Run (#189): see OwnThread.
+            var (finished, error) = OwnThread.Run(() =>
             {
                 Ffmpeg.PostProcessStallTimeoutOverride.Value = TimeSpan.FromSeconds(15);
                 AudioMix.ProcessVideoMic(raw, outMp4, o);
-            });
-            bool finished = ((System.IAsyncResult)run).AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(90));
+            }, TimeSpan.FromSeconds(90), "test ProcessVideoMic");
             sw.Stop();
             Assert.True(finished, "ProcessVideoMic was still running after 90 s");
-            Assert.True(run.Exception == null,
-                $"the default chain failed on finite NaN-free input ({FfmpegVersion()}): {run.Exception?.InnerException?.Message}");
+            Assert.True(error == null,
+                $"the default chain failed on finite NaN-free input ({FfmpegVersion()}): {error?.Message}");
             Assert.True(new FileInfo(outMp4).Length > 10_000, "no final media written");
             _out.WriteLine($"{FfmpegVersion()}: completed in {sw.Elapsed.TotalSeconds:F1}s");
         }

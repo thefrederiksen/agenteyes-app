@@ -1,0 +1,86 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Threading;
+
+namespace AgentEyes.Tests
+{
+    /// <summary>
+    /// MEASUREMENT ONLY (issues #189/#248). Samples the test host's thread pool on a dedicated thread every
+    /// 100 ms: worker thread count, pending work items, and the queue latency a fresh pool work item actually
+    /// suffers. When a probe has waited over 2 s it snapshots every managed stack with dotnet-stack.
+    /// Active only when AGENTEYES_POOL_PROBE names an output directory.
+    /// </summary>
+    internal static class PoolProbe
+    {
+        [ModuleInitializer]
+        internal static void Start()
+        {
+            string? dir = Environment.GetEnvironmentVariable("AGENTEYES_POOL_PROBE");
+            if (string.IsNullOrEmpty(dir)) return;
+            Directory.CreateDirectory(dir);
+            var t = new Thread(() => Run(dir)) { IsBackground = true, Name = "pool-probe" };
+            t.Start();
+        }
+
+        private static void Run(string dir)
+        {
+            int pid = Environment.ProcessId;
+            string csv = Path.Combine(dir, $"pool-{pid}.csv");
+            var clock = Stopwatch.StartNew();
+            long lastSnap = -100000;
+            int snaps = 0;
+            using var w = new StreamWriter(csv, false, Encoding.ASCII) { AutoFlush = true };
+            ThreadPool.GetMinThreads(out int minW, out int minIo);
+            ThreadPool.GetMaxThreads(out int maxW, out int maxIo);
+            File.WriteAllText(Path.Combine(dir, $"config-{pid}.txt"), $"min={minW}/{minIo} max={maxW}/{maxIo} procs={Environment.ProcessorCount}");
+            w.WriteLine("t_ms,threads,pending,completed,probe_latency_ms,oldest_wait_ms,procs");
+            long outstandingSince = -1;   // when the oldest still-unrun probe was queued
+            double lastLatency = 0;
+            object gate = new();
+            while (true)
+            {
+                long queuedAt = clock.ElapsedMilliseconds;
+                bool queued = false;
+                lock (gate)
+                {
+                    if (outstandingSince < 0) { outstandingSince = queuedAt; queued = true; }
+                }
+                if (queued)
+                {
+                    ThreadPool.UnsafeQueueUserWorkItem(_ =>
+                    {
+                        long ran = clock.ElapsedMilliseconds;
+                        lock (gate) { lastLatency = ran - outstandingSince; outstandingSince = -1; }
+                    }, null);
+                }
+                Thread.Sleep(100);
+                long now = clock.ElapsedMilliseconds;
+                long oldest;
+                double lat;
+                lock (gate) { oldest = outstandingSince < 0 ? 0 : now - outstandingSince; lat = lastLatency; }
+                w.WriteLine($"{now},{ThreadPool.ThreadCount},{ThreadPool.PendingWorkItemCount},{ThreadPool.CompletedWorkItemCount},{lat:F0},{oldest},{Environment.ProcessorCount}");
+                if (oldest > 2000 && now - lastSnap > 15000 && snaps < 6)
+                {
+                    lastSnap = now;
+                    snaps++;
+                    try
+                    {
+                        var psi = new ProcessStartInfo("dotnet-stack", $"report -p {pid}")
+                        { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
+                        using var p = Process.Start(psi)!;
+                        string stacks = p.StandardOutput.ReadToEnd();
+                        p.WaitForExit();
+                        File.WriteAllText(Path.Combine(dir, $"stacks-{pid}-{now}ms-wait{oldest}ms.txt"), stacks);
+                    }
+                    catch (Exception ex)
+                    {
+                        File.WriteAllText(Path.Combine(dir, $"stacks-{pid}-{now}ms-FAILED.txt"), ex.ToString());
+                    }
+                }
+            }
+        }
+    }
+}

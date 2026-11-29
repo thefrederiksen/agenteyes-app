@@ -196,6 +196,10 @@ subscriptions - NOT in helper or service methods.
 All public methods need unit tests; all bug fixes need a regression test. Arrange-Act-Assert.
 Name tests `MethodName_Scenario_ExpectedResult`.
 
+Blocking work in a test (a child-process run, a sync wait, a sync accept) never goes on the thread
+pool: bound it with `OwnThread.Run`, not `Task.Run`, and assert timing on what the code observed,
+not on the runner's clock. The rule and the measurement behind it: [docs/testing/test-host-threads.md](docs/testing/test-host-threads.md).
+
 ### 6. UI thread safety
 
 Always dispatch `ObservableCollection` changes to the UI thread (`Dispatcher.BeginInvoke(...)`).

@@ -96,14 +96,17 @@ namespace AgentEyes.Video
                 Log.Info($"ffmpeg [{label}]: pid {p.Id} reported to the test observer (issue #151)");
                 observer(p);
             }
+            // Issues #189/#248: stderr is drained on a dedicated thread, not with BeginErrorReadLine,
+            // whose Windows reads block a pool thread and make WaitForExit() wait on the pool (see
+            // ChildPipeReader). The lock is for the watchdog's failure message, read while it runs.
             var err = new StringBuilder();
-            p.ErrorDataReceived += (_, e) => { if (e.Data != null) err.AppendLine(e.Data); };
-            p.BeginErrorReadLine();
+            var stderr = ChildPipeReader.Start(p.StandardError, line => { lock (err) err.AppendLine(line); }, $"ffmpeg [{label}] stderr");
 
             if (stallTimeout == null)
             {
                 p.StandardOutput.ReadToEnd();
                 p.WaitForExit();
+                stderr.Join();
             }
             else
             {
@@ -114,7 +117,7 @@ namespace AgentEyes.Video
                 FfmpegChildRegistry.Register(p, label);
                 try
                 {
-                    WaitWatched(p, label, stallTimeout.Value, clock, err);
+                    WaitWatched(p, label, stallTimeout.Value, clock, err, stderr);
                 }
                 finally
                 {
@@ -135,12 +138,15 @@ namespace AgentEyes.Video
         /// Wait for <paramref name="p"/> while feeding its progress lines to a watchdog; on a stall,
         /// kill the whole process tree and throw. Never returns while ffmpeg is hung.
         /// </summary>
-        private static void WaitWatched(Process p, string label, TimeSpan stallTimeout, Stopwatch clock, StringBuilder err)
+        private static void WaitWatched(Process p, string label, TimeSpan stallTimeout, Stopwatch clock, StringBuilder err,
+                                        ChildPipeReader stderr)
         {
             var dog = new FfmpegProgressWatchdog(stallTimeout, clock.Elapsed);
             var gate = new object();
-            p.OutputDataReceived += (_, e) => { lock (gate) dog.Observe(e.Data, clock.Elapsed); };
-            p.BeginOutputReadLine();
+            // The progress feed on its own thread too (#189): a pool-hosted feed that gets no thread
+            // looks to the watchdog exactly like a frozen ffmpeg.
+            var progress = ChildPipeReader.Start(p.StandardOutput, line => { lock (gate) dog.Observe(line, clock.Elapsed); },
+                                                 $"ffmpeg [{label}] progress");
 
             while (!p.WaitForExit(500))
             {
@@ -159,12 +165,18 @@ namespace AgentEyes.Video
                 string msg = $"ffmpeg stalled during {label}: output stopped advancing {at} for " +
                              $"{frozen.TotalSeconds:F0}s (limit {stallTimeout.TotalSeconds:F0}s) after " +
                              $"{clock.Elapsed.TotalSeconds:F0}s - process killed";
-                Log.Error($"ffmpeg [{label}] {msg}. {Tail(err.ToString(), 600)}");
+                string tail;
+                lock (err) tail = Tail(err.ToString(), 600);
+                Log.Error($"ffmpeg [{label}] {msg}. {tail}");
                 p.Kill(entireProcessTree: true);
                 p.WaitForExit();
+                progress.Join();
+                stderr.Join();
                 throw new UsageException(msg);
             }
-            p.WaitForExit(); // drain the async stdout/stderr readers
+            p.WaitForExit();
+            progress.Join();   // every progress and stderr line delivered before the exit code is judged
+            stderr.Join();
         }
 
         /// <summary>

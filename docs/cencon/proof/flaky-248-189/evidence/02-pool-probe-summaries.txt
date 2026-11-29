@@ -1,0 +1,28 @@
+Pool probe summaries (issues #189 / #248). One sample every 100 ms; 'worstWait' = the longest a freshly
+queued pool work item waited for a thread. Columns of the raw CSVs: t_ms,threads,pending,completed,probe_latency_ms,oldest_wait_ms,procs
+
+== LOCAL, Windows 11, DOTNET_PROCESSOR_COUNT=4 (the CI runner's size), AGENTEYES_FFMPEG_TESTS=1, AgentEyes.Tests
+-- main 1043af7, pool uncapped:
+probe-old-p4/pool-43216.csv: samples=543 dur=59s maxThreads=27 maxPending=125 worstWait=2062ms at t=24607ms >500ms:33 >1s:12 >5s:0
+-- main 1043af7, pool CAPPED at 6 workers (DOTNET_ThreadPool_ForceMaxWorkerThreads=6) - positive control:
+old-cap6/pool-344.csv: samples=6461 dur=706s maxThreads=6 maxPending=124 worstWait=686316ms at t=705904ms >500ms:6330 >1s:6303 >5s:6241
+-- pipe readers fixed (and MicChainStallTests off Task.Run), test bodies still on the pool, capped at 6:
+new1-cap6/pool-59308.csv: samples=455 dur=50s maxThreads=6 maxPending=123 worstWait=2059ms at t=2271ms >500ms:34 >1s:15 >5s:0
+-- test bodies off the pool (xunit aggressive) only, old pipe readers, capped at 6:
+aggr-only-cap6/pool-68672.csv: samples=452 dur=49s maxThreads=6 maxPending=6 worstWait=2034ms at t=16580ms >500ms:14 >1s:9 >5s:0
+-- both fixes, capped at 6:
+new2-cap6/pool-5888.csv: samples=533 dur=58s maxThreads=6 maxPending=1 worstWait=9ms at t=113ms >500ms:0 >1s:0 >5s:0
+
+== CI, GitHub windows-latest (4 logical processors, min=4 max=32767 workers), diagnostic branches, deleted after
+-- main + probe, run 46222159438 attempt 1:
+probe-default/pool-7956.csv: samples=347 dur=39s maxThreads=17 maxPending=124 worstWait=2104ms at t=2375ms >500ms:17 >1s:10 >5s:0
+probe-optin/pool-4904.csv: samples=535 dur=58s maxThreads=13 maxPending=123 worstWait=3368ms at t=3612ms >500ms:45 >1s:21 >5s:0
+-- main + probe, run 46222159438 attempt 2:
+probe-default/pool-2500.csv: samples=415 dur=46s maxThreads=18 maxPending=127 worstWait=2035ms at t=8919ms >500ms:26 >1s:15 >5s:0
+probe-optin/pool-6836.csv: samples=553 dur=59s maxThreads=13 maxPending=123 worstWait=1346ms at t=1870ms >500ms:37 >1s:4 >5s:0
+-- fix + probe, run 46222174313 attempt 1:
+probe-default/pool-9356.csv: samples=351 dur=38s maxThreads=12 maxPending=2 worstWait=30ms at t=106ms >500ms:0 >1s:0 >5s:0
+probe-optin/pool-9376.csv: samples=470 dur=50s maxThreads=5 maxPending=1 worstWait=30ms at t=114ms >500ms:0 >1s:0 >5s:0
+-- fix + probe, run 46222174313 attempt 2:
+probe-default/pool-2744.csv: samples=406 dur=44s maxThreads=5 maxPending=1 worstWait=35ms at t=100ms >500ms:0 >1s:0 >5s:0
+probe-optin/pool-4640.csv: samples=522 dur=56s maxThreads=6 maxPending=1 worstWait=25ms at t=101ms >500ms:0 >1s:0 >5s:0

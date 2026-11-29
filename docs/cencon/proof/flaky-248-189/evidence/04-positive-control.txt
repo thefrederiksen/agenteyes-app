@@ -1,0 +1,30 @@
+POSITIVE CONTROL - the flake reproduced on demand on main, then the same control on the fix.
+
+The control: run the opt-in arm with the pool held to what a busy 4-core runner gives it -
+  DOTNET_PROCESSOR_COUNT=4 DOTNET_ThreadPool_ForceMaxWorkerThreads=6 AGENTEYES_FFMPEG_TESTS=1
+  dotnet test tests/AgentEyes.Tests -c Release --no-build --blame-hang-timeout <n>m
+The cap does not create blocking; it takes away the thread injection that normally hides it.
+
+== main 1043af7 under the control (one run; the host never recovered, so one is the result):
+  Failed AgentEyes.Tests.MicChainStallTests.RunStage_OutputStopsAdvancing_IsFailedByTheWatchdog [1 m 30 s]
+    Message: RunStage was still running after 90 s
+    (the #248 test: its Task.Run never got a thread, so RunStage never started)
+  Failed!  - Failed: 1, Passed: 1502, Skipped: 0, Total: 1503 (of 2747) - 1 m 44 s
+  The active test run was aborted. Reason: Test host process crashed
+  Data collector 'Blame': The specified inactivity time of 10 minutes has elapsed. Collecting hang dumps
+  Tests still running when the hang dump was taken (blame sequence file):
+    AgentEyes.Tests.HousekeeperEndToEndTests.AnOversizedLog_KeepsItsTail_AndStaysReadable
+    AgentEyes.Tests.MicChainSampleRateTests.MicChain_AnySourceRate_ArnndnIsFedStraightFromTheFramingAt48k
+    AgentEyes.Tests.MuxTwoPassTests.MuxVideoSystemOnly_RunsBothPassesAndLeavesNoIntermediate
+    AgentEyes.Tests.MicChainStallTests.MixWavs_DefaultSettingsMicWithNanSample_CompletesAndKeepsTheMicAfterTheNan
+  Pool probe: from t=22.5 s to the kill at t=706 s, ThreadPool.ThreadCount pinned at its cap of 6 and the probe item never ran
+  (worst wait 686,316 ms). Stacks at t=32.5 s: 03-what-holds-the-pool.txt section 1.
+
+== The fix under the SAME control, 5 consecutive full runs (2751 tests each):
+  capped run 1: Passed!  - Failed:     0, Passed:  2750, Skipped:     1, Total:  2751, Duration: 41 s - AgentEyes.Tests.dll (net8.0)
+  capped run 2: Passed!  - Failed:     0, Passed:  2750, Skipped:     1, Total:  2751, Duration: 52 s - AgentEyes.Tests.dll (net8.0)
+  capped run 3: Passed!  - Failed:     0, Passed:  2750, Skipped:     1, Total:  2751, Duration: 48 s - AgentEyes.Tests.dll (net8.0)
+  capped run 4: Passed!  - Failed:     0, Passed:  2750, Skipped:     1, Total:  2751, Duration: 41 s - AgentEyes.Tests.dll (net8.0)
+  capped run 5: Passed!  - Failed:     0, Passed:  2750, Skipped:     1, Total:  2751, Duration: 46 s - AgentEyes.Tests.dll (net8.0)
+
+== The fix under the same control with the probe: worst pool wait 9 ms, max pending 1 (02-pool-probe-summaries.txt).
