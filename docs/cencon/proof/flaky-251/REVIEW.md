@@ -1,11 +1,26 @@
 # Review Gate - PR #253
 
-Verdict: PASS
+Verdict: FAIL
 
 Reviewed implementation head: `be1259f4df8467c9dd29f66ae284c9c07e7c8829`
 
-This review was performed by a separate review session. No blocking finding was found within the
-scope below.
+This review was performed by a separate review session. The implementation review found no defect in
+the #251 fix, but the final head did not satisfy the required all-green merge gate.
+
+## Blocking finding
+
+The final head's Linux test job failed in both CI runs triggered by the review commit:
+
+- push run `46223014742`, job `141221727186`;
+- pull-request run `46223019161`, job `141221742758`.
+
+Both failed `HeadlessControlServerFramingTests.IsUnframedBody_MethodAndFraming_MatchesTheListenersRule`
+during test-class disposal with `System.Net.HttpListenerException: Address already in use`, from
+`HttpListener.Close` through `HeadlessControlServer.Dispose`. The Linux job then skipped every later
+step. This is the already-open flake tracked by issue #174, not a behavior introduced by PR #253, but
+the harm here is concrete: the exact PR head has two red required checks and therefore cannot meet the
+explicit all-green merge condition. Re-running until it clears would hide the flake rather than fix or
+delete it, so this review does not authorize a merge.
 
 ## Judgment
 
@@ -53,8 +68,10 @@ claim that every possible background writer in the suite was dynamically exercis
   one control test, and exited 0. The temporary source was then removed.
 - After removing that control, the solution was rebuilt and the final x64 DLL again explicitly ran
   24 `PreviewTapTests`, all passing.
-- The implementation head's GitHub checks were all green when reviewed: Windows, Linux, macOS, and
-  evidence-identity on both the push and pull-request runs.
+- The implementation head's GitHub checks were all green when first reviewed: Windows, Linux, macOS,
+  and evidence-identity on both the push and pull-request runs. After the review commit advanced the
+  PR head, both new Linux checks failed as recorded in the blocking finding above. The current head,
+  not the earlier green commit, controls the merge gate.
 
 The first attempt to run the temporary control built the test project without the solution's x64
 platform and therefore updated `bin/Release` rather than the required x64 DLL. VSTest then collected
