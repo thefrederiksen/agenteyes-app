@@ -1,0 +1,38 @@
+runtime 8.0.34, Debian GNU/Linux 12 (bookworm)
+A  started; Stop(); stranger binds the port; Close(): THREW HttpListenerException: Address already in use
+    at System.Net.HttpEndPointManager.GetEPListener(String host, Int32 port, HttpListener listener, Boolean secure)
+    at System.Net.HttpEndPointManager.RemovePrefixInternal(String prefix, HttpListener listener)
+    at System.Net.HttpEndPointManager.RemoveListener(HttpListener listener)
+    at System.Net.HttpListener.Close(Boolean force)
+    at System.Net.HttpListener.Dispose()
+    at System.Net.HttpListener.Close()
+B  never started; stranger holds the port; Stop(); Close(): THREW HttpListenerException: Address already in use
+    at System.Net.HttpEndPointManager.GetEPListener(String host, Int32 port, HttpListener listener, Boolean secure)
+    at System.Net.HttpEndPointManager.RemovePrefixInternal(String prefix, HttpListener listener)
+    at System.Net.HttpEndPointManager.RemoveListener(HttpListener listener)
+    at System.Net.HttpListener.Close(Boolean force)
+    at System.Net.HttpListener.Dispose()
+    at System.Net.HttpListener.Close()
+    (Start threw as expected: Address already in use)
+C  Start() fails (port held); then Stop(); Close(): THREW ObjectDisposedException: Cannot access a disposed object.
+Object name: 'System.Net.HttpListener'.
+    at System.Net.HttpListener.Stop()
+    (Stop threw ObjectDisposedException - swallowed, as the old code did)
+C2 Start() fails (port held); Stop() [ObjectDisposedException swallowed]; Close(): THREW HttpListenerException: Address already in use
+    at System.Net.HttpEndPointManager.GetEPListener(String host, Int32 port, HttpListener listener, Boolean secure)
+    at System.Net.HttpEndPointManager.RemovePrefixInternal(String prefix, HttpListener listener)
+    at System.Net.HttpEndPointManager.RemoveListener(HttpListener listener)
+    at System.Net.HttpListener.Close(Boolean force)
+    at System.Net.HttpListener.Dispose()
+    at System.Net.HttpListener.Close()
+D  NEW: started; served one request; Prefixes.Clear(); stranger binds the port; Close(): OK
+E  NEW: never started; stranger holds the port; Prefixes.Clear(); Close(): OK
+F  NEW: Start() fails (port held); Close() alone: OK
+G  after a failed Start() the prefixes are disposed (why F does not clear them): THREW ObjectDisposedException: Cannot access a disposed object.
+Object name: 'System.Net.HttpListener'.
+    at System.Net.HttpListener.get_Prefixes()
+T  ConnectStart on thread 1: InterNetworkV6:28:{30,202,0,0,0,0,0,0,0,0,0,0,0,0,0,0,255,255,127,0,0,1,0,0,0,0}
+T  connect to 127.0.0.1:7882 -> ConnectionRefused
+T  ConnectStart on thread 9: InterNetworkV6:28:{30,202,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0}
+T  ConnectStart on thread 7: InterNetworkV6:28:{30,202,0,0,0,0,0,0,0,0,0,0,0,0,0,0,255,255,127,0,0,1,0,0,0,0}
+T  HttpClient GET localhost:7882 -> HttpRequestException

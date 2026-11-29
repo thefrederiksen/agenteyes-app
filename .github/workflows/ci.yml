@@ -155,6 +155,23 @@ jobs:
       - name: Test the Linux build
         run: dotnet test tests/AgentEyes.Tests.Linux/AgentEyes.Tests.Linux.csproj -c Release
 
+      # Issue #174: a test that touches the product's own port (7882) runs ONLY inside an isolated network
+      # namespace whose sole interface is loopback - nothing real can be listening there - and is reported
+      # SKIPPED everywhere else, including the step above. This step is where those tests run, so they always
+      # run somewhere. It fails unless they RAN and passed: a skip here would be a guard that guards nothing.
+      - name: Test the isolated-network tests (unshare --net)
+        shell: bash
+        run: |
+          set -o pipefail
+          sudo unshare --net -- sh -c 'ip link set lo up && exec sudo -u "$1" env PATH="$2" HOME="$3" DOTNET_ROOT="$4" DOTNET_NOLOGO=1 sh -c "$5"' \
+            _ "$USER" "$PATH" "$HOME" "${DOTNET_ROOT:-}" '
+              echo "interfaces in this namespace: $(tail -n +3 /proc/self/net/dev | cut -d: -f1 | tr -s " \n" " ")"
+              dotnet test tests/AgentEyes.Tests.Linux/AgentEyes.Tests.Linux.csproj -c Release --no-build \
+                --filter "FullyQualifiedName~IsolatedNetworkTests" 2>&1 | tee isolated-network-tests.txt'
+          grep -Eq "Passed!  - Failed: +0, Passed: +[1-9][0-9]*, Skipped: +0," isolated-network-tests.txt \
+            || { echo "[FAIL] the isolated-network tests did not all RUN and pass inside the namespace"; exit 1; }
+          echo "[OK] the isolated-network tests ran and passed inside an isolated network namespace"
+
       # Issue #116: the desktop app for Linux, and proof it links the Linux engine.
       - name: Build the desktop app (Linux)
         run: dotnet build src/AgentEyes.DesktopApp/AgentEyes.DesktopApp.csproj -c Release

@@ -1,0 +1,20 @@
+2026-11-16T16:56:09.7216948Z   AGENTEYES_FFMPEG_TESTS: 1
+2026-11-16T16:56:09.7217225Z ##[endgroup]
+2026-11-16T16:56:10.4443317Z Test run for /home/runner/work/agenteyes-app/agenteyes-app/tests/AgentEyes.Tests.Linux/bin/Release/net8.0/AgentEyes.Tests.Linux.dll (.NETCoreApp,Version=v8.0)
+2026-11-16T16:56:10.5752863Z A total of 1 test files matched the specified pattern.
+2026-11-16T16:56:11.6702381Z [xUnit.net 00:00:00.77]     AgentEyes.Tests.Linux.HeadlessControlServerFramingTests.OtherPosts_NoBodyNoContentLength_Rejected411BeforeHandler(path: "/record/shot") [FAIL]
+2026-11-16T16:56:11.6778539Z   Failed AgentEyes.Tests.Linux.HeadlessControlServerFramingTests.OtherPosts_NoBodyNoContentLength_Rejected411BeforeHandler(path: "/record/shot") [4 ms]
+2026-11-16T16:56:11.6780302Z   Error Message:
+2026-11-16T16:56:11.6780972Z    System.Net.HttpListenerException : Address already in use
+2026-11-16T16:56:11.6781587Z   Stack Trace:
+2026-11-16T16:56:11.6782453Z      at System.Net.HttpEndPointManager.GetEPListener(String host, Int32 port, HttpListener listener, Boolean secure)
+2026-11-16T16:56:11.6784020Z    at System.Net.HttpEndPointManager.RemovePrefixInternal(String prefix, HttpListener listener)
+2026-11-16T16:56:11.6785192Z    at System.Net.HttpEndPointManager.RemoveListener(HttpListener listener)
+2026-11-16T16:56:11.6785999Z    at System.Net.HttpListener.Close(Boolean force)
+2026-11-16T16:56:11.6786346Z    at System.Net.HttpListener.Dispose()
+2026-11-16T16:56:11.6786663Z    at System.Net.HttpListener.Close()
+2026-11-16T16:56:11.6787465Z    at AgentEyes.Headless.HeadlessControlServer.Dispose() in /home/runner/work/agenteyes-app/agenteyes-app/src/AgentEyes.Core/Headless/HeadlessControlServer.cs:line 535
+2026-11-16T16:56:11.6788817Z    at AgentEyes.Tests.Linux.HeadlessControlServerFramingTests.Dispose() in /home/runner/work/agenteyes-app/agenteyes-app/tests/AgentEyes.Tests.Linux/HeadlessControlServerFramingTests.cs:line 34
+2026-11-16T16:56:11.6790496Z    at ReflectionAbstractionExtensions.DisposeTestClass(ITest test, Object testClass, IMessageBus messageBus, ExecutionTimer timer, CancellationTokenSource cancellationTokenSource) in /_/src/xunit.execution/Extensions/ReflectionAbstractionExtensions.cs:line 79
+2026-11-16T16:56:13.8445960Z 
+2026-11-16T16:56:13.8489652Z Failed!  - Failed:     1, Passed:   317, Skipped:     0, Total:   318, Duration: 2 s - AgentEyes.Tests.Linux.dll (net8.0)

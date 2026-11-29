@@ -1,0 +1,16 @@
+using System.Net.Http;
+using Xunit;
+namespace AgentEyes.Tests.Shared
+{
+    // PLANTED for the issue #174 proof only - never committed. The indirect shape #161 pass 4 found:
+    // a test reaching the product's default port through an HttpClient.
+    public sealed class PlantedProductPortConnect
+    {
+        [Fact]
+        public void Planted_GetStatusOnTheProductPort()
+        {
+            using var http = new HttpClient();
+            http.GetAsync("http://127.0.0.1:7882/status").GetAwaiter().GetResult();
+        }
+    }
+}

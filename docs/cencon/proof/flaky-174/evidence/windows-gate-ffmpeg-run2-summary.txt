@@ -1,0 +1,4 @@
+Passed!  - Failed:     0, Passed:    58, Skipped:     0, Total:    58, Duration: 278 ms - AgentEyes.Tests.DesktopApp.dll (net8.0)
+[xUnit.net 00:00:36.69]     AgentEyes.Tests.ProcessIdentityTests.PackageCli_SandboxedProberLiveWriter_DeclinesUndeterminedAndKeepsTheClaim [SKIP]
+  Skipped AgentEyes.Tests.ProcessIdentityTests.PackageCli_SandboxedProberLiveWriter_DeclinesUndeterminedAndKeepsTheClaim [1 ms]
+Passed!  - Failed:     0, Passed:  2784, Skipped:     1, Total:  2785, Duration: 42 s - AgentEyes.Tests.dll (net8.0)
