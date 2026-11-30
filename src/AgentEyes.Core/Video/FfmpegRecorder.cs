@@ -212,8 +212,8 @@ namespace AgentEyes.Video
                 string err = rec._stderr.ToString();
                 File.WriteAllText(logPath, err);
                 throw new UsageException(
-                    $"ffmpeg exited immediately (code {proc.ExitCode}). See {logPath}. " +
-                    "Likely cause: " + DiagnoseImmediateExit(err, dshowMicName));
+                    $"ffmpeg exited immediately (code {proc.ExitCode}). "
+                    + DiagnoseImmediateExit(err, dshowMicName) + $" See {logPath}.");
             }
 
             return rec;
@@ -355,34 +355,51 @@ namespace AgentEyes.Video
         }
 
         /// <summary>
-        /// Turn ffmpeg's stderr into an accurate, actionable cause for an immediate exit. The
-        /// region-out-of-bounds case is NOT the mic - the region-clamp/pad path (issue #69) normally
-        /// prevents it, but if gdigrab still reports it we say so; the mic is only blamed when a mic
-        /// was actually requested. Pure string inspection - safe to unit test.
+        /// Turn ffmpeg's stderr into the message for an immediate exit: ffmpeg's own first error line,
+        /// quoted (<see cref="FfmpegErrorLine"/>), followed by a likely cause ONLY when the stderr
+        /// names one. Pure string inspection - safe to unit test.
+        ///
+        /// QUOTE, DO NOT GUESS (issue #260). This used to blame the microphone whenever one was
+        /// configured and nothing more specific matched. When ffmpeg 9.1 refused an input option,
+        /// every video recording failed with "the microphone ... may not match any DirectShow input
+        /// device" while the log said the option could not be applied to the input. The microphone
+        /// is now named only when ffmpeg says it could not find or open an audio device.
+        ///
+        /// The region-out-of-bounds case is NOT the mic - the region-clamp/pad path (issue #69)
+        /// normally prevents it, but if gdigrab still reports it we say so.
         ///
         /// A REJECTED OPTION IS NOT A MISSING DEVICE (issue #111). ffmpeg prints "Unrecognized option
-        /// 'x'." / "Option not found" and exits before it opens anything, which is OUR argument list
-        /// being wrong, not the user's device: when a macOS build carried the DirectShow-only
-        /// -audio_buffer_size, this method answered that the microphone "may not match a DirectShow
-        /// device" and sent every reader after the device name on a machine that has no DirectShow at
-        /// all. That case now says what the log says. The device cause also names the API this build
-        /// actually uses (<see cref="PlatformApiNames"/>) rather than always DirectShow.
+        /// 'x'." / "Option not found" / "cannot be applied to input url" and exits before it opens
+        /// anything, which is OUR argument list being wrong, not the user's device. The device cause
+        /// names the API this build actually uses (<see cref="PlatformApiNames"/>).
         /// </summary>
         internal static string DiagnoseImmediateExit(string stderr, string? dshowMicName)
         {
             stderr ??= "";
+            string said = FfmpegErrorLine.Quote(stderr);
+            string? cause = null;
             if (stderr.Contains("extends outside window area", StringComparison.OrdinalIgnoreCase))
-                return "the capture region extends past the desktop bounds.";
-            if (stderr.Contains("Unrecognized option", StringComparison.OrdinalIgnoreCase)
-                || stderr.Contains("Option not found", StringComparison.OrdinalIgnoreCase))
-                return "ffmpeg rejected an option in the capture command line - see the log, "
-                    + "the device is not the problem.";
-            if (!string.IsNullOrWhiteSpace(dshowMicName))
+                cause = "the capture region extends past the desktop bounds.";
+            else if (stderr.Contains("Unrecognized option", StringComparison.OrdinalIgnoreCase)
+                || stderr.Contains("Option not found", StringComparison.OrdinalIgnoreCase)
+                || stderr.Contains("cannot be applied to input url", StringComparison.OrdinalIgnoreCase)
+                || stderr.Contains("apply an input option to an output file", StringComparison.OrdinalIgnoreCase))
+                cause = "ffmpeg rejected an option in the capture command line - the device is not the problem.";
+            else if (!string.IsNullOrWhiteSpace(dshowMicName) && NamesAnAudioDeviceFailure(stderr))
                 // "any <API> input device" rather than "a <API> device": the article was only ever
                 // right for the one hardcoded word, and "a AVFoundation device" is not English.
-                return $"the microphone \"{dshowMicName}\" may not match any {PlatformApiNames.Audio} input device.";
-            return "see the log for the ffmpeg error.";
+                cause = $"the microphone \"{dshowMicName}\" may not match any {PlatformApiNames.Audio} input device.";
+            return cause == null ? said : $"{said} Likely cause: {cause}";
         }
+
+        /// <summary>
+        /// Whether ffmpeg said it could not find or open an AUDIO device: dshow's "Could not find
+        /// audio only device" and "Could not run graph", avfoundation's "Audio device not found".
+        /// </summary>
+        private static bool NamesAnAudioDeviceFailure(string stderr) =>
+            stderr.Contains("Could not find audio", StringComparison.OrdinalIgnoreCase)
+            || stderr.Contains("Could not run graph", StringComparison.OrdinalIgnoreCase)
+            || stderr.Contains("Audio device not found", StringComparison.OrdinalIgnoreCase);
 
         public bool HasExited => _proc.HasExited;
 

@@ -106,8 +106,8 @@ namespace AgentEyes.Video
         ///    throttling the reader is late, so the samples simply vanish.
         ///
         /// Measured twice on devthrottle-mac-mini (ffmpeg 9.0.2) on the SAME ffmpeg command line,
-        /// this builder's -thread_queue_size included, 20 s of wall clock, differing only in
-        /// scheduling class - once by the developer, then independently by QA:
+        /// with -thread_queue_size 1024 on the input (removed since by issue #260), 20 s of wall
+        /// clock, differing only in scheduling class - once by the developer, then independently by QA:
         ///
         ///  * normal QoS                    -> 1,898,496 bytes = 19.78 s of 20 s. 98.9% kept.
         ///  * background QoS (taskpolicy -b) ->  322,560 bytes =  3.36 s of 20 s. 16.8% kept.
@@ -152,7 +152,6 @@ namespace AgentEyes.Video
             {
                 "-y",
                 "-f", "avfoundation",
-                "-thread_queue_size", "1024",
                 // The pointer is part of what a recording is for; gdigrab and x11grab both draw it.
                 "-capture_cursor", "1",
                 // ASK THE DISPLAY FOR THE FORMAT THE ENCODER WANTS. The avfoundation demuxer's own
@@ -222,7 +221,6 @@ namespace AgentEyes.Video
             {
                 "-y",
                 "-f", "avfoundation",
-                "-thread_queue_size", "1024",
                 "-framerate", fps.ToString(CultureInfo.InvariantCulture),
                 "-i", avfCameraIndex.ToString(CultureInfo.InvariantCulture) + ":none",
                 "-c:v", "libx264",

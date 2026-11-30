@@ -106,8 +106,16 @@ jobs:
         # is the name FfmpegLocator reads; FFMPEG_DIR is what the publish step passes on.
         shell: pwsh
         run: |
+          # PINNED (issue #260). The old "ffmpeg-release-essentials.zip" URL always served the
+          # LATEST release, so ffmpeg 9.1 reached users with no change here and broke every video
+          # recording. A new ffmpeg reaches users only by changing this URL AND this hash, in the
+          # same change in ci.yml and release.yml (WorkflowFfmpegPinTests holds them equal).
+          $url = "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip"
+          $sha256 = "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd"
           $zip = "$env:RUNNER_TEMP/ffmpeg-essentials.zip"
-          Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile $zip
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          $actual = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $sha256) { throw "ffmpeg zip SHA-256 mismatch: expected $sha256, got $actual from $url" }
           Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP/ffmpeg"
           $bin = Get-ChildItem "$env:RUNNER_TEMP/ffmpeg" -Recurse -Filter ffmpeg.exe | Select-Object -First 1
           if (-not $bin) { throw "ffmpeg.exe not found in the essentials zip" }

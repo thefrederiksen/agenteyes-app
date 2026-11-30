@@ -49,7 +49,8 @@ namespace AgentEyes.Tests
             var args = FfmpegArgs.VideoCapture(new Rectangle(0, 0, 1280, 720), "Microphone (Yeti)", 30, 23, "o.mp4");
             string s = Join(args);
             Assert.Contains("-audio_buffer_size 80", s);
-            Assert.Contains("-thread_queue_size 1024", s);
+            // Issue #260: ffmpeg 9.1 refuses -thread_queue_size before an input.
+            Assert.DoesNotContain("-thread_queue_size", s);
         }
 
         [Fact]
@@ -427,9 +428,10 @@ namespace AgentEyes.Tests
         }
 
         [Fact]
-        public void CameraCapture_BuffersTheInputAgainstFrameDrops()
+        public void CameraCapture_PassesNoInputQueueOption_FfmpegNineOneRejectsIt()
         {
-            Assert.Contains("-thread_queue_size 1024", Join(FfmpegArgs.CameraCapture("HD Webcam", 30, 23, "camera.mp4")));
+            // Issue #260: this was "-thread_queue_size 1024", which ffmpeg 9.1 refuses on an input.
+            Assert.DoesNotContain("-thread_queue_size", Join(FfmpegArgs.CameraCapture("HD Webcam", 30, 23, "camera.mp4")));
         }
 
         [Theory]

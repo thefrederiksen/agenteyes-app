@@ -79,7 +79,6 @@ namespace AgentEyes.AlwaysOn
             {
                 "-y",
                 "-f", "gdigrab",
-                "-thread_queue_size", "1024",
                 "-framerate", fps.ToString(inv),
                 "-offset_x", grab.X.ToString(inv),
                 "-offset_y", grab.Y.ToString(inv),
@@ -94,7 +93,6 @@ namespace AgentEyes.AlwaysOn
                 a.AddRange(new[]
                 {
                     "-f", "dshow",
-                    "-thread_queue_size", "1024",
                     "-audio_buffer_size", "80",
                     // The June spike saw "real-time buffer too full" on the mic; an all-day capture
                     // gets the headroom a short one never needed.
@@ -110,7 +108,6 @@ namespace AgentEyes.AlwaysOn
                     "-f", "f32le",
                     "-ar", systemFormat!.SampleRate.ToString(inv),
                     "-ac", systemFormat.Channels.ToString(inv),
-                    "-thread_queue_size", "1024",
                     "-i", systemPipe,
                 });
                 sysInput = input++;
