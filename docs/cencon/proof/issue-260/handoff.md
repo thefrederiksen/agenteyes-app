@@ -96,3 +96,33 @@ version. The measurement is recorded in the comment in `FfmpegArgs.VideoCapture`
 
 No drift. The component map and the visible/controllable posture are unchanged. The only
 user-visible change is the wording of a start-failure error.
+
+## Round 2 - QA round 1 defect fixed (CI runner has no DirectShow devices)
+
+QA round 1 failed AC3: three opt-in real-ffmpeg tests asserted `Could not find ... device`, which
+dshow prints only when it has at least one device of that kind. The GitHub Windows runner has none,
+so dshow stops earlier with `Could not enumerate ... (or none found)`.
+
+**Fix (tests only, no product code changed).** The three tests now assert, by exact text, the line
+ffmpeg itself prints when opening a named input fails AFTER its options were accepted:
+`Error opening input file <spec>.` - and that `Error parsing options for input file` is absent.
+That second line is what 9.1 prints when it rejects an input option (verified against the bundled
+9.1 with `-thread_queue_size 1024` before a dshow input). Both are ffmpeg's own per-input lines
+from `open_files` in fftools, so they do not depend on what devices the machine has.
+`AssertNoOptionRejected` is kept. The check is a PRESENCE check: an empty stderr fails it.
+
+* Helper: `AssertOpenFailedPastOptions(stderr, inputSpec)` in `FfmpegNineInputOptionTests.cs`.
+* Specs asserted: `audio=<name>` (screen+mic, always-on+mic), `video=<name>` (camera default, camera
+  preview), `video=<name>:audio=<name>` (camera chosen mode + mic).
+* Four new always-on unit tests prove the helper both ways on VERBATIM 9.1 stderr: the runner's
+  no-devices shape (CI run 46467559033) passes; this machine's has-devices shape passes; the 9.1
+  option-rejected shape fails; empty stderr fails.
+
+**Gate (this round, SOREN_NORTH, bundled 9.1 via `QA_RECORD_FFMPEG_DIR`, `AGENTEYES_FFMPEG_TESTS=1`):**
+build clean (0 errors); AgentEyes.Tests 2825 passed / 0 failed / 3 skipped; DesktopApp 58 passed.
+
+**How QA verifies:** the PR's Windows CI job (it always runs the opt-in tests) must be green on the
+runner that has no devices; the four `AssertOpenFailedPastOptions_*` tests show the assertion
+discriminates. AC1, AC2, AC4, AC5 were verified in QA round 1 and are untouched by this round.
+
+I believe this is finished.

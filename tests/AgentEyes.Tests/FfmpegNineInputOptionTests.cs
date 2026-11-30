@@ -223,6 +223,57 @@ namespace AgentEyes.Tests
             Assert.Equal(pins[0], pins[1]);
         }
 
+        // ---- the past-option-parsing check the real-ffmpeg tests rely on ---------------------------
+
+        [Fact]
+        public void AssertOpenFailedPastOptions_RunnerWithNoDshowDevices_Passes()
+        {
+            // Verbatim ffmpeg 9.1 stderr from the GitHub Windows runner (CI run 46467559033), which
+            // has no DirectShow devices at all: dshow stops at enumeration, past option parsing.
+            string stderr =
+                "[in#1 @ 00000156683155c0] Could not enumerate audio only devices (or none found).\n" +
+                "[in#1 @ 00000156683155c0] Error opening input: I/O error\n" +
+                $"Error opening input file audio={NoSuchDevice}.\n" +
+                "Error opening input files: I/O error\n";
+
+            AssertOpenFailedPastOptions(stderr, $"audio={NoSuchDevice}");
+        }
+
+        [Fact]
+        public void AssertOpenFailedPastOptions_MachineWithDshowDevices_Passes()
+        {
+            // Verbatim ffmpeg 9.1 stderr from a machine that has DirectShow devices (SOREN_NORTH).
+            string stderr =
+                $"[in#0 @ 000001b6592375c0] Could not find video device with name [{NoSuchDevice}] among source devices of type video.\n" +
+                "[in#0 @ 000001b659237440] Error opening input: I/O error\n" +
+                $"Error opening input file video={NoSuchDevice}:audio={NoSuchDevice}.\n" +
+                "Error opening input files: I/O error\n";
+
+            AssertOpenFailedPastOptions(stderr, $"video={NoSuchDevice}:audio={NoSuchDevice}");
+        }
+
+        [Fact]
+        public void AssertOpenFailedPastOptions_OptionRejectedByFfmpegNine_Fails()
+        {
+            // Verbatim ffmpeg 9.1 stderr for the pre-#260 command line: the input never got past its
+            // options, so the check must NOT pass on it.
+            string stderr =
+                "Option thread_queue_size (set the maximum number of queued packets per stream on the muxer) " +
+                $"cannot be applied to input url audio={NoSuchDevice} -- you are trying to apply an input option " +
+                "to an output file or vice versa. Move this option before the file it belongs to.\n" +
+                $"Error parsing options for input file audio={NoSuchDevice}.\n" +
+                "Error opening input files: Invalid argument\n";
+
+            Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => AssertOpenFailedPastOptions(stderr, $"audio={NoSuchDevice}"));
+        }
+
+        [Fact]
+        public void AssertOpenFailedPastOptions_EmptyStderr_Fails()
+        {
+            // A run that never started ffmpeg prints nothing; that is not proof of anything.
+            Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => AssertOpenFailedPastOptions("", $"audio={NoSuchDevice}"));
+        }
+
         // ---- the real ffmpeg (opt-in) --------------------------------------------------------------
 
         private const string NoSuchDevice = "AgentEyes 260 no such device";
@@ -300,6 +351,21 @@ namespace AgentEyes.Tests
             Assert.DoesNotContain("Error parsing options", stderr);
         }
 
+        /// <summary>
+        /// ffmpeg got PAST option parsing for the input <paramref name="inputSpec"/> and failed only
+        /// when it tried to open it. ffmpeg prints "Error opening input file X." when the demuxer's
+        /// open fails - after that input's options were accepted - and "Error parsing options for
+        /// input file X." when an option is rejected, which is what 9.1 printed for #260. Asserting
+        /// the line by its exact text holds whether dshow has devices of that kind (it says "Could
+        /// not find ... device") or none at all, as on the CI runner ("Could not enumerate ...").
+        /// Inputs open in command-line order, so it also proves every input before this one opened.
+        /// </summary>
+        private static void AssertOpenFailedPastOptions(string stderr, string inputSpec)
+        {
+            Assert.Contains($"Error opening input file {inputSpec}.", stderr);
+            Assert.DoesNotContain("Error parsing options for input file", stderr);
+        }
+
         private Drawing.Rectangle SmallRegion => new(0, 0, 320, 240);
 
         [FfmpegOptInFact]
@@ -330,25 +396,28 @@ namespace AgentEyes.Tests
 
             AssertNoOptionRejected(stderr);
             Assert.NotEqual(0, code);
-            Assert.Contains($"Could not find audio only device with name [{NoSuchDevice}]", stderr);
+            AssertOpenFailedPastOptions(stderr, $"audio={NoSuchDevice}");
         }
 
         [FfmpegOptInFact]
         public void RealFfmpeg_CameraInputs_AcceptEveryInputOption()
         {
-            foreach (var args in new[]
+            foreach (var (args, inputSpec) in new[]
             {
-                FfmpegArgs.CameraCapture(NoSuchDevice, 30, 23, Path.Combine(_root, "c1.mp4")),
-                FfmpegArgs.CameraCapture(NoSuchDevice, 30, 23, Path.Combine(_root, "c2.mp4"),
+                (FfmpegArgs.CameraCapture(NoSuchDevice, 30, 23, Path.Combine(_root, "c1.mp4")),
+                    $"video={NoSuchDevice}"),
+                (FfmpegArgs.CameraCapture(NoSuchDevice, 30, 23, Path.Combine(_root, "c2.mp4"),
                     mode: new CameraMode("mjpeg", null, 1280, 720, 30), dshowMic: NoSuchDevice, keyframeInterval: 15),
-                FfmpegArgs.CameraPreview(NoSuchDevice, 320, 180, 10),
+                    $"video={NoSuchDevice}:audio={NoSuchDevice}"),
+                (FfmpegArgs.CameraPreview(NoSuchDevice, 320, 180, 10),
+                    $"video={NoSuchDevice}"),
             })
             {
                 var (code, stderr) = RunFfmpeg(args, TimeSpan.FromSeconds(60));
 
                 AssertNoOptionRejected(stderr);
                 Assert.NotEqual(0, code);
-                Assert.Contains("Could not find video device", stderr);
+                AssertOpenFailedPastOptions(stderr, inputSpec);
             }
         }
 
@@ -377,7 +446,7 @@ namespace AgentEyes.Tests
 
             AssertNoOptionRejected(stderr);
             Assert.NotEqual(0, code);
-            Assert.Contains($"Could not find audio only device with name [{NoSuchDevice}]", stderr);
+            AssertOpenFailedPastOptions(stderr, $"audio={NoSuchDevice}");
         }
 
         // ---- this machine's own devices (opt-in twice) ---------------------------------------------
