@@ -80,7 +80,9 @@ namespace AgentEyes.Tests.Mac
         [Fact]
         public void DiagnoseImmediateExit_MicBlamedOnMac_NamesAvFoundationNotDirectShow()
         {
-            string cause = FfmpegRecorder.DiagnoseImmediateExit("could not open input", "Yealink UH36");
+            // Issue #260: the microphone is named only when ffmpeg says it could not find an audio
+            // device; avfoundation's wording for that is "Audio device not found".
+            string cause = FfmpegRecorder.DiagnoseImmediateExit("[in#1 @ 0x1] Audio device not found", "Yealink UH36");
 
             Assert.Contains("AVFoundation", cause);
             Assert.DoesNotContain("DirectShow", cause);

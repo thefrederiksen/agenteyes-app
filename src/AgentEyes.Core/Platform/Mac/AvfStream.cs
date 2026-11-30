@@ -87,22 +87,14 @@ namespace AgentEyes.Platform.Mac
             // process. With -nostats there is no progress spam, so the whole block is ~15 lines.
             "-hide_banner", "-nostats", "-loglevel", "info",
             "-f", "avfoundation",
-            // KEEP DRAINING THE DEVICE WHILE THIS END IS BUSY (issue #114). ffmpeg's avfoundation
-            // demuxer holds exactly ONE sample buffer per device and silently discards whatever
-            // arrives before the reader takes it, and this capture's reader is at the far end of a
-            // pipe inside a .NET service that also transcribes: a garbage collection or a few
-            // seconds of memory pressure stalls the pipe, ffmpeg blocks on the write, and the samples
-            // that arrive meanwhile are gone with nothing logged. Measured while the service was
-            // transcribing its backlog: a 60.05 s capture kept 25.15 s - the same shape of loss this
-            // issue is about, on the other side of the same one-buffer demuxer.
-            //
-            // A deep input queue decouples the two: the demuxer thread keeps taking buffers off the
-            // device into the queue while the output is blocked. At roughly 4096 samples per buffer
-            // this is minutes of slack for a stall measured in seconds. It is the same guard, with the
-            // same value, that the screen capture has carried from the start - this input simply
-            // never had it. It is a generic ffmpeg input option, not a foreign demuxer's
-            // (MacForeignFfmpegOptionTests still sweeps this list for those).
-            "-thread_queue_size", "1024",
+            // NO INPUT QUEUE OPTION (issue #260). Issue #114 put "-thread_queue_size 1024" here so
+            // the demuxer kept draining the device while the pipe was stalled: ffmpeg's avfoundation
+            // demuxer holds exactly ONE sample buffer per device, and a 60.05 s capture taken while
+            // the service transcribed its backlog kept only 25.15 s without it (ffmpeg 9.0.2).
+            // ffmpeg 9.1 removed -thread_queue_size as an input option and refuses to open an input
+            // it precedes, so on 9.1 - which Homebrew delivers on its next upgrade - keeping it here
+            // means this capture never starts at all. 9.1 offers no input-side replacement. Whether
+            // 9.1's own demuxer queue rides out that stall is NOT yet measured on a Mac.
             "-i", ":" + avfAudioIndex.ToString(CultureInfo.InvariantCulture),
             "-ac", channels.ToString(CultureInfo.InvariantCulture),
             "-ar", sampleRate.ToString(CultureInfo.InvariantCulture),

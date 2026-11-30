@@ -19,7 +19,7 @@ namespace AgentEyes.Tests.Mac
 
             Assert.Equal(new[]
             {
-                "-y", "-f", "avfoundation", "-thread_queue_size", "1024", "-capture_cursor", "1",
+                "-y", "-f", "avfoundation", "-capture_cursor", "1",
                 // nv12 is the 4:2:0 format the encoder wants and the display offers, instead of the
                 // demuxer's own yuv420p default that no display supports (issue #114).
                 "-pixel_format", "nv12",
@@ -236,7 +236,7 @@ namespace AgentEyes.Tests.Mac
 
             Assert.Equal(new[]
             {
-                "-y", "-f", "avfoundation", "-thread_queue_size", "1024", "-framerate", "30",
+                "-y", "-f", "avfoundation", "-framerate", "30",
                 "-i", "0:none",
                 "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-crf", "23",
                 "-an", "/r/camera.mp4",
@@ -280,35 +280,30 @@ namespace AgentEyes.Tests.Mac
                 // ffmpeg process (issue #114). -nostats keeps it to the one fixed block.
                 "-hide_banner", "-nostats", "-loglevel", "info",
                 // No buffer option, because AVFoundation has no such option and ffmpeg refuses the
-                // whole command line for it (issue #111). -thread_queue_size is a generic ffmpeg
-                // INPUT option, not a device-buffer option, and it is what keeps the demuxer draining
-                // the device while this end of the pipe is busy (issue #114).
-                "-f", "avfoundation", "-thread_queue_size", "1024", "-i", ":1",
+                // whole command line for it (issue #111). No -thread_queue_size either: ffmpeg 9.1
+                // refuses it on an input (issue #260).
+                "-f", "avfoundation", "-i", ":1",
                 "-ac", "1", "-ar", "48000", "-f", "s16le", "pipe:1",
             }, args);
         }
 
         /// <summary>
-        /// THE SECOND REGRESSION TEST FOR ISSUE #114, and it fails against the argument list that
-        /// shipped. Without a deep input queue, ffmpeg's one-sample-buffer avfoundation demuxer
-        /// discards everything that arrives while this capture's reader is stalled - measured at
-        /// 25.15 s kept out of a 60.05 s capture while the service was transcribing. The screen
-        /// capture has carried this guard from the start; this input never had it.
+        /// Issue #260 REPLACES the second #114 regression test, which required "-thread_queue_size
+        /// 1024" before this input. ffmpeg 9.1 made that option muxer-only and refuses to open an
+        /// input it precedes, so with it the microphone capture would not start at all on the ffmpeg
+        /// Homebrew now installs. The #114 stall it guarded against (25.15 s kept of a 60.05 s capture
+        /// on ffmpeg 9.0.2 while the service transcribed) has no input-side remedy on 9.1; whether
+        /// 9.1's own demuxer queue rides it out is not yet measured on a Mac.
         /// </summary>
         [Theory]
         [InlineData(0)]
         [InlineData(1)]
-        public void AvfStreamArguments_GiveTheDeviceADeepInputQueue(int index)
+        public void AvfStreamArguments_PassNoInputQueueOption_FfmpegNineOneRejectsIt(int index)
         {
             var args = AvfStream.Arguments(index, 48000, 1);
 
-            int q = System.Array.IndexOf(args, "-thread_queue_size");
-            Assert.True(q >= 0, "the microphone input needs a deep queue or the device drops samples");
-            Assert.Equal("1024", args[q + 1]);
-
-            // It is an INPUT option, so it belongs before the -i it applies to.
+            Assert.DoesNotContain("-thread_queue_size", args);
             int i = System.Array.IndexOf(args, "-i");
-            Assert.True(q < i, "-thread_queue_size must precede the input it applies to");
             Assert.Equal(":" + index, args[i + 1]);
         }
 

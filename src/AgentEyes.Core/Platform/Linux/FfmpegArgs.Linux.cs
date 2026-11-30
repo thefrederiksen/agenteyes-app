@@ -29,7 +29,6 @@ namespace AgentEyes.Video
             {
                 "-y",
                 "-f", "x11grab",
-                "-thread_queue_size", "1024",
                 "-framerate", fps.ToString(CultureInfo.InvariantCulture),
                 "-video_size", $"{grab.Width}x{grab.Height}",
                 "-draw_mouse", "1",
@@ -73,7 +72,6 @@ namespace AgentEyes.Video
         internal static List<string> PulseInput(string pulseSource) => new()
         {
             "-f", "pulse",
-            "-thread_queue_size", "1024",
             "-fragment_size", "3840",   // 20 ms of 48 kHz stereo s16
             "-i", pulseSource,
         };
@@ -89,7 +87,6 @@ namespace AgentEyes.Video
             {
                 "-y",
                 "-f", "v4l2",
-                "-thread_queue_size", "1024",
                 "-framerate", fps.ToString(CultureInfo.InvariantCulture),
                 "-i", devicePath,
                 "-c:v", "libx264",

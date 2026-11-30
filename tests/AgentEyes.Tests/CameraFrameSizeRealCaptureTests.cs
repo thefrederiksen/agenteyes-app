@@ -17,7 +17,7 @@ namespace AgentEyes.Tests
     /// convincing doing it, which is why this is read from ffmpeg rather than assumed.
     ///
     /// Reproduce the capture:
-    ///   ffmpeg -hide_banner -f dshow -thread_queue_size 512 -i "video=&lt;camera&gt;" -an
+    ///   ffmpeg -hide_banner -f dshow -i "video=&lt;camera&gt;" -an
     ///     -vf "scale=320:240:force_original_aspect_ratio=decrease,pad=320:240:(ow-iw)/2:(oh-ih)/2:black"
     ///     -r 10 -pix_fmt bgr24 -f rawvideo -flush_packets 1 -t 2 pipe:1 &gt; NUL 2&gt; stderr.txt
     ///

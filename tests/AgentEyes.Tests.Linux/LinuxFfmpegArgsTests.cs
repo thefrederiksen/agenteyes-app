@@ -16,9 +16,9 @@ namespace AgentEyes.Tests.Linux
 
             Assert.Equal(new[]
             {
-                "-y", "-f", "x11grab", "-thread_queue_size", "1024", "-framerate", "30",
+                "-y", "-f", "x11grab", "-framerate", "30",
                 "-video_size", "1920x1080", "-draw_mouse", "1", "-i", ":0+0,0",
-                "-f", "pulse", "-thread_queue_size", "1024", "-fragment_size", "3840", "-i", "alsa_input.mic",
+                "-f", "pulse", "-fragment_size", "3840", "-i", "alsa_input.mic",
                 "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-crf", "23",
                 "-c:a", "aac", "-b:a", "128k",
                 // Issue #113: fragmented, flushed MP4 - playable after an unclean end.
@@ -95,7 +95,7 @@ namespace AgentEyes.Tests.Linux
 
             Assert.Equal(new[]
             {
-                "-y", "-f", "v4l2", "-thread_queue_size", "1024", "-framerate", "30", "-i", "/dev/video0",
+                "-y", "-f", "v4l2", "-framerate", "30", "-i", "/dev/video0",
                 "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-crf", "23", "-an", "/r/camera.mp4",
             }, args);
         }

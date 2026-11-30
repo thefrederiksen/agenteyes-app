@@ -222,7 +222,10 @@ namespace AgentEyes.AlwaysOn
             {
                 string err = StderrTail;
                 StopAudio();
-                throw new UsageException($"always-on ffmpeg exited immediately (code {_proc.ExitCode}): {err}");
+                // Issue #260: lead with ffmpeg's own FIRST error line (searched over every line kept, not just
+                // the tail, because the cause is printed first); the tail follows for context.
+                throw new UsageException($"always-on ffmpeg exited immediately (code {_proc.ExitCode}). "
+                    + $"{FfmpegErrorLine.Quote(_stderr.Tail(FfmpegStderr.Capacity))} Last output: {err}");
             }
             Log.Info($"[ContinuousRecorder] Start: recording, encoder={Encoder} pieces={o.PieceFolder}");
         }

@@ -1248,7 +1248,10 @@ namespace AgentEyes.Video
                 return $"no {PlatformApiNames.Camera} device is named \"{dshowCameraName}\" any more (was it unplugged?).";
             if (stderr.Contains("Could not set video options", StringComparison.OrdinalIgnoreCase))
                 return $"the camera \"{dshowCameraName}\" rejected the requested frame rate.";
-            return $"see the application log for the ffmpeg error from \"{dshowCameraName}\".";
+            // Issue #260: quote ffmpeg rather than only pointing at the log, so a rejected option
+            // (ffmpeg 9.1 refusing -thread_queue_size on the camera input) reads as what it is.
+            return $"{FfmpegErrorLine.Quote(stderr)} - not a failure this build recognizes for \"{dshowCameraName}\"; "
+                + "the full output is in the application log.";
         }
 
         /// <summary>

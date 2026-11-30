@@ -41,9 +41,13 @@ namespace AgentEyes.Video
             {
                 "-y",
                 "-f", "gdigrab",
-                // Buffer input packets so a busy CPU during warmup does not drop frames (the logs
-                // showed drop=5 without this). Applies to the input it precedes (gdigrab).
-                "-thread_queue_size", "1024",
+                // No -thread_queue_size on ANY input (issue #260). ffmpeg 9.1 made it a muxer-only
+                // option and refuses to open an input it precedes ("cannot be applied to input url
+                // desktop"), which failed every video recording. It was here because ffmpeg 8 dropped
+                // gdigrab frames at warm-up without it. Measured on SOREN_NORTH 2026-11-30, 20 s of
+                // 1920x1080 at 30 fps plus the dshow mic, twice each: ffmpeg 9.1 with no input queue
+                // dropped 2 and 3 frames; ffmpeg 8.0.1 dropped 3 and 5 with it and 3 and 13 without.
+                // Audio was a full 20.0 s in every run. 9.1 needs no replacement for it.
                 "-framerate", fps.ToString(),
                 "-offset_x", grab.X.ToString(),
                 "-offset_y", grab.Y.ToString(),
@@ -58,9 +62,7 @@ namespace AgentEyes.Video
                 // Issue #125: keep the dshow capture buffer small so that when the user hits stop,
                 // at most ~80ms of mic audio is still un-read in the device buffer. The default
                 // buffering left ~2.4s of the final words undelivered, and stopping the capture
-                // discarded them. thread_queue_size guards against packet drops on the audio input.
-                a.Add("-thread_queue_size");
-                a.Add("1024");
+                // discarded them.
                 a.Add("-audio_buffer_size");
                 a.Add("80");
                 a.Add("-i");
@@ -285,9 +287,6 @@ namespace AgentEyes.Video
             }
             a.AddRange(new[]
             {
-                // Buffer input packets so a busy CPU during warmup does not drop camera frames -
-                // the same guard the gdigrab input carries.
-                "-thread_queue_size", "1024",
                 "-framerate", fps.ToString(),
                 "-i", dshowMic == null ? $"video={dshowCameraName}" : $"video={dshowCameraName}:audio={dshowMic}",
                 "-c:v", "libx264",
@@ -365,8 +364,6 @@ namespace AgentEyes.Video
             return new List<string>
             {
                 "-f", "dshow",
-                // The same packet-drop guard the recording inputs carry.
-                "-thread_queue_size", "512",
                 "-i", $"video={dshowCameraName}",
                 // The preview never carries audio: it must not open, and must not be able to open,
                 // the camera's microphone.
