@@ -1,0 +1,18 @@
+=== MUTATION M1-size-check-off: in src/AgentEyes.Core/RecordingsMover.cs replaced [if (actual != file.Size)] with [if (false)]
+  Failed AgentEyes.Tests.RecordingsFolderTests.RunAsync_SizeMismatch_FailsNamingTheFileDeletesNothingAndDoesNotSwitch 
+Failed!  - Failed:     1, Passed:    40, Skipped:     0, Total:    41, Duration: 920 ms - AgentEyes.Tests.dll (net8.0)
+=== MUTATION M2-nesting-never-refused: in src/AgentEyes.Core/RecordingsMover.cs replaced [if (IsInside(to, from))] with [if (false)]
+  Failed AgentEyes.Tests.RecordingsFolderTests.RunAsync_TargetInsideSource_RefusedBeforeAnythingIsCopied 
+  Failed AgentEyes.Tests.RecordingsFolderTests.NestingRefusal_TargetInsideCurrentRoot_Refused 
+Failed!  - Failed:     2, Passed:    39, Skipped:     0, Total:    41, Duration: 654 ms - AgentEyes.Tests.dll (net8.0)
+=== MUTATION M3-custom-clips-ignored: in src/AgentEyes.Core/AlwaysOn/AlwaysOnOptions.cs replaced [string.IsNullOrWhiteSpace(customClipsFolder) ? Path.Combine] with [true ? Path.Combine]
+  Failed AgentEyes.Tests.RecordingsFolderTests.ClipsFolderFor_CustomFolder_StaysOnTheCustomFolder 
+  Failed AgentEyes.Tests.RecordingsFolderGlobalTests.ClipsFolder_AlwaysOnControllerWithoutCustomFolder_FollowsTheSwitch 
+Failed!  - Failed:     2, Passed:    39, Skipped:     0, Total:    41, Duration: 594 ms - AgentEyes.Tests.dll (net8.0)
+=== MUTATION M4-journal-not-trusted: in src/AgentEyes.Core/RecordingsMover.cs replaced [if (AlreadyThere(dst, file.Size) && journal] with [if (false && journal]
+  Failed AgentEyes.Tests.RecordingsFolderTests.RunAsync_CancelledPartway_SettingUnchangedNothingLostAndRerunCopiesOnlyTheRest 
+  Failed AgentEyes.Tests.RecordingsFolderTests.RunAsync_ResumeAfterAFailedRun_DoesNotCopyTheVerifiedFilesAgain 
+Failed!  - Failed:     2, Passed:    39, Skipped:     0, Total:    41, Duration: 670 ms - AgentEyes.Tests.dll (net8.0)
+=== MUTATION M5-missing-folder-not-reported: in src/AgentEyes.Core/RecordingsFolderSetting.cs replaced [return Directory.Exists(root) ? null : root;] with [return null;]
+  Failed AgentEyes.Tests.RecordingsFolderGlobalTests.MissingConfiguredFolder_RefusesRecordingAndNeverCreatesTheFolder 
+Failed!  - Failed:     1, Passed:    40, Skipped:     0, Total:    41, Duration: 807 ms - AgentEyes.Tests.dll (net8.0)

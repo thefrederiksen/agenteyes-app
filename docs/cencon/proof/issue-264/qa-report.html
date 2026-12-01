@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>QA Report - Issue #264</title>
+<style>
+  body { font-family: Segoe UI, Arial, sans-serif; max-width: 1100px; margin: 24px auto; padding: 0 16px; color: #222; background: #fff; line-height: 1.45; }
+  h1 { font-size: 1.6em; border-bottom: 2px solid #444; padding-bottom: 6px; }
+  h2 { font-size: 1.25em; margin-top: 28px; border-bottom: 1px solid #bbb; padding-bottom: 4px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 0.93em; }
+  th, td { border: 1px solid #bbb; padding: 6px 8px; vertical-align: top; text-align: left; }
+  th { background: #eee; }
+  code, pre { font-family: Consolas, monospace; font-size: 0.92em; }
+  pre { background: #f5f5f5; border: 1px solid #ddd; padding: 8px; overflow-x: auto; white-space: pre-wrap; }
+  .pass { color: #0a6b0a; font-weight: bold; }
+  .fail { color: #a00; font-weight: bold; }
+  .verdict { font-size: 1.2em; padding: 10px 12px; border: 2px solid #0a6b0a; background: #eef9ee; margin: 16px 0; }
+  .note { border-left: 4px solid #8a5a00; background: #fff8e6; padding: 6px 10px; margin: 10px 0; }
+  img { max-width: 100%; border: 1px solid #bbb; margin: 6px 0; }
+</style>
+</head>
+<body>
+
+<h1>QA Report - Issue #264: Choose the recordings folder in Settings and move existing recordings to it</h1>
+
+<p>
+Repo: thefrederiksen/agenteyes-app. PR #265, branch <code>issue-264-recordings-folder</code>, HEAD <code>e4554fb</code>
+(diff base <code>main</code> at <code>b8fe182</code>). QA session: independent of the developer session, worktree
+<code>D:\ReposFred\agenteyes-app-264</code>. Date: 2026-12-01.
+</p>
+
+<div class="verdict" style="border-color:#a00;background:#fdeeee">FAIL (<code>flow:qa-failed</code>) - one method violation: the PR's required CI job
+<code>evidence-identity</code> is RED. The developer's committed <code>docs/cencon/proof/issue-264/handoff.md</code> line 29 names the owner's home
+directory (<code>C:\Users\&lt;name&gt;\Videos\AgentEyes</code> with the real user name), which breaks the evidence-identity rule
+(DEVELOPMENT_METHOD.md section 6, issue #173). All 11 acceptance criteria themselves PASS, with proof from this QA session's own build, test runs,
+code review, a live run of the branch build, and a mutation check (sections 2-3). See section 0 for the defect and the exact fix.</div>
+
+<h2>0. The defect (why this is a FAIL)</h2>
+<table>
+<tr><th>What</th><th>Detail</th></tr>
+<tr><td>Rule broken</td><td>DEVELOPMENT_METHOD.md section 6, "Scrub IDENTITY as well as paths before committing proof (issue #173)": the username in a home path becomes <code>&lt;user&gt;</code>; CI enforces it with <code>scripts/check-proof-identity.py</code> (the <code>evidence-identity</code> job).</td></tr>
+<tr><td>Where</td><td><code>docs/cencon/proof/issue-264/handoff.md</code> line 29 (the "SAFETY FIRST" sentence): <code>C:\Users\&lt;real name&gt;\Videos\AgentEyes</code>.</td></tr>
+<tr><td>Reproduce</td><td><code>python scripts/check-proof-identity.py .</code> on the PR branch at <code>e4554fb</code> -&gt;
+<code>[FAIL] docs/cencon/proof/issue-264/handoff.md:29: home path naming user s***</code> / <code>[FAIL] 1 identity hit(s) in committed evidence.</code>
+On GitHub: <code>gh pr checks 265</code> -&gt; <code>evidence-identity fail</code> on runs 46640527866 and 46640558004 (linux, macos, windows all pass).</td></tr>
+<tr><td>Expected</td><td>The guard prints no <code>[FAIL]</code> and the <code>evidence-identity</code> job is green, like every other job on the PR.</td></tr>
+<tr><td>Fix</td><td>In <code>handoff.md</code> line 29 write <code>C:\Users\&lt;user&gt;\Videos\AgentEyes</code>. Re-run <code>python scripts/check-proof-identity.py .</code> until it reports no hit, also search the file with line breaks removed (the rule's wrap caveat), push, and confirm <code>evidence-identity</code> passes on the PR. No product code change is needed. QA did not edit the developer's file.</td></tr>
+<tr><td>Re-verify scope</td><td>Only this. The product behaviour below was verified against <code>e4554fb</code>; if the fix touches only <code>handoff.md</code>, the next QA round re-checks the guard, the CI job and that <code>src/</code> and <code>tests/</code> are unchanged since <code>e4554fb</code>.</td></tr>
+</table>
+<p>QA's own evidence files were scrubbed the same way (home-path user -&gt; <code>&lt;user&gt;</code>, the signed-in account in API responses -&gt; <code>&lt;owner account&gt;</code>) before committing; after that the guard's only hit is <code>handoff.md:29</code>.
+The screenshots show the default path with the real user name in pixels (AC1 asks for exactly that path); the guard cannot read images, and the rule does not cover them.</p>
+
+<p>Evidence files in this folder (all produced by this QA session; the developer's <code>handoff.md</code> was read as context only):</p>
+<ul>
+  <li><code>qa-gate.txt</code> - the build and full test summary lines (AC11).</li>
+  <li><code>qa-live-log.txt</code> - every live step against the running branch app: listings (count, bytes), UIA-read window text, API responses, CLI output, app log lines.</li>
+  <li><code>qa-ac2-*-manifest.txt</code>, <code>qa-ac4-*-manifest.txt</code> - per-file relative path + size, before and after each move.</li>
+  <li><code>qa-unit-tests-issue-264.txt</code> - the 41 issue tests by name, all passed on a clean build.</li>
+  <li><code>qa-mutation-evidence.txt</code> - five source mutations and the tests that failed on each.</li>
+  <li><code>qa-*.png</code> - PrintWindow screenshots of the branch app (window in the background, no synthesized input).</li>
+</ul>
+
+<h2>1. How the live run was done (and the owner's data kept safe)</h2>
+<p>The owner's installed AgentEyes (running <code>--tray</code>) was idle with always-on off (<code>/status</code> State=idle; <code>/always-on</code> State=off).
+QA backed up <code>config.json</code> and <code>presets.json</code>, stopped the installed app, ran the BRANCH build
+(<code>src\AgentEyes.App\bin\x64\Release\...\AgentEyesApp.exe</code>), drove it by UIA (Invoke / SelectionItem patterns) and the REST API, and drove the
+folder picker by window messages (WM_SETTEXT on the Folder box, WM_COMMAND IDOK) - no focus stealing, no synthesized input.
+Every move ran between throwaway folders under <code>D:\Temp\ae-qa-264</code> (T1, T2, T4). The owner's real <code>C:\Users\<user>\Videos\AgentEyes</code>
+was only ever the <em>from</em> of a "Switch without moving" (which touches no file) and the <em>to</em> of the final "Reset to default -> Switch without moving".</p>
+<table>
+  <tr><th>Check on the owner's real data</th><th>Result</th></tr>
+  <tr><td><code>Videos\AgentEyes</code> before QA, after the switch away, during AC10, after the reset, after QA</td><td>1363 files, 5373295196 bytes every time (<code>qa-live-log.txt</code>)</td></tr>
+  <tr><td><code>config.json</code>, <code>presets.json</code> after QA vs pre-QA backup</td><td>identical (SHA-256 match)</td></tr>
+  <tr><td><code>recordings-folder.json</code></td><td>did not exist before QA; ended as <code>{"Folder": null}</code> after Reset; QA removed it to restore the exact prior state</td></tr>
+  <tr><td>Installed app</td><td>restarted with <code>--tray</code>; <code>/health</code> ok</td></tr>
+</table>
+
+<h2>2. Acceptance criteria</h2>
+<table>
+<tr><th>AC</th><th>Expected</th><th>Actual (QA's own evidence)</th><th>Result</th></tr>
+
+<tr><td>AC1</td><td>Storage tab shows the "Recordings folder" block at the top: current path (<code>C:\Users\&lt;user&gt;\Videos\AgentEyes</code>), Change..., Open folder, Reset to default, file-count/size line.</td>
+<td>Screenshot <code>qa-ac1-storage-tab-default.png</code>: block at the top, path <code>C:\Users\<user>\Videos\AgentEyes</code>, Change..., Open folder, Reset to default, "1363 file(s), 5.00 GB" (UIA-read). Count is measured with <code>Task.Run</code> after "measuring..." (<code>SettingsDialog.cs</code> <code>RefreshRecordingsFolderStatsAsync</code>). Reset is disabled while no folder is configured, enabled once one is.</td>
+<td class="pass">PASS</td></tr>
+
+<tr><td>AC2</td><td>N files / S bytes in a test root; Move to a new empty folder -> all N at the same relative paths and sizes, old root holds no files, setting = new folder.</td>
+<td>T1 = 76 files, 4201640902 bytes (one real 4 s API recording + its post-processing files, 40 x ~100 MB and 25 small files, nested). Move window <code>qa-ac2-move-window-T1-to-T2.png</code>, progress <code>qa-ac2-progress-window.png</code> ("Copying: 21 of 76 files, 1.00 GB of 3.91 GB", current file, Cancel), result <code>qa-ac2-result-box.png</code> ("Moved 76 file(s) to D:\Temp\ae-qa-264\T2.").
+After: T1 DOES NOT EXIST; T2 76 files, 4201640902 bytes; per-file manifest identical (<code>qa-ac2-T1-before-manifest.txt</code> = <code>qa-ac2-T2-after-manifest.txt</code>); setting <code>{"Folder": "D:\\Temp\\ae-qa-264\\T2"}</code>; <code>/status</code> RecordingsFolder = T2.</td>
+<td class="pass">PASS</td></tr>
+
+<tr><td>AC3</td><td>After AC2, the library shows the moved recordings, a new recording lands in the new folder, and the CLI resolves the same folder.</td>
+<td><code>/status</code> RecordingsFolder = <code>D:\Temp\ae-qa-264\T2</code>; <code>/recordings</code> total=1: <code>2026-12-01_065903_audio -&gt; D:\Temp\ae-qa-264\T2\2026-12-01_065903_audio</code> (the moved one);
+new <code>POST /record/start</code> -> Dir <code>D:\Temp\ae-qa-264\T2\2026-12-01_070002_audio</code>, which exists after stop; CLI <code>agenteyes.exe housekeep</code> (report only): <code>root: D:\Temp\ae-qa-264\T2</code> ... <code>[ok] 2 recording(s)</code>. The CLI has no <code>list</code> command; <code>housekeep</code> is the read-only command that resolves and scans the root (the issue allows "the equivalent").</td>
+<td class="pass">PASS</td></tr>
+
+<tr><td>AC4</td><td>Cancel partway: setting stays OLD, no file lost (each in at least one folder at original size), Move again completes without recopying files already present.</td>
+<td>Live: T2 (98 files, 4206258876 bytes) -> T4, Cancel at "Copying: 50 of 98 files, 1.71 GB". After cancel: setting still T2; T2 98 files, 4206258876 bytes (nothing deleted); 0 of 98 files lost; no <code>.aemove-part</code> left; 51 files complete in T4 + the journal. Move again: window showed "98 file(s), 3.92 GB (2.15 GB still to copy)"; app log <code>all 98 files verified ... (47 copied, 51 already there)</code>, <code>deleted 98, leftovers 0, old root removed=True</code>; T4 manifest identical to T2's before-manifest; journal removed; setting T4.
+Unit: <code>RunAsync_CancelledPartway_SettingUnchangedNothingLostAndRerunCopiesOnlyTheRest</code>, <code>RunAsync_ResumeAfterAFailedRun_DoesNotCopyTheVerifiedFilesAgain</code> - passed; both FAIL under mutation M4.</td>
+<td class="pass">PASS</td></tr>
+
+<tr><td>AC5</td><td>Forced size mismatch fails the move with a logged error naming the file, deletes nothing, setting unchanged.</td>
+<td><code>RunAsync_SizeMismatch_FailsNamingTheFileDeletesNothingAndDoesNotSwitch</code> passed: asserts commit never called, exception names the file and "size mismatch", old listing unchanged, no short copy left, and the log contains <code>size mismatch on &lt;source file&gt;</code> (<code>RecordingsMover.cs</code> RunAsync: <code>Log.Error(... size mismatch on {src} ...)</code>). Mutation M1 (size check disabled) makes this test FAIL.</td>
+<td class="pass">PASS</td></tr>
+
+<tr><td>AC6</td><td>Recording or always-on running: Change... -> pick folder shows the refusal and no Move button. During a move, <code>/record/start</code> errors saying a move is in progress.</td>
+<td>Live, recording running: <code>qa-ac6-refused-while-recording.png</code> - "Nothing is recording: NO - A recording is running. Stop it, then change the recordings folder." plus the amber refusal; UIA: Move button present = False, Switch present = False.
+Live, during the AC2 move: <code>/status</code> RecordingsMoveInProgress=True; <code>POST /record/start</code> -> HTTP 400 <code>"a recordings-folder move is in progress - recording is refused until the move finishes or is cancelled."</code>.
+Always-on arm: by code + unit test (not live) - <code>BusyReasonFor</code> refuses on <code>alwaysOnOn || alwaysOnBusy</code>, wired in <code>App.xaml.cs</code> from <code>aoForBusy.IsOn</code>/<code>.Busy</code>; <code>BusyReasonFor_EachBusyState_RefusesAndIdleAllows</code> and <code>AlwaysOnStart_DuringAMove_IsRefusedAndTheRefusalIsInTheHistory</code> passed.</td>
+<td class="pass">PASS</td></tr>
+
+<tr><td>AC7</td><td>A folder inside the current root, or a parent of it, is refused with a message; too little space is refused with GB needed and GB free.</td>
+<td>Live: <code>qa-ac7-refused-inside-current.png</code> ("The folder D:\Temp\ae-qa-264\T2\seed is inside the current recordings folder ... Choose a folder outside it.") and <code>qa-ac7-refused-parent-of-current.png</code> ("The current recordings folder D:\Temp\ae-qa-264\T2 is inside D:\Temp\ae-qa-264 ..."); neither offers Move or Switch; setting unchanged.
+Unit: <code>NestingRefusal_TargetInsideCurrentRoot_Refused</code>, <code>NestingRefusal_CurrentRootInsideTarget_Refused</code>, <code>NestingRefusal_SiblingWithSamePrefix_NotRefused</code>, <code>RunAsync_TargetInsideSource_RefusedBeforeAnythingIsCopied</code>, <code>SpaceRefusal_NotEnoughFree_NamesTheGbNeededAndFree</code>, <code>SpaceRefusal_Enough_Null</code> - passed; mutation M2 fails two of them. Free space was not forced live (the test drives had 155-745 GB free).</td>
+<td class="pass">PASS</td></tr>
+
+<tr><td>AC8</td><td>AlwaysOnClipsFolder null -> clips go to <code>&lt;new folder&gt;\AlwaysOn</code>; set -> the custom folder.</td>
+<td><code>ClipsFolderFor_NoCustomFolder_FollowsTheRecordingsFolder</code>, <code>ClipsFolderFor_CustomFolder_StaysOnTheCustomFolder</code>, <code>ClipsFolder_AlwaysOnControllerWithoutCustomFolder_FollowsTheSwitch</code> (real <code>AlwaysOnController</code> after <code>Set</code>) - passed; mutation M3 fails two. Code: <code>AlwaysOnController.ClipsFolder</code> and <code>AlwaysOnOptions.DefaultClipsFolder</code> both go through <code>ClipsFolderFor(..., RecordingPaths.Root)</code>.</td>
+<td class="pass">PASS</td></tr>
+
+<tr><td>AC9</td><td>Switch without moving changes the setting and leaves the old files untouched (count and bytes).</td>
+<td>Live, default -> empty T1: window <code>qa-ac9-move-window-default-to-T1.png</code> (1363 files, 5.00 GB; Move and Switch both offered); after Switch: <code>Videos\AgentEyes</code> 1363 files, 5373295196 bytes (same as before); setting <code>{"Folder": "D:\\Temp\\ae-qa-264\\T1"}</code>; <code>/status</code> RecordingsFolder = T1; Storage tab <code>qa-ac9-storage-tab-after-switch-T1.png</code>. Repeated at the end (Reset to default, T4 -> default): T4 98 files, 4206258876 bytes left in place; real folder unchanged; setting <code>{"Folder": null}</code> (<code>qa-reset-to-default-window.png</code>).</td>
+<td class="pass">PASS</td></tr>
+
+<tr><td>AC10</td><td>Configured folder missing at startup: error logged naming it, shown to the user, recording refused, folder NOT created, default NOT used.</td>
+<td>Live: app quit, T4 renamed away, app started. App log: <code>[ERROR] [App] ReportMissingRecordingsFolder: The recordings folder D:\Temp\ae-qa-264\T4 does not exist ...</code>; message box <code>qa-ac10-missing-folder-box.png</code>; <code>/status</code> RecordingsFolder = T4 (not the default), RecordingsFolderError = the same sentence; <code>POST /record/start</code> -> HTTP 400 with that sentence; T4 re-created = False (also after opening Settings, whose red line is in <code>qa-ac10-storage-tab-missing-folder.png</code>); <code>Videos\AgentEyes</code> unchanged. Unit <code>MissingConfiguredFolder_RefusesRecordingAndNeverCreatesTheFolder</code> passed; mutation M5 makes it FAIL.</td>
+<td class="pass">PASS</td></tr>
+
+<tr><td>AC11</td><td><code>dotnet build</code> 0 errors; <code>dotnet test</code> passes with the new tests.</td>
+<td><code>qa-gate.txt</code>: build <code>0 Error(s)</code>; <code>dotnet test AgentEyes.sln -c Release</code> exit 0: <code>Passed! - Failed: 0, Passed: 2840, Skipped: 24, Total: 2864</code> (AgentEyes.Tests) and <code>Passed! - Failed: 0, Passed: 58</code> (DesktopApp). The 41 issue tests: <code>qa-unit-tests-issue-264.txt</code>, <code>Passed: 41, Failed: 0</code>.</td>
+<td class="pass">PASS</td></tr>
+</table>
+
+<h2>3. Checks that fail closed (method 6c)</h2>
+<p>Each issue test was run against a known-BAD build (<code>qa-mutation-evidence.txt</code>); every mutation was reverted with <code>git checkout</code> and the tree confirmed clean before the final runs.</p>
+<table>
+<tr><th>Mutation</th><th>Tests that FAILED</th></tr>
+<tr><td>M1 size check off (<code>if (actual != file.Size)</code> -> <code>if (false)</code>)</td><td>RunAsync_SizeMismatch_...</td></tr>
+<tr><td>M2 target-inside-root never refused</td><td>NestingRefusal_TargetInsideCurrentRoot_Refused, RunAsync_TargetInsideSource_...</td></tr>
+<tr><td>M3 custom clips folder ignored</td><td>ClipsFolderFor_CustomFolder_..., ClipsFolder_AlwaysOnControllerWithoutCustomFolder_FollowsTheSwitch</td></tr>
+<tr><td>M4 resume journal not trusted (recopy everything)</td><td>RunAsync_CancelledPartway_..., RunAsync_ResumeAfterAFailedRun_...</td></tr>
+<tr><td>M5 missing folder never reported</td><td>MissingConfiguredFolder_RefusesRecordingAndNeverCreatesTheFolder</td></tr>
+</table>
+<p>Empty-result arm: every live listing records an explicit count and byte total; a folder that is gone is printed as "DOES NOT EXIST", never as 0 files.</p>
+<div class="note">QA's own instrument slip, recorded honestly: <code>dotnet test</code> on the project file builds into <code>tests\AgentEyes.Tests\bin\Release</code> (no x64), so one <code>--no-build</code> rerun right after the mutations executed the stale M5-mutated dll and showed one failure. Rebuilding that output from the clean tree gave 41/41 passed. The full-suite gate in <code>qa-gate.txt</code> ran before any mutation.</div>
+
+<h2>4. Code review</h2>
+<p>Read in full: <code>RecordingsFolderSetting.cs</code>, <code>RecordingGuard.cs</code>, <code>RecordingsMover.cs</code>, <code>RecordingsFolderUi.cs</code>, the <code>SettingsDialog.cs</code>, <code>App.xaml.cs</code>, <code>RecordingService.cs</code>, <code>RecordingPaths.cs</code>, <code>AlwaysOn*</code>, <code>MainWindow</code>/<code>TrayHost</code> diffs and <code>RecordingsFolderTests.cs</code>.</p>
+<ul>
+  <li>Copy -> verify -> switch -> delete order holds: <code>commit()</code> runs only after every file passes <code>AlreadyThere</code>, deletion only after commit; a throwing commit deletes nothing (unit test).</li>
+  <li>The guard is raised BEFORE the busy re-check, and the re-check reads the state under the service's start lock (<code>StateUnderLock</code>), off the UI thread - no window for a start to slip in. Every start path (audio, video, camera, always-on, <code>NewDir</code>) calls <code>RecordingGuard.EnsureCanRecord</code>.</li>
+  <li>No silent default: a missing configured folder is returned as is; a corrupt setting file throws naming the file; "Open folder" never creates a configured folder.</li>
+  <li>UI responsiveness: measuring, planning and the move run on <code>Task.Run</code>; windows show "measuring..." / "Preparing..." first.</li>
+  <li>ASCII only: 0 non-ASCII characters on added lines. No attribution strings in the diff.</li>
+  <li>Privacy posture (visible, controllable): unchanged or improved - the owner chooses where recordings live; no recording indicator or exclusion is affected.</li>
+</ul>
+
+<h2>5. Observations for the Review Gate (not failures of any criterion)</h2>
+<ol>
+  <li><b>Resume trusts size only (assumption A2).</b> If, between a cancel and the re-run, a source file that was already copied changes with the SAME size, the re-run skips it, and the delete step then removes the newer source (the stamp is re-read at resume time) while the new folder holds the older copy. Within A2 as written; worth a look.</li>
+  <li><b>A journaled file whose size changes before the re-run becomes a permanent "conflict".</b> The re-run then refuses Move until the user removes that file from the new folder by hand. No data loss; the refusal names the file.</li>
+  <li><b>A cancelled move followed by "Switch without moving" to the same folder</b> leaves <code>.agenteyes-move-journal.txt</code> in that folder for good. Cosmetic.</li>
+  <li><b>Documented limits confirmed by reading:</b> the move guard is per process (a separate <code>agenteyes serve</code>/CLI recording is not blocked), and housekeeping/repair may write into the old folder mid-move; such files are kept and reported as leftovers, never deleted.</li>
+  <li><b>Diff noise:</b> <code>tests/AgentEyes.Tests/ManifestWriterIlTests.cs</code> shows 1206 changed lines, but ignoring line endings it is 14 added lines (the IL inventory entries for the new writers) - a line-ending rewrite of the whole file.</li>
+  <li>The Linux/macOS <code>DesktopApp</code> <code>TrayController</code> still calls <code>Directory.CreateDirectory(RecordingPaths.Root)</code>, which would re-create a missing configured folder there. Out of this issue's scope (Windows app only), noted for a later issue.</li>
+</ol>
+
+<h2>6. What QA did not prove</h2>
+<ul>
+  <li>The always-on arm of AC6 was proved by code and unit test, not with always-on running live.</li>
+  <li>The free-space refusal was proved by unit test only; no drive was filled.</li>
+  <li>No OneDrive folder was used as a target; the move is a local file copy and OneDrive behaviour is out of scope.</li>
+  <li>The owner's real 5 GB folder was never moved (by instruction); the move was proven on 4.2 GB of throwaway data.</li>
+</ul>
+
+<p><b>Verdict: FAIL - <code>flow:qa-failed</code>. All 11 acceptance criteria PASS; the PR fails the required <code>evidence-identity</code> CI job because <code>handoff.md:29</code> names the owner's home directory (section 0).</b></p>
+</body>
+</html>
