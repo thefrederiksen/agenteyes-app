@@ -340,15 +340,7 @@ namespace AgentEyes.App
             return 1;
         }
 
-        private void OpenFolder()
-        {
-            try
-            {
-                Directory.CreateDirectory(RecordingPaths.Root);
-                Process.Start(new ProcessStartInfo("explorer.exe", $"\"{RecordingPaths.Root}\"") { UseShellExecute = true });
-            }
-            catch (Exception ex) { Log.Error("open folder", ex); }
-        }
+        private void OpenFolder() => RecordingsFolderUi.Open(null);
 
         private static void Safe(Action a)
         {

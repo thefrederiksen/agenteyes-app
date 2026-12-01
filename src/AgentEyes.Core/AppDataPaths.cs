@@ -7,7 +7,8 @@ namespace AgentEyes
     /// The ONE place AgentEyes asks Windows where the per-user folders are (issue #78):
     ///
     ///   %LOCALAPPDATA%\AgentEyes      - config, presets, logs, always-on work, preview, models, plugins
-    ///   %USERPROFILE%\Videos\AgentEyes - recordings and always-on clips
+    ///   %USERPROFILE%\Videos\AgentEyes - recordings and always-on clips (the default; issue #264
+    ///                                    lets the owner choose another folder in Settings)
     ///   Pictures\AgentEyes             - the default capture folder (issue #235)
     ///
     /// Every product path to that state is built from here. That is what lets a TEST HOST move all of
@@ -85,8 +86,11 @@ namespace AgentEyes
         /// <summary>%LOCALAPPDATA%\AgentEyes - the root of every piece of per-user state.</summary>
         public static string Root => Path.Combine(LocalAppData, ProductFolder);
 
-        /// <summary>%USERPROFILE%\Videos\AgentEyes - where recordings live.</summary>
-        public static string RecordingsRoot => Path.Combine(Videos, ProductFolder);
+        /// <summary>
+        /// Where recordings live: the folder chosen in Settings (issue #264), else the default
+        /// %USERPROFILE%\Videos\AgentEyes. See <see cref="RecordingsFolderSetting"/>.
+        /// </summary>
+        public static string RecordingsRoot => RecordingsFolderSetting.Root;
 
         /// <summary>True once <see cref="RedirectForThisProcess"/> has moved the roots.</summary>
         public static bool IsRedirected => _localAppDataOverride != null;

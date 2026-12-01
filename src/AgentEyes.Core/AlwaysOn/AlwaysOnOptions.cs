@@ -88,7 +88,15 @@ namespace AgentEyes.AlwaysOn
         /// sound log behind the pieces still to be decided. Consumed - deleted - by the start that reads it.</summary>
         public string HandoverFile => Path.Combine(WorkFolder, "handover.json");
 
-        public static string DefaultClipsFolder => Path.Combine(RecordingPaths.Root, "AlwaysOn");
+        public static string DefaultClipsFolder => ClipsFolderFor(null, RecordingPaths.Root);
+
+        /// <summary>
+        /// Where always-on clips go (issue #264, decision 2): the owner's own "Save clips to" folder when
+        /// one is set, else &lt;recordings folder&gt;\AlwaysOn - so the default clips folder follows a
+        /// changed recordings folder and a custom one is left alone. Pure.
+        /// </summary>
+        public static string ClipsFolderFor(string? customClipsFolder, string recordingsRoot) =>
+            string.IsNullOrWhiteSpace(customClipsFolder) ? Path.Combine(recordingsRoot, "AlwaysOn") : customClipsFolder!;
 
         public static string DefaultWorkFolder => Path.Combine(AppDataPaths.Root, "alwayson");
 

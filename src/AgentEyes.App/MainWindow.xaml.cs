@@ -1069,11 +1069,7 @@ namespace AgentEyes.App
             base.OnClosed(e);
         }
 
-        private void OpenRecordings_Click(object sender, RoutedEventArgs e)
-        {
-            Directory.CreateDirectory(RecordingPaths.Root);
-            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{RecordingPaths.Root}\"") { UseShellExecute = true });
-        }
+        private void OpenRecordings_Click(object sender, RoutedEventArgs e) => RecordingsFolderUi.Open(this);
 
         /// <summary>Left-click opens the help menu (About / Diagnostics) next to the rail button.</summary>
         private void Help_Click(object sender, RoutedEventArgs e) => OpenButtonMenu(sender);

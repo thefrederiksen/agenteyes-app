@@ -73,9 +73,7 @@ namespace AgentEyes.App
         /// <summary>The always-on event history (issue #77), for the History tab and GET /always-on/history.</summary>
         public AlwaysOnHistory History => _engine.History;
 
-        public string ClipsFolder => string.IsNullOrWhiteSpace(_cfg.AlwaysOnClipsFolder)
-            ? AlwaysOnOptions.DefaultClipsFolder
-            : _cfg.AlwaysOnClipsFolder!;
+        public string ClipsFolder => AlwaysOnOptions.ClipsFolderFor(_cfg.AlwaysOnClipsFolder, RecordingPaths.Root);
 
         public string TodaySummary() => _engine.TodaySummary();
 

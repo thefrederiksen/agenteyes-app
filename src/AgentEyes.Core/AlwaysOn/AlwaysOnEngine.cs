@@ -358,6 +358,9 @@ namespace AgentEyes.AlwaysOn
             lock (_lock) ThrowIfOn();
             try
             {
+                // Issue #264: no start mid-move or into a missing recordings folder. Inside the try, so
+                // the refusal lands in the history like any other reason always-on is not on (issue #77).
+                RecordingGuard.EnsureCanRecord("always-on start");
                 StartCore(options, pausedReason, why);
             }
             catch (Exception ex)

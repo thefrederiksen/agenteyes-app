@@ -151,6 +151,14 @@ namespace AgentEyes.App
                 _alwaysOn = new AlwaysOnController(_service, _cfg);
                 if (_rest != null) _rest.AlwaysOn = _alwaysOn;
 
+                // Issue #264: what makes a recordings-folder move or switch unsafe right now.
+                var svcForBusy = _service;
+                var aoForBusy = _alwaysOn;
+                // StateUnderLock waits out a start in flight; the probe is only ever run off the UI thread.
+                RecordingsFolderUi.BusyReason = () => RecordingsFolderUi.BusyReasonFor(
+                    svcForBusy.StateUnderLock(), aoForBusy.IsOn, aoForBusy.Busy, PostRecording.IsBusy);
+                ReportMissingRecordingsFolder();
+
                 _tray = new TrayHost(_service, _cfg, ShowWindow, ShowTests, _alwaysOn, ShowAlwaysOn, _indicator, ShowTakes);
                 if (_rest != null) _rest.ShowTakes = () => Dispatcher.BeginInvoke(ShowTakes);
                 InstallCaptureHooks();
@@ -224,6 +232,25 @@ namespace AgentEyes.App
             SessionReadiness.IsBusy(_service?.IsRecording ?? false, PostRecording.IsBusy);
 
         // ---- capture (issue #64) ------------------------------------------
+
+        /// <summary>
+        /// Issue #264, AC10: a configured recordings folder that is missing at startup (unmounted drive,
+        /// OneDrive not signed in) is logged and SHOWN, and recording is refused (RecordingGuard) - the
+        /// folder is never created and the default is never used in its place.
+        /// </summary>
+        private void ReportMissingRecordingsFolder()
+        {
+            string? message = RecordingsFolderSetting.MissingFolderMessage();
+            if (message == null)
+            {
+                AgentEyes.Log.Info($"[App] ReportMissingRecordingsFolder: recordings folder is {RecordingPaths.Root}");
+                return;
+            }
+            AgentEyes.Log.Error("[App] ReportMissingRecordingsFolder: " + message);
+            // After startup finishes, so the message never holds up the tray, the API or always-on restore.
+            Dispatcher.BeginInvoke(() => MessageBox.Show(message, "AgentEyes - recordings folder missing",
+                MessageBoxButton.OK, MessageBoxImage.Error));
+        }
 
         /// <summary>Arm both capture shortcuts (region + full-screen). The WH_KEYBOARD_LL
         /// callback must stay fast, so the real capture work is queued
