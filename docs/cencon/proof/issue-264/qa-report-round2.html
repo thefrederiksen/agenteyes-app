@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>QA Report Round 2 - Issue #264</title>
+<style>
+  body { font-family: Segoe UI, Arial, sans-serif; max-width: 1100px; margin: 24px auto; padding: 0 16px; color: #222; background: #fff; line-height: 1.45; }
+  h1 { font-size: 1.6em; border-bottom: 2px solid #444; padding-bottom: 6px; }
+  h2 { font-size: 1.25em; margin-top: 28px; border-bottom: 1px solid #bbb; padding-bottom: 4px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 0.93em; }
+  th, td { border: 1px solid #bbb; padding: 6px 8px; vertical-align: top; text-align: left; }
+  th { background: #eee; }
+  code, pre { font-family: Consolas, monospace; font-size: 0.92em; }
+  pre { background: #f5f5f5; border: 1px solid #ddd; padding: 8px; overflow-x: auto; white-space: pre-wrap; }
+  .pass { color: #0a6b0a; font-weight: bold; }
+  .verdict { font-size: 1.2em; padding: 10px 12px; border: 2px solid #0a6b0a; background: #eef9ee; margin: 16px 0; }
+  .note { border-left: 4px solid #8a5a00; background: #fff8e6; padding: 6px 10px; margin: 10px 0; }
+</style>
+</head>
+<body>
+
+<h1>QA Report Round 2 - Issue #264: Choose the recordings folder in Settings and move existing recordings to it</h1>
+
+<p>
+PR #265, branch <code>issue-264-recordings-folder</code>, HEAD <code>3d9579b</code> (diff base <code>main</code> at <code>b8fe182</code>).
+QA round 2, after QA bounce 1. QA session independent of the developer session. Date: 2026-12-01.
+Round 1 report (full per-criterion evidence against <code>e4554fb</code>): <code>docs/cencon/proof/issue-264/qa-report.html</code>.
+</p>
+
+<div class="verdict">PASS (<code>flow:ready-gate</code>) - VERIFIED: all 11 acceptance criteria met, and the round-1 defect
+(the owner's home path in committed evidence) is gone from every file in the PR, text and image pixels.
+QA does not merge (D7); the PR goes to the Review Gate.</div>
+
+<h2>1. Round-1 defect: re-verified</h2>
+<table>
+<tr><th>Check</th><th>Expected</th><th>Actual</th><th>Result</th></tr>
+<tr><td><code>python scripts/check-proof-identity.py .</code></td><td>no hit, exit 0</td>
+<td><code>[OK] no email-shaped string and no named home path in committed evidence</code>, exit 0 (1922 files scanned)</td><td class="pass">PASS</td></tr>
+<tr><td>Case-insensitive grep of every file the PR adds or changes (<code>git diff --name-only origin/main...HEAD</code>, 42 files) for the owner's first name, last name, and a home path with a name</td>
+<td>no personal name or home path</td>
+<td>Two hits, both benign: the GitHub org slug in <code>qa-report.html</code> line 27 (repo name, not a person's home path) and the English phrase "users who" in <code>TrayHost.cs</code> line 83.</td><td class="pass">PASS</td></tr>
+<tr><td>Same scan with all whitespace and line breaks removed (catches wrapped paths)</td><td>no personal name or home path</td>
+<td>Only the same org slug in <code>qa-report.html</code>.</td><td class="pass">PASS</td></tr>
+<tr><td>PNG text metadata (tEXt / iTXt / zTXt / eXIf chunks) and raw bytes of all 15 PNGs</td><td>no metadata, no name</td>
+<td>No text chunks in any PNG; no name in raw bytes.</td><td class="pass">PASS</td></tr>
+<tr><td>Pixels: QA opened and read all 15 PNGs under <code>docs/cencon/proof/issue-264/</code></td><td>no real user name rendered</td>
+<td>The three formerly offending images (<code>qa-ac1-storage-tab-default.png</code>, <code>qa-ac9-move-window-default-to-T1.png</code>,
+<code>qa-reset-to-default-window.png</code>) render the default path as <code>C:\Users\&lt;user&gt;\Videos\AgentEyes</code>. The other 12 show only
+<code>D:\Temp\ae-qa-264\...</code> test folders and a non-personal <code>D:\Personal\OneDrive\Pictures\AgentEyes</code> captures folder.</td><td class="pass">PASS</td></tr>
+<tr><td>Scope of the fix commit (<code>git diff --stat fb0cf9e 3d9579b</code>)</td><td>evidence only</td>
+<td>Exactly 4 files: <code>handoff.md</code> (path rewritten to <code>&lt;user&gt;</code> + a bounce-1 note) and the 3 repainted PNGs.</td><td class="pass">PASS</td></tr>
+<tr><td><code>gh pr checks 265</code></td><td>all green</td>
+<td>evidence-identity, linux, macos, windows: all <code>pass</code> on runs 46644011077 and 46644021523 (HEAD 3d9579b). PR is MERGEABLE, not draft.</td><td class="pass">PASS</td></tr>
+</table>
+
+<h2>2. Product code unchanged since round 1</h2>
+<pre>git diff --stat e4554fb HEAD -- src tests
+(empty - no change)</pre>
+<p>Round 1 verified AC1-AC10 against <code>e4554fb</code> by code review, a live run of the branch build between throwaway folders, and a mutation check.
+Since <code>src/</code> and <code>tests/</code> are byte-identical, those verdicts still hold for <code>3d9579b</code>. AC11 was re-run in this round.</p>
+
+<h2>3. Acceptance criteria</h2>
+<table>
+<tr><th>AC</th><th>Expected</th><th>Actual (round 2)</th><th>Result</th></tr>
+<tr><td>AC1</td><td>Storage tab shows the Recordings folder block</td><td>Round-1 evidence holds (code unchanged); screenshot <code>qa-ac1-storage-tab-default.png</code> re-read: block, path, Change..., Open folder, Reset to default, "1363 file(s), 5.00 GB".</td><td class="pass">PASS</td></tr>
+<tr><td>AC2</td><td>Move ends with all files at the new root, old root empty, setting switched</td><td>Round-1 live evidence holds (code unchanged): 76 files, identical manifests <code>qa-ac2-*</code>.</td><td class="pass">PASS</td></tr>
+<tr><td>AC3</td><td>API, library and CLI follow the new folder</td><td>Round-1 evidence holds (code unchanged).</td><td class="pass">PASS</td></tr>
+<tr><td>AC4</td><td>Cancel loses nothing; re-run completes without recopying</td><td>Round-1 evidence holds; resume unit tests pass in this round's run.</td><td class="pass">PASS</td></tr>
+<tr><td>AC5</td><td>Size mismatch fails the move, deletes nothing, setting unchanged</td><td>Unit tests pass in this round's run.</td><td class="pass">PASS</td></tr>
+<tr><td>AC6</td><td>Refused while recording; <code>/record/start</code> refused during a move</td><td>Round-1 evidence holds (code unchanged).</td><td class="pass">PASS</td></tr>
+<tr><td>AC7</td><td>Nested-folder and free-space refusals</td><td>Unit tests pass; screenshots <code>qa-ac7-*</code> re-read.</td><td class="pass">PASS</td></tr>
+<tr><td>AC8</td><td>Always-on clips follow the root unless a custom folder is set</td><td>Unit tests pass in this round's run.</td><td class="pass">PASS</td></tr>
+<tr><td>AC9</td><td>Switch without moving leaves old files untouched</td><td>Round-1 evidence holds (code unchanged).</td><td class="pass">PASS</td></tr>
+<tr><td>AC10</td><td>Missing folder at startup: logged, shown, recording refused, not created</td><td>Round-1 evidence holds; <code>qa-ac10-*</code> re-read.</td><td class="pass">PASS</td></tr>
+<tr><td>AC11</td><td>build 0 errors; tests pass with the new tests</td><td>Run by QA in this round, in the foreground, on 3d9579b - see section 4.</td><td class="pass">PASS</td></tr>
+</table>
+
+<h2>4. Gate (run by QA, round 2, HEAD 3d9579b)</h2>
+<pre>dotnet build AgentEyes.sln -c Release
+Build succeeded.
+    26 Warning(s)
+    0 Error(s)
+
+dotnet test AgentEyes.sln -c Release
+Passed!  - Failed:     0, Passed:    58, Skipped:     0, Total:    58 - AgentEyes.Tests.DesktopApp.dll (net8.0)
+Passed!  - Failed:     0, Passed:  2840, Skipped:    24, Total:  2864, Duration: 35 s - AgentEyes.Tests.dll (net8.0)
+
+dotnet test tests/AgentEyes.Tests -c Release --filter "FullyQualifiedName~RecordingsFolder"
+Passed!  - Failed:     0, Passed:    41, Skipped:     0, Total:    41 - AgentEyes.Tests.dll (net8.0)</pre>
+
+<h2>5. Safety and observations for the gate</h2>
+<ul>
+<li>The owner's real recordings folder was only listed (read-only) in this round; nothing was moved, copied or deleted.</li>
+<li class="note">Observation, not a defect: the earlier branch commits <code>e4554fb</code> and <code>fb0cf9e</code> still carry the old <code>handoff.md</code>
+line and the unrepainted PNGs in their history. A squash-merge puts only the final tree on <code>main</code>, so main stays clean; the old blobs remain
+reachable only through the PR's commit refs on GitHub. The gate should squash-merge (not merge-commit or rebase) to keep them off main.</li>
+<li>Round-1 observations for the gate (report section 5 of <code>qa-report.html</code>) still apply unchanged.</li>
+</ul>
+
+</body>
+</html>
