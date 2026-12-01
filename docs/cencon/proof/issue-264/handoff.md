@@ -26,7 +26,7 @@ Refusal rules in the "Move recordings?" window:
 
 ## Acceptance criteria -> how QA tests each
 
-**SAFETY FIRST: never move, copy or delete the owner's real `C:\Users\soren\Videos\AgentEyes`.** The move is
+**SAFETY FIRST: never move, copy or delete the owner's real `C:\Users\<user>\Videos\AgentEyes`.** The move is
 proven only between throwaway temp folders. The safe sequence on the live app:
 1. Settings -> Storage -> Change... -> pick an empty temp folder `T1` -> **Switch without moving** (touches no files;
    the real recordings stay exactly where they are - check count/bytes of `Videos\AgentEyes` before and after).
@@ -93,5 +93,16 @@ No component-map drift: one new Core setting file beside config.json, consumed t
 `AppDataPaths` choke point. Privacy posture (visible, controllable): improved control - the owner chooses
 where recordings live; nothing becomes less visible. `TestIsolationTests` now also pins the setting file and
 the default root inside the test run's folder.
+
+## QA bounce 1 (evidence identity)
+
+QA failed round 1 on the `evidence-identity` CI job: this note named the owner's home folder. Fixed:
+- This note now writes the default folder as `C:\Users\<user>\Videos\AgentEyes`.
+- Swept every file the PR adds or changes for a real user name, home path or email address, including
+  the screenshots, which the text guard cannot read. Three PrintWindow screenshots showed the default
+  folder with the real user name: `qa-ac1-storage-tab-default.png`, `qa-ac9-move-window-default-to-T1.png`
+  and `qa-reset-to-default-window.png`. In each, only that path was repainted as
+  `C:\Users\<user>\Videos\AgentEyes`. Every other pixel is QA's original capture.
+- No change to `src/` or `tests/` since e4554fb.
 
 I believe this is finished.
