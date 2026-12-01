@@ -50,7 +50,8 @@ already on PATH, `agenteyes-setup update` is enough.
 
 Installs per-user (no admin) to `%LOCALAPPDATA%\AgentEyes\app` with a Start Menu
 shortcut, optional run-at-login, optional `agenteyes` on PATH, and an uninstaller.
-Recordings go to `%USERPROFILE%\Videos\AgentEyes\`.
+Recordings go to `%USERPROFILE%\Videos\AgentEyes\` by default. On Windows, Settings -> Storage ->
+Recordings folder changes that and moves the existing recordings to the new folder.
 
 AgentEyes records **without an account**. Signing in to DevThrottle is optional and only
 unlocks the AI stages (transcription, titles, walkthroughs) - capture, camera, preview and
@@ -150,7 +151,7 @@ HEAVY, USER-INVOKED full sweep - it launches the app and records, so it refuses 
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\run-all.ps1 -Confirm
 ```
 
-Recordings land in `%USERPROFILE%\Videos\AgentEyes\`; config, presets, logs, and the
+Recordings land in `%USERPROFILE%\Videos\AgentEyes\` unless another folder is chosen in Settings; config, presets, logs, and the
 Whisper model live in `%LOCALAPPDATA%\AgentEyes\`.
 
 ## Privacy stance
