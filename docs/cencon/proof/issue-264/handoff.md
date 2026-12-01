@@ -105,4 +105,93 @@ QA failed round 1 on the `evidence-identity` CI job: this note named the owner's
   `C:\Users\<user>\Videos\AgentEyes`. Every other pixel is QA's original capture.
 - No change to `src/` or `tests/` since e4554fb.
 
+## Review gate reject (bounce 2): what changed
+
+The gate rejected PR #265 with two defects. Both are fixed at the root, and an audit of every path that
+deletes, rewrites or creates files under the recordings root found more of each kind.
+
+### Defect 1 - background passes could change the old folder during a move
+
+Root cause: the move only looked at recording state. Nothing excluded the repair pass, housekeeping, or any
+other writer.
+
+Fix: `RecordingGuard` now has ONE exclusion, decided under ONE lock:
+- Work that writes the recordings folder takes a hold (`TryEnterRootWork` / `EnterRootWork`) for as long as
+  it runs. While a move or a switch holds the folder, a hold is refused.
+- A move or a switch begins only through `TryBeginMove`. It is granted only when NO hold is out, and from
+  then on every hold is refused until the move ends. The check and the grant are one statement for both
+  sides, so there is no window where both run.
+- The "Move recordings?" window shows what holds the folder ("AgentEyes is still working in the recordings
+  folder (repair pass (timer)) ...") before Move is pressed. The move itself is refused atomically either way.
+- When a move ends, `RecordingGuard.MoveEnded` fires and `RepairService` runs a pass against the folder that
+  is current then, so work refused during the move is not left waiting for the 15-minute tick.
+
+Holders, i.e. every path the audit found that writes under the root:
+
+| Path | What it writes | Hold |
+|------|----------------|------|
+| `RepairService.RunAsync` (timer, startup, sign-in, recording finished) | resume (mux, thumbnail, transcript), titles, thumbnails, housekeeping, queue drain | whole pass; skipped while a move holds the folder |
+| `RepairService.RunHousekeepingNowAsync` (API, Settings Preview / Clean up now) | housekeeping deletes and re-encodes | whole run; answers `NotRun` with the move sentence |
+| `PostRecording.Run` / `Resume` | the post-recording sequence | whole sequence; refused leaves the recording unfinished on disk (it moves like any file) for the pass `MoveEnded` triggers |
+| `PostRecordingQueue.Drain` | runs `PostRecording.Run` | does not start while a move runs; entries stay queued |
+| Always-on (`AlwaysOnEngine`) | clips, disk-cap deletes | held from start until always-on is off, taken under the engine lock where the state turns on |
+| `SubtitleBurner.Run`, `Translator.Run` (UI, REST, CLI) | burned video, translated transcript, manifest | refused with the move sentence |
+| Library rename (main window, detail window), delete, on-demand thumbnail | manifest, delete, thumbnail | rename refused with the move sentence; delete reports it; thumbnail skipped |
+| Headless `RecordingActions.Rename` / `Delete` | manifest, delete | refused with the move sentence |
+| Test panel report | `<root>\_tests\report.json` | held; also reads the CURRENT root, not the one at class load |
+
+### Defect 2 - Open clips folder created a missing configured folder
+
+Root cause: several call sites ran `Directory.CreateDirectory` on the recordings root, or on a folder under
+it (which creates the root too). The PR had fixed only "Open recordings folder".
+
+Fix: `RecordingsFolderSetting.RequireRoot(who)` is now the ONE place a recordings root may be created. It
+creates the DEFAULT folder on a fresh install, and throws with the missing-folder sentence for a missing
+CONFIGURED folder. `PrepareToOpen` goes through it. Paths the audit found and moved onto it:
+
+| Path | Before | Now |
+|------|--------|-----|
+| Open clips folder (tray item, Always-on page) | `CreateDirectory(<root>\AlwaysOn)` | `AlwaysOnOptions.PrepareClipsFolderToOpen`: root via `RequireRoot`, then the clips folder. A custom clips folder is created as before. The tray item now SHOWS the refusal instead of only logging it. |
+| Desktop app `TrayController.OpenRecordingsFolder` | `CreateDirectory(RecordingPaths.Root)` | `RequireRoot` |
+| Desktop app library watcher (`MainWindow.StartWatchingLibrary`) | `CreateDirectory(root)` | `RequireRoot`; the refusal is shown in the status line |
+| Test panel report save | `CreateDirectory(<root>\_tests)` | `RequireRoot`, then `_tests` |
+
+Already guarded and unchanged: `RecordingPaths.NewDir` and the always-on start (`RecordingGuard.EnsureCanRecord`),
+`RecordingsFolderUi.Open`, and `SwitchWithoutMoving` (which creates the folder the owner just chose; that is
+not the missing-folder case).
+
+### Tests added (`RecordingsFolderGlobalTests`)
+
+- `RepairPass_WhileAMoveHoldsTheRoot_IsSkippedAndHousekeepingNeverRuns` - defect 1 regression. Fails with
+  the repair hold removed (checked).
+- `BeginMove_WhileARepairOrHousekeepingPassRuns_IsRefusedNamingThePass` - the move is tried from INSIDE the
+  housekeeping step, the moment the gate's failure needed it to start.
+- `WorkHeldDuringAMove_PostRecordingResumeBurnAndTranslate_AllRefusedAndNothingClaimed`
+- `AlwaysOn_HoldsTheRootWhileOn_SoAMoveCannotBeginUntilItIsOff`
+- `MoveEnded_IsRaisedWhenTheMoveEnds`
+- `OpenClipsFolder_ConfiguredRecordingsFolderMissing_RefusesAndCreatesNothing` - defect 2 regression. Fails
+  with the old `CreateDirectory` put back (checked).
+- `PrepareClipsFolderToOpen_RootPresentOrCustomFolder_CreatesTheClipsFolder`
+
+Gate: `dotnet build AgentEyes.sln -c Release` 0 errors; `dotnet test AgentEyes.sln -c Release` 2847 passed,
+0 failed, 24 skipped, plus DesktopApp 58 passed.
+
+### How QA tests it
+
+- AC10 / defect 2: configure a recordings folder, close the app, remove that folder (keep its parent),
+  start the app. Use tray "Open clips folder" and the Always-on page's open-folder button: each shows the
+  missing-folder sentence and the folder is still absent afterwards; `/status` still has `RecordingsFolderError`.
+- Defect 1: with housekeeping on, open Settings -> Storage -> Change while a repair or housekeeping pass
+  runs (Clean up now on a large folder, or right after launch while the startup pass runs): the Move window
+  names the pass and offers no Move. During a long move, `POST /housekeeping/run` answers `notRun` with the
+  move sentence, and the log shows `[RepairService] RunAsync: ... a recordings-folder move holds the
+  recordings root; skipped` for a timer tick. After the move, the log shows a pass with
+  `trigger=recordings-folder move ended`.
+
+### Known limit, stated
+
+The exclusion is per process, like the recording guard before it. The move runs in the tray app, which is
+where recordings start and the background passes run. A separate `agenteyes.exe` command-line process (for
+example `agenteyes housekeep` or a CLI recording) started by hand during a move is not excluded.
+
 I believe this is finished.

@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -28,7 +29,14 @@ namespace AgentEyes.App
         {
             var probe = BusyReason;
             if (probe == null) return "AgentEyes has not finished starting. Try again in a moment.";
-            return probe();
+            string? busy = probe();
+            if (busy != null) return busy;
+            // Issue #264 (review gate on PR #265): background work that writes the recordings folder -
+            // a repair or housekeeping pass, a subtitle burn - holds it, and the move cannot begin until
+            // it lets go. Shown here so the "Move recordings?" window says so before Move is pressed;
+            // the move itself is refused atomically by RecordingGuard.TryBeginMove either way.
+            var work = RecordingGuard.RootWork;
+            return work.Count > 0 ? RecordingGuard.BusyRootMessage(work.Distinct().ToList()) : null;
         }
 
         /// <summary>The busy sentence for the app's state. Pure; unit-tested.</summary>
@@ -70,7 +78,15 @@ namespace AgentEyes.App
         public static string? SwitchWithoutMoving(string from, string to)
         {
             Log.Info($"[RecordingsFolderUi] SwitchWithoutMoving: {from} -> {to}");
-            using (RecordingGuard.BeginMove(from, to))
+            // Issue #264: a switch excludes every background pass that writes the recordings folder,
+            // exactly like a move - granted only when none holds it, and none can start until it ends.
+            string? held = RecordingGuard.TryBeginMove(from, to, out var move);
+            if (held != null)
+            {
+                Log.Info($"[RecordingsFolderUi] SwitchWithoutMoving: refused - {held}");
+                return held;
+            }
+            using (move!)
             {
                 string? busy = CurrentBusyReason();
                 if (busy != null)
@@ -336,11 +352,18 @@ namespace AgentEyes.App
             Log.Info("[MoveProgressWindow] RunAsync: start");
             _running = true;
             // The guard goes up BEFORE the busy check: a start after this line is refused, and a start
-            // before it shows up in the busy check, so no recording can slip in between.
-            using (RecordingGuard.BeginMove(_from, _to))
+            // before it shows up in the busy check, so no recording can slip in between. The guard is
+            // also the exclusion against background work in the folder (review gate on PR #265): it is
+            // granted only when no repair, housekeeping, post-recording or always-on work holds the
+            // root, and none can take it until the move ends - for the move's whole duration.
+            IDisposable? move = null;
+            try
             {
                 try
                 {
+                    string? held = RecordingGuard.TryBeginMove(_from, _to, out move);
+                    if (held != null) throw new RecordingsMoveException(held);
+
                     string? busy = await Task.Run(RecordingsFolderUi.CurrentBusyReason);
                     if (busy != null) throw new RecordingsMoveException(busy);
 
@@ -368,6 +391,10 @@ namespace AgentEyes.App
                         : $"The move failed: {ex.Message} The recordings folder is now {RecordingPaths.Root}. See the log for the details.";
                     Log.Error("[MoveProgressWindow] RunAsync FAILED", ex);
                 }
+            }
+            finally
+            {
+                move?.Dispose();
             }
             _running = false;
             DialogResult = Result != null;

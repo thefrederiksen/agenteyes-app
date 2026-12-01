@@ -114,17 +114,28 @@ namespace AgentEyes
         /// does not exist yet (a fresh install, as before issue #264); a CONFIGURED folder that is
         /// missing is never created - that throws with <see cref="MissingMessage"/> for the caller to show.
         /// </summary>
-        public static string PrepareToOpen()
+        public static string PrepareToOpen() => RequireRoot("open");
+
+        /// <summary>
+        /// The recordings folder for anything that opens it, watches it or writes into it (issue #264,
+        /// AC10). This is the ONE place a recordings root may be created: the DEFAULT folder is created
+        /// when it does not exist yet (a fresh install); a CONFIGURED folder that is missing is never
+        /// created - that throws with <see cref="MissingMessage"/> for the caller to show. Every caller
+        /// that used to call Directory.CreateDirectory on the root (or on a folder under it, which
+        /// creates the root too) goes through here instead.
+        /// </summary>
+        /// <param name="who">What is asking, for the log.</param>
+        public static string RequireRoot(string who)
         {
             string? missing = MissingConfiguredFolder();
             if (missing != null)
             {
-                Log.Warn($"[RecordingsFolderSetting] PrepareToOpen: refused, {missing} is missing");
+                Log.Warn($"[RecordingsFolderSetting] RequireRoot({who}): refused, {missing} is missing");
                 throw new InvalidOperationException(MissingMessage(missing));
             }
             string root = Root;
             Directory.CreateDirectory(root);
-            Log.Info($"[RecordingsFolderSetting] PrepareToOpen: {root}");
+            Log.Info($"[RecordingsFolderSetting] RequireRoot({who}): {root}");
             return root;
         }
 

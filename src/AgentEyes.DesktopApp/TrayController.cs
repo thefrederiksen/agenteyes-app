@@ -59,8 +59,8 @@ namespace AgentEyes.DesktopApp
         {
             try
             {
-                Directory.CreateDirectory(RecordingPaths.Root);
-                Shell.Open(RecordingPaths.Root);
+                // Issue #264, AC10: a missing CONFIGURED recordings folder is never created here.
+                Shell.Open(RecordingsFolderSetting.RequireRoot("desktop tray open"));
             }
             catch (Exception ex)
             {

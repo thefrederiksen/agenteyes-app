@@ -1532,7 +1532,14 @@ namespace AgentEyes.App
         private static void EnsureThumbInBackground(RecentItem item) =>
             _ = Task.Run(() =>
             {
-                try { Thumbnails.Ensure(item.Dir); item.LoadThumb(); }
+                try
+                {
+                    // Issue #264: a thumbnail is a new file in the recording's folder - skipped while a
+                    // recordings-folder move holds the root (the repair pass makes it afterwards).
+                    if (!RecordingGuard.TryEnterRootWork("thumbnail " + Path.GetFileName(item.Dir), out var rootHold)) return;
+                    using (rootHold!) Thumbnails.Ensure(item.Dir);
+                    item.LoadThumb();
+                }
                 catch (Exception ex) { Log.Error("thumb " + item.Dir, ex); }
             });
 
@@ -1846,7 +1853,12 @@ namespace AgentEyes.App
                 // The name lives in the recording's own manifest, so it survives restarts. Off the
                 // UI thread: the write serializes on the recording's manifest lock and then flushes
                 // to physical disk, so it can wait on a packaging pass that holds the same lock.
-                await Task.Run(() => ManifestStore.Update(item.Dir, m => m.DisplayName = name));
+                // Issue #264: refused while a recordings-folder move holds the root.
+                await Task.Run(() =>
+                {
+                    using var rootWork = RecordingGuard.EnterRootWork("rename " + Path.GetFileName(item.Dir));
+                    ManifestStore.Update(item.Dir, m => m.DisplayName = name);
+                });
                 // Through the model: the row was captured before that await, and the new name is
                 // newer information than any reload still in flight, which must not revert it
                 // (issue #3, failure modes 4 and 5).
@@ -1932,6 +1944,14 @@ namespace AgentEyes.App
             Ui.RunThenPost(
                 work: () =>
                 {
+                    // Issue #264: never delete a recording while a recordings-folder move holds the root.
+                    if (!RecordingGuard.TryEnterRootWork("delete recordings", out var rootHold))
+                    {
+                        firstError = RecordingGuard.MoveHoldsRootMessage;
+                        failed.AddRange(deletion.Directories);
+                        return;
+                    }
+                    using var rootWork = rootHold!;
                     foreach (var dir in deletion.Directories)
                     {
                         try { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); deleted++; }

@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using AgentEyes;
 using AgentEyes.AlwaysOn;
 using AgentEyes.App;
+using AgentEyes.Housekeeping;
 using AgentEyes.Tests.Shared;
 using Xunit;
 
@@ -630,6 +631,167 @@ namespace AgentEyes.Tests
             Assert.Equal(chosen, status.RecordingsFolder);
             Assert.Null(status.RecordingsFolderError);
             Assert.False(status.RecordingsMoveInProgress);
+        }
+
+        // ---- review gate on PR #265, defect 1: a move excludes every pass that writes the folder ---------
+
+        /// <summary>A temp recordings root, so a repair pass in these tests scans nothing of the owner's.</summary>
+        private string UseTempRoot()
+        {
+            string root = Path.Combine(_temp, "root", "AgentEyes");
+            Directory.CreateDirectory(root);
+            RecordingsFolderSetting.Set(root);
+            return root;
+        }
+
+        [Fact]
+        public async Task RepairPass_WhileAMoveHoldsTheRoot_IsSkippedAndHousekeepingNeverRuns()
+        {
+            UseTempRoot();
+            int housekeepingRuns = 0;
+            RepairService.HousekeepStep = (root, settings, shouldYield) => { housekeepingRuns++; return new HousekeepingReport(); };
+            try
+            {
+                var repair = new RepairService(() => false) { HousekeepingSettings = () => new HousekeepingSettings { ReportOnly = false } };
+                using (RecordingGuard.BeginMove("a", "b"))
+                {
+                    await repair.RunAsync("timer");
+                    var report = await repair.RunHousekeepingNowAsync("api");
+
+                    Assert.Equal(0, housekeepingRuns);
+                    Assert.Equal(RecordingGuard.MoveHoldsRootMessage, report.NotRun);
+                }
+
+                // Control: the same pass with no move runs housekeeping - so the zero above is the move's doing.
+                await repair.RunAsync("timer");
+                Assert.Equal(1, housekeepingRuns);
+            }
+            finally { RepairService.RestoreDefaultSteps(); }
+        }
+
+        [Fact]
+        public async Task BeginMove_WhileARepairOrHousekeepingPassRuns_IsRefusedNamingThePass()
+        {
+            UseTempRoot();
+            var refusals = new List<string?>();
+            // The check runs INSIDE the pass, at the moment housekeeping would delete - the exact moment
+            // the gate's failure needed a move to be able to start.
+            RepairService.HousekeepStep = (root, settings, shouldYield) =>
+            {
+                refusals.Add(RecordingGuard.TryBeginMove("a", "b", out var move));
+                move?.Dispose();
+                return new HousekeepingReport();
+            };
+            try
+            {
+                var repair = new RepairService(() => false);
+                await repair.RunAsync("timer");
+                await repair.RunHousekeepingNowAsync("api");
+            }
+            finally { RepairService.RestoreDefaultSteps(); }
+
+            Assert.Equal(2, refusals.Count);
+            Assert.Contains("repair pass (timer)", refusals[0]);
+            Assert.Contains("housekeeping (api)", refusals[1]);
+            Assert.False(RecordingGuard.MoveInProgress);
+
+            // Once the passes let go, the move is granted.
+            Assert.Null(RecordingGuard.TryBeginMove("a", "b", out var granted));
+            Assert.True(RecordingGuard.MoveInProgress);
+            granted!.Dispose();
+            Assert.Empty(RecordingGuard.RootWork);
+        }
+
+        [Fact]
+        public void WorkHeldDuringAMove_PostRecordingResumeBurnAndTranslate_AllRefusedAndNothingClaimed()
+        {
+            string root = UseTempRoot();
+            string dir = Path.Combine(root, "2026-11-01_120000_video");
+            Directory.CreateDirectory(dir);
+            int inFlight = PostRecording.WorkInFlight;
+
+            using (RecordingGuard.BeginMove("a", "b"))
+            {
+                PostRecording.Run(dir);
+                var resumed = PostRecording.Resume(dir, hostedWorkAllowed: false);
+
+                Assert.True(resumed.Skipped);
+                Assert.False(RecordingWorkset.IsClaimed(dir));
+                Assert.Equal(inFlight, PostRecording.WorkInFlight);
+                Assert.Equal(0, PostRecordingQueue.Drain());
+                Assert.Equal(RecordingGuard.MoveHoldsRootMessage,
+                    Assert.Throws<UsageException>(() => SubtitleBurner.Run(dir, "en")).Message);
+                Assert.Equal(RecordingGuard.MoveHoldsRootMessage,
+                    Assert.Throws<UsageException>(() => Translator.Run(dir, "de")).Message);
+                Assert.False(RecordingGuard.TryEnterRootWork("anything", out var hold));
+                Assert.Null(hold);
+            }
+            Assert.Contains("left unfinished on disk for the repair pass that runs when the move ends", TestRunIsolation.ReadLog());
+            Assert.True(RecordingGuard.TryEnterRootWork("anything", out var after));
+            after!.Dispose();
+        }
+
+        [Fact]
+        public void AlwaysOn_HoldsTheRootWhileOn_SoAMoveCannotBeginUntilItIsOff()
+        {
+            UseTempRoot();
+            var history = new AlwaysOnHistory(Path.Combine(_temp, "history.jsonl"));
+            using var engine = new AlwaysOnEngine(() => throw new InvalidOperationException("no recorder in this test"), () => DateTime.UtcNow, ownTimer: false, history);
+            var options = new AlwaysOnOptions { WorkFolder = Path.Combine(_temp, "ao-work"), ClipsFolder = Path.Combine(_temp, "clips") };
+
+            engine.Start(options, "paused for the test", "test");   // on, paused: no recorder is started
+            Assert.True(engine.IsOn);
+            Assert.Contains("always-on", RecordingGuard.TryBeginMove("a", "b", out var refused));
+            Assert.Null(refused);
+
+            engine.Stop("test");
+            Assert.Null(RecordingGuard.TryBeginMove("a", "b", out var granted));
+            granted!.Dispose();
+        }
+
+        [Fact]
+        public void MoveEnded_IsRaisedWhenTheMoveEnds()
+        {
+            int ended = 0;
+            Action onEnded = () => ended++;
+            RecordingGuard.MoveEnded += onEnded;
+            try
+            {
+                using (RecordingGuard.BeginMove("a", "b")) Assert.Equal(0, ended);
+                Assert.Equal(1, ended);
+            }
+            finally { RecordingGuard.MoveEnded -= onEnded; }
+        }
+
+        // ---- review gate on PR #265, defect 2: no path creates a missing configured folder -----------
+
+        [Fact]
+        public void OpenClipsFolder_ConfiguredRecordingsFolderMissing_RefusesAndCreatesNothing()
+        {
+            string missing = Path.Combine(_temp, "unmounted", "AgentEyes");
+            Directory.CreateDirectory(Path.GetDirectoryName(missing)!);   // the drive is there; the chosen folder is not
+            RecordingsFolderSetting.Set(missing);
+            using var ao = new AlwaysOnController(new RecordingService(), new Config());
+
+            var ex = Assert.Throws<InvalidOperationException>(() => ao.OpenClipsFolder());
+
+            Assert.Contains("does not exist", ex.Message);
+            Assert.False(Directory.Exists(missing), "Open clips folder must never create a missing configured recordings folder");
+            Assert.Throws<InvalidOperationException>(() => RecordingsFolderSetting.RequireRoot("test"));
+            Assert.False(Directory.Exists(missing));
+            Assert.NotNull(RecordingGuard.RefusalReason());   // recording is still refused
+        }
+
+        [Fact]
+        public void PrepareClipsFolderToOpen_RootPresentOrCustomFolder_CreatesTheClipsFolder()
+        {
+            string root = UseTempRoot();
+            Assert.Equal(Path.Combine(root, "AlwaysOn"), AlwaysOnOptions.PrepareClipsFolderToOpen(null));
+            Assert.True(Directory.Exists(Path.Combine(root, "AlwaysOn")));
+
+            string custom = Path.Combine(_temp, "my-clips");
+            Assert.Equal(custom, AlwaysOnOptions.PrepareClipsFolderToOpen(custom));
+            Assert.True(Directory.Exists(custom));
         }
 
         [Fact]

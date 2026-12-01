@@ -233,7 +233,7 @@ namespace AgentEyes.App
             menu.Items.Add(_alwaysOnSeparator);
             _alwaysOnPauseItem = new WinForms.ToolStripMenuItem("Pause always-on", null, (_, _) => ToggleAlwaysOnPause());
             menu.Items.Add(_alwaysOnPauseItem);
-            menu.Items.Add(new WinForms.ToolStripMenuItem("Open clips folder", null, (_, _) => Safe(() => _alwaysOn?.OpenClipsFolder())));
+            menu.Items.Add(new WinForms.ToolStripMenuItem("Open clips folder", null, (_, _) => OpenClipsFolder()));
             menu.Items.Add(new WinForms.ToolStripMenuItem("Always-on settings...", null, (_, _) => _showAlwaysOn()));
 
             menu.Items.Add(new WinForms.ToolStripSeparator());
@@ -341,6 +341,21 @@ namespace AgentEyes.App
         }
 
         private void OpenFolder() => RecordingsFolderUi.Open(null);
+
+        /// <summary>
+        /// "Open clips folder". A missing configured recordings folder is refused, not created (issue
+        /// #264, AC10) - and the refusal is SHOWN, not only logged, like "Open recordings folder".
+        /// </summary>
+        private void OpenClipsFolder()
+        {
+            Log.Info("[TrayHost] OpenClipsFolder");
+            try { _alwaysOn?.OpenClipsFolder(); }
+            catch (Exception ex)
+            {
+                Log.Error("[TrayHost] OpenClipsFolder FAILED", ex);
+                System.Windows.MessageBox.Show(ex.Message, "Clips folder", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+            }
+        }
 
         private static void Safe(Action a)
         {

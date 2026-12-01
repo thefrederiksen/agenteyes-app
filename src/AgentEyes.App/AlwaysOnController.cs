@@ -363,11 +363,14 @@ namespace AgentEyes.App
             _ => SoundSource.Mic,
         };
 
-        /// <summary>Open the clips folder in Explorer, creating it when it does not exist yet.</summary>
+        /// <summary>
+        /// Open the clips folder in Explorer, creating it when it does not exist yet - but never creating
+        /// a missing configured recordings folder (issue #264, AC10): that throws with the reason.
+        /// </summary>
         public void OpenClipsFolder()
         {
-            string folder = ClipsFolder;
-            Directory.CreateDirectory(folder);
+            Log.Info("[AlwaysOnController] OpenClipsFolder");
+            string folder = AlwaysOnOptions.PrepareClipsFolderToOpen(_cfg.AlwaysOnClipsFolder);
             Process.Start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = true });
         }
 
