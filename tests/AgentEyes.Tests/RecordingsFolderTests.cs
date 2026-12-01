@@ -430,6 +430,52 @@ namespace AgentEyes.Tests
             Assert.Equal(files.Count - 1, result.DeletedFromOld);
         }
 
+        /// <summary>Reports progress on the mover's own thread, so a test can act at an exact step.</summary>
+        private sealed class SyncProgress : IProgress<RecordingsMoveProgress>
+        {
+            private readonly Action<RecordingsMoveProgress> _on;
+            public SyncProgress(Action<RecordingsMoveProgress> on) { _on = on; }
+            public void Report(RecordingsMoveProgress value) => _on(value);
+        }
+
+        [Fact]
+        public async Task RunAsync_PlannedFileWrittenAgainAfterItsDelete_ReportedAsLeftoverNeverSilent()
+        {
+            // QA round 3 on #264: a writer the move did not exclude (a walkthrough build finishing)
+            // rewrote a transcript in the OLD folder after the mover had deleted it. The late-file scan
+            // skipped every planned path, so the move reported zero leftovers while the newest copy
+            // sat unlisted in the old folder.
+            var files = SeedRecordings();
+            string? rewritten = null;
+            var progress = new SyncProgress(p =>
+            {
+                if (rewritten != null || p.Phase != "deleting" || p.CurrentFile == null) return;
+                string? gone = files.Keys.Select(rel => Path.Combine(_from, rel)).FirstOrDefault(f => !File.Exists(f));
+                if (gone == null) return;   // nothing deleted yet
+                File.WriteAllText(gone, "NEW content written after the move deleted this file");
+                rewritten = gone;
+            });
+
+            var result = await RecordingsMover.RunAsync(_from, _to, () => { }, progress);
+
+            Assert.NotNull(rewritten);
+            Assert.Contains(rewritten, result.Leftovers);
+            Assert.Single(result.Leftovers);   // listed once
+            Assert.True(File.Exists(rewritten));
+            Assert.False(result.OldRootRemoved);
+        }
+
+        [Fact]
+        public async Task RunAsync_PlannedFileChangedAfterCopy_ListedOnceNotTwice()
+        {
+            SeedRecordings();
+            string changed = Path.Combine(_from, "2026-12-01_090000_audio", "transcript.txt");
+
+            var result = await RecordingsMover.RunAsync(_from, _to, () => File.AppendAllText(changed, "late write"));
+
+            Assert.Equal(1, result.Leftovers.Count(l => l == changed));
+        }
+
         [Fact]
         public async Task RunAsync_TargetInsideSource_RefusedBeforeAnythingIsCopied()
         {
@@ -761,6 +807,126 @@ namespace AgentEyes.Tests
                 Assert.Equal(1, ended);
             }
             finally { RecordingGuard.MoveEnded -= onEnded; }
+        }
+
+        // ---- QA round 3 on #264: a walkthrough build and a video import hold the root ---------------
+
+        [Fact]
+        public void WalkthroughBuild_DuringAMove_IsRefusedWithTheMoveMessageAndNeverBuilds()
+        {
+            string root = UseTempRoot();
+            string dir = Path.Combine(root, "2026-11-01_120000_video");
+            Directory.CreateDirectory(dir);
+            int builds = 0;
+            Package.BuildStep = (path, interval, scene, frames) => { builds++; return 0; };
+            try
+            {
+                using (RecordingGuard.BeginMove("a", "b"))
+                {
+                    var ex = Assert.Throws<UsageException>(() => Package.Run(dir, 5.0, null));
+                    Assert.Equal(RecordingGuard.MoveHoldsRootMessage, ex.Message);
+                    Assert.Equal(0, builds);
+                }
+
+                // Control: with no move the same call builds - so the refusal above is the move's doing.
+                Assert.Equal(0, Package.Run(dir, 5.0, null));
+                Assert.Equal(1, builds);
+            }
+            finally { Package.RestoreDefaultSteps(); }
+            Assert.Empty(RecordingGuard.RootWork);
+        }
+
+        [Fact]
+        public void BeginMove_WhileAWalkthroughBuildRuns_IsRefusedNamingTheBuild()
+        {
+            string root = UseTempRoot();
+            string dir = Path.Combine(root, "2026-11-01_120000_video");
+            Directory.CreateDirectory(dir);
+            string? refusal = null;
+            // The check runs INSIDE the build, where Package.Run transcribes and writes transcript.*,
+            // walkthrough.html and shots/ into the recording's folder.
+            Package.BuildStep = (path, interval, scene, frames) =>
+            {
+                refusal = RecordingGuard.TryBeginMove("a", "b", out var move);
+                move?.Dispose();
+                return 0;
+            };
+            try { Package.Run(dir, 5.0, null); }
+            finally { Package.RestoreDefaultSteps(); }
+
+            Assert.NotNull(refusal);
+            Assert.Contains("walkthrough build (2026-11-01_120000_video)", refusal);
+            Assert.False(RecordingGuard.MoveInProgress);
+            Assert.Empty(RecordingGuard.RootWork);
+        }
+
+        [Fact]
+        public async Task VideoImport_DuringAMove_IsRefusedWithTheMoveMessageAndNeverImports()
+        {
+            UseTempRoot();
+            string source = Path.Combine(_temp, "meeting.mp4");
+            File.WriteAllBytes(source, new byte[16]);
+            int imports = 0;
+            VideoImport.ImportStep = path => { imports++; return Task.FromResult(new VideoImport.ImportResult("x", path)); };
+            try
+            {
+                using (RecordingGuard.BeginMove("a", "b"))
+                {
+                    var ex = await Assert.ThrowsAsync<UsageException>(() => VideoImport.RunAsync(source));
+                    Assert.Equal(RecordingGuard.MoveHoldsRootMessage, ex.Message);
+                    // The synchronous entry point the Library button, REST /import and the CLI call.
+                    Assert.Equal(RecordingGuard.MoveHoldsRootMessage,
+                        Assert.Throws<UsageException>(() => VideoImport.Run(source)).Message);
+                    Assert.Equal(0, imports);
+                }
+
+                // Control: with no move the same call imports - so the refusal above is the move's doing.
+                await VideoImport.RunAsync(source);
+                Assert.Equal(1, imports);
+            }
+            finally { VideoImport.RestoreDefaultSteps(); }
+            Assert.Empty(RecordingGuard.RootWork);
+        }
+
+        [Fact]
+        public async Task BeginMove_WhileAVideoImportRuns_IsRefusedNamingTheImport()
+        {
+            UseTempRoot();
+            string source = Path.Combine(_temp, "meeting.mp4");
+            File.WriteAllBytes(source, new byte[16]);
+            string? refusal = null;
+            // The check runs INSIDE the import, where it copies the video in, extracts audio,
+            // transcribes and writes the manifest under the recordings root.
+            VideoImport.ImportStep = async path =>
+            {
+                await Task.Yield();   // the import is asynchronous; the hold must survive the await
+                refusal = RecordingGuard.TryBeginMove("a", "b", out var move);
+                move?.Dispose();
+                return new VideoImport.ImportResult("x", path);
+            };
+            try { await VideoImport.RunAsync(source); }
+            finally { VideoImport.RestoreDefaultSteps(); }
+
+            Assert.NotNull(refusal);
+            Assert.Contains("video import (meeting.mp4)", refusal);
+            Assert.False(RecordingGuard.MoveInProgress);
+            Assert.Empty(RecordingGuard.RootWork);
+        }
+
+        [Fact]
+        public void Screenshot_DuringAMove_IsRefusedByTheRootHoldAndCreatesNoFolder()
+        {
+            // NewDir only CHECKS the guard; the folder, PNG and manifest are written after it. The
+            // one-shot screenshot (REST /screenshot) holds the root across all of it, so during a move
+            // it is refused by the hold itself (MoveHoldsRootMessage), before a monitor is touched.
+            string root = UseTempRoot();
+            using (RecordingGuard.BeginMove("a", "b"))
+            {
+                var ex = Assert.Throws<UsageException>(() => new RecordingService().Screenshot(0, null));
+                Assert.Equal(RecordingGuard.MoveHoldsRootMessage, ex.Message);
+            }
+            Assert.Empty(Directory.EnumerateFileSystemEntries(root));
+            Assert.Empty(RecordingGuard.RootWork);
         }
 
         // ---- review gate on PR #265, defect 2: no path creates a missing configured folder -----------

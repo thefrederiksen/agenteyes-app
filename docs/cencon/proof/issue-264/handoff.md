@@ -194,4 +194,120 @@ The exclusion is per process, like the recording guard before it. The move runs 
 where recordings start and the background passes run. A separate `agenteyes.exe` command-line process (for
 example `agenteyes housekeep` or a CLI recording) started by hand during a move is not excluded.
 
+## QA bounce 3: what changed
+
+QA round 3 (`qa-round3-defect.md`): Build walkthrough and Import video wrote under the recordings root
+without the root hold, and the mover's late-file scan passed over a planned path that reappeared after its
+delete. Owner decision 2026-12-01: fix exactly that, one more round.
+
+### 1. The two writers hold the root
+
+- `Package.Run` (Library "Build walkthrough", the background post-recording build, `agenteyes package`, the
+  headless control server) takes `RecordingGuard.EnterRootWork("walkthrough build (<folder>)")` for the whole
+  build, then runs the build (`Package.BuildStep`, default `Build`). Inside the post-recording pipeline it
+  nests in that run's own hold.
+- `VideoImport.RunAsync` (Library "Import video", REST `POST /import`, `agenteyes import`) takes
+  `EnterRootWork("video import (<file>)")` for the whole import (folder creation, video copy, audio extract,
+  transcription, manifest and thumbnail), then runs `VideoImport.ImportStep` (default `ImportAsync`).
+- While a move runs, both are refused with `RecordingGuard.MoveHoldsRootMessage`
+  ("a recordings-folder move is in progress - nothing in the recordings folder is changed until it finishes
+  or is cancelled."). The Library shows it as "Package error: ..." / "Import error: ..."; REST `/import`
+  answers the `UsageException` as a 400. While either runs, the Move window's busy reason names it (it
+  reads `RecordingGuard.RootWork`) and `TryBeginMove` refuses.
+- The step fields follow the `RepairService.HousekeepStep` pattern: replaceable so a test can stand inside
+  the held region without Whisper, ffmpeg or the network; production never replaces them.
+
+### 2. The mover reports a planned path that came back
+
+`RecordingsMover.RunAsync`, after the delete loop: every file still in the old folder is a leftover. A
+planned path that exists again after its delete is logged as "was written again in the old folder after its
+delete - kept in the old folder" and listed in `Leftovers`; a file the delete loop already kept is listed
+once, not twice. So any writer the exclusion misses shows up in the result instead of passing in silence,
+and the old root is not reported removed.
+
+### 3. Sweep for other writers without the hold
+
+I grepped every manifest write, `File.Write*/Delete/Move/Copy/AppendAll` and `Directory.Delete/Move` in
+`AgentEyes.Core` and `AgentEyes.App` and traced each one back to its entry point. Two more writers had no
+hold. Both are now fixed:
+
+- **Take cuts** (`TakeRecordingWindow.CutOne`): queued cuts write `takes/<id>/attempt-N.mp4` into the
+  recording's folder and keep running after the continuous recording has stopped. Once it stops,
+  recording state no longer keeps a move out. Each cut now holds the root (`take cut (...)`). If a move
+  refuses it, it shows in the window's existing "Cutting ... FAILED" list, and the take is still in the
+  continuous recording.
+- **One-shot screenshot** (`RecordingService.Screenshot`, REST `/screenshot`): `NewDir` only checked the
+  guard, and the folder, PNG and manifest were written after that check. It now holds the root across all
+  three.
+
+Everything else is held already: repair, housekeeping, post-recording and resume, always-on, burn,
+translate, rename, delete, Library thumbnails and the test report. Some paths are covered by the
+recording-state busy check instead: live recordings, `CameraCompose`/`AudioMix` (run inside post-recording)
+and the recording's own screenshots. Some write outside the root: the Capture-tab snips go to Pictures, and
+config, presets and logs go to LocalAppData. `StorageMigration` runs once at startup, before a move can begin.
+The rest are CLI-only paths, covered by the limit below.
+
+### Tests added
+
+In `RecordingsFolderGlobalTests` (the non-parallel collection):
+- `WalkthroughBuild_DuringAMove_IsRefusedWithTheMoveMessageAndNeverBuilds`
+- `BeginMove_WhileAWalkthroughBuildRuns_IsRefusedNamingTheBuild` (the move is tried from inside the build step)
+- `VideoImport_DuringAMove_IsRefusedWithTheMoveMessageAndNeverImports` (async and the sync `Run` the UI, REST and CLI call)
+- `BeginMove_WhileAVideoImportRuns_IsRefusedNamingTheImport` (tried after an await, so the hold survives it)
+- `Screenshot_DuringAMove_IsRefusedByTheRootHoldAndCreatesNoFolder`
+
+In `RecordingsFolderTests`:
+- `RunAsync_PlannedFileWrittenAgainAfterItsDelete_ReportedAsLeftoverNeverSilent` is QA's scenario. A
+  planned file is rewritten in the old folder after the mover deleted it.
+- `RunAsync_PlannedFileChangedAfterCopy_ListedOnceNotTwice`
+
+Each regression test fails without its fix. I checked this by commenting out the two holds and restoring
+`RecordingsMover.cs` from HEAD, keeping the step seams, then rebuilding:
+
+```
+Failed RunAsync_PlannedFileWrittenAgainAfterItsDelete_ReportedAsLeftoverNeverSilent  Assert.Contains() Failure: Item not found in collection
+Failed BeginMove_WhileAVideoImportRuns_IsRefusedNamingTheImport                      Assert.NotNull() Failure: Value is null
+Failed WalkthroughBuild_DuringAMove_IsRefusedWithTheMoveMessageAndNeverBuilds        Assert.Throws() Failure: No exception was thrown
+Failed BeginMove_WhileAWalkthroughBuildRuns_IsRefusedNamingTheBuild                  Assert.NotNull() Failure: Value is null
+Failed VideoImport_DuringAMove_IsRefusedWithTheMoveMessageAndNeverImports            Assert.Throws() Failure: No exception was thrown
+```
+
+Then I restored the fix, and all of them pass. `ListedOnceNotTwice` passes either way: it guards against the
+new scan listing a file twice. The take-cut hold has **no unit test**: `TakeRecordingWindow` is a WPF window
+that needs a live camera session, and no test harness exists for it. QA can verify it by reading
+`TakeRecordingWindow.cs` (`CutOne`, first statement in the `try`).
+
+`ManifestWriterIlTests` pins file-write call sites by method name. The import's `File.Copy` and
+`ManifestStore.Replace` moved from `VideoImport::RunAsync` to `VideoImport::ImportAsync`, so the two pins were
+renamed. No write was added.
+
+Gate: `dotnet build AgentEyes.sln -c Release` -> Build succeeded, 0 Error(s). `dotnet test AgentEyes.sln -c
+Release` -> AgentEyes.Tests 2854 passed, 0 failed, 24 skipped; DesktopApp 58 passed, 0 failed.
+
+### How QA tests it
+
+- Re-run QA's probe (`qa-round3-probe.cs.txt`). It asserts the OLD outcome (zero leftovers), so it must now
+  FAIL at `Assert.Empty(result.Leftovers)`, because the rewritten transcript is listed.
+- Running app: start Build walkthrough on a long recording, then open Settings -> Storage -> Change. The
+  Move window names `walkthrough build (<folder>)` and offers no Move. Do the same during an import: it names
+  `video import (<file>)`. While a long move runs, `POST /import` and `POST /screenshot` answer with the
+  move sentence, and Build walkthrough in the Library shows "Package error: a recordings-folder move is in
+  progress ...".
+- Focus-free layers only: REST, UIA and PrintWindow. Never force-foreground the app and synthesize input
+  without warning the human. The recording HUD is capture-excluded, so assert recording state through `/status`
+  or UIA.
+
+### Known limit, stated (per-process exclusion, unchanged)
+
+The hold is in-process. A separate `agenteyes.exe` started by hand during a move is NOT excluded. That covers
+`agenteyes package`, `agenteyes import`, `agenteyes housekeep --apply`, a CLI recording and `agenteyes
+compose`. QA round 3 judged this acceptable as a documented limit, and the owner kept it that way on
+2026-12-01. Why it does not lose data:
+- The mover never deletes a file it cannot show it copied unchanged. A file that changed is kept as a
+  leftover, and a new file is kept and listed.
+- With the fix above, a CLI writer that rewrites a planned path after its delete is now LISTED as a leftover
+  instead of passing silently.
+
+The real fix is a cross-process lock (a named mutex the CLI writers take). That is a separate issue.
+
 I believe this is finished.

@@ -125,6 +125,29 @@ namespace AgentEyes
         internal static async Task<ImportResult> RunAsync(string sourcePath)
         {
             Log.Info($"[VideoImport] RunAsync: source={sourcePath}");
+
+            // Issue #264 (QA round 3): an import creates a recording folder, copies the whole video in,
+            // extracts audio, transcribes and writes the manifest - all under the recordings root, for
+            // minutes. It holds the root for the whole run, so a recordings-folder move cannot begin
+            // while it runs (the Move window names it) and it is refused, with the reason, while a
+            // move runs. Covers the Library button, REST POST /import and the CLI.
+            using var rootWork = RecordingGuard.EnterRootWork($"video import ({Path.GetFileName(sourcePath ?? "")})");
+            return await ImportStep(sourcePath!);
+        }
+
+        /// <summary>
+        /// The import itself, run by <see cref="RunAsync"/> while it holds the recordings root.
+        /// Replaceable so a test can stand inside the held region without ffmpeg or the network
+        /// (issue #264); production always runs <see cref="ImportAsync"/>, and
+        /// <see cref="RestoreDefaultSteps"/> puts it back.
+        /// </summary>
+        internal static Func<string, Task<ImportResult>> ImportStep = ImportAsync;
+
+        /// <summary>Puts the production import step back. For tests that inject an observable step.</summary>
+        internal static void RestoreDefaultSteps() => ImportStep = ImportAsync;
+
+        private static async Task<ImportResult> ImportAsync(string sourcePath)
+        {
             ValidateSource(sourcePath);
             string source = Path.GetFullPath(sourcePath);
             string sourceFileName = Path.GetFileName(source);

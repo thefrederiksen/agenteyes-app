@@ -293,7 +293,7 @@ namespace AgentEyes.Tests
             "agenteyes.dll!AgentEyes.Video.FfmpegRecorder::Abandon -> System.IO.File::WriteAllText x1",      // the ffmpeg stderr log of a capture the watchdog killed (issue #113); the same file Stop writes, never the manifest
             "agenteyes.dll!AgentEyes.Video.FfmpegRecorder::Start -> System.IO.File::WriteAllText x1",        // the ffmpeg stderr log of a failed start
             "agenteyes.dll!AgentEyes.Video.FfmpegRecorder::Stop -> System.IO.File::WriteAllText x1",         // the ffmpeg stderr log
-            "agenteyes.dll!AgentEyes.VideoImport::RunAsync -> System.IO.File::Copy x1",                      // the imported video file
+            "agenteyes.dll!AgentEyes.VideoImport::ImportAsync -> System.IO.File::Copy x1",                      // the imported video file
         };
 
         /// <summary>
@@ -338,7 +338,7 @@ namespace AgentEyes.Tests
             "agenteyes.dll!AgentEyes.TranscriptionBacklog::NoteTitleAttempt -> AgentEyes.ManifestStore::Update x1", // the title attempt stamp
             "agenteyes.dll!AgentEyes.TranscriptionBacklog::ReturnAttempt -> AgentEyes.ManifestStore::Update x1", // an attempt given back after a DevThrottle refusal
             "agenteyes.dll!AgentEyes.Translator::WriteTranslatedVtt -> AgentEyes.ManifestStore::Update x1",    // a translated language, and the AI cost added to the total
-            "agenteyes.dll!AgentEyes.VideoImport::RunAsync -> AgentEyes.ManifestStore::Replace x1",            // the imported recording's new record
+            "agenteyes.dll!AgentEyes.VideoImport::ImportAsync -> AgentEyes.ManifestStore::Replace x1",            // the imported recording's new record
             "agenteyes.dll!AgentEyes.VideoImport::WriteArtifacts -> AgentEyes.ManifestStore::Update x1",       // its transcript artifacts
         };
 

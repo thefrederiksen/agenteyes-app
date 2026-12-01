@@ -497,6 +497,10 @@ namespace AgentEyes
 
         public string Screenshot(int screen, int[]? region)
         {
+            // Issue #264: NewDir refuses during a move, but only CHECKS - the folder, the PNG and the
+            // manifest are written after it. Holding the recordings root across all three means a move
+            // cannot begin in between; during a move the call is refused with the reason.
+            using var rootWork = RecordingGuard.EnterRootWork("screenshot");
             var mon = Monitors.Require(screen);
             string dir = RecordingPaths.NewDir("shot", "shot");
             var manifest = NewManifest("shot", mon);

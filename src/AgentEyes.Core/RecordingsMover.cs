@@ -432,14 +432,24 @@ namespace AgentEyes
             // moved" while the files already live in the new folder (Review on PR for #264).
             try
             {
-                // Files that appeared in the old folder after the plan was made are not ours to delete.
+                // Every file still in the old folder after the delete loop is a leftover, and is listed.
+                // Files that appeared after the plan was made are not ours to delete. A PLANNED path
+                // that exists again after its delete (or after it was found gone) was rewritten by a
+                // writer the move did not exclude - its newest content is only in the old folder, so
+                // it is reported, never treated as "ours" and passed over in silence (issue #264, QA
+                // round 3). A planned file the delete loop already kept is listed once, not twice.
                 if (Directory.Exists(plan.From))
                 {
-                    var planned = new HashSet<string>(plan.Files.Select(f => f.RelativePath), OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+                    var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+                    var planned = new HashSet<string>(plan.Files.Select(f => f.RelativePath), comparer);
+                    var alreadyKept = new HashSet<string>(leftovers, comparer);
                     foreach (string path in Directory.EnumerateFiles(plan.From, "*", SearchOption.AllDirectories))
                     {
-                        if (planned.Contains(Path.GetRelativePath(plan.From, path))) continue;
-                        Log.Warn($"[RecordingsMover] RunAsync: {path} appeared during the move - kept in the old folder");
+                        if (alreadyKept.Contains(path)) continue;
+                        if (planned.Contains(Path.GetRelativePath(plan.From, path)))
+                            Log.Warn($"[RecordingsMover] RunAsync: {path} was written again in the old folder after its delete - kept in the old folder");
+                        else
+                            Log.Warn($"[RecordingsMover] RunAsync: {path} appeared during the move - kept in the old folder");
                         leftovers.Add(path);
                     }
                 }
