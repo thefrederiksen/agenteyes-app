@@ -1,0 +1,124 @@
+=== AC9 switch without moving (default -> T1) 2026-12-01T06:57:26
+BEFORE real : C:\Users\<user>\Videos\AgentEyes : 1363 files, 5373295196 bytes
+BEFORE setting file exists: False
+  MoveFrom = From:  C:\Users\<user>\Videos\AgentEyes
+  MoveTo = To:      D:\Temp\ae-qa-264\T1
+  MoveFiles = Recordings to move: 1363 file(s), 5.00 GB
+  MoveSpace = Free space: 745.22 GB free, 5.00 GB needed - OK
+  MoveBusy = Nothing is recording: OK
+  Move enabled=True Switch enabled=True
+AFTER real  : C:\Users\<user>\Videos\AgentEyes : 1363 files, 5373295196 bytes
+AFTER setting file: {
+  "Folder": "D:\\Temp\\ae-qa-264\\T1"
+}
+AFTER /status RecordingsFolder=D:\Temp\ae-qa-264\T1
+Settings path field: D:\Temp\ae-qa-264\T1 | stats: 0 file(s), 0.00 GB | reset enabled: True
+=== Seeding T1 2026-12-01T06:59:03
+record/start -> {"State":"recording","Mode":"audio","Source":"system","ElapsedSeconds":0.11,"Level":0,"MicLevel":0,"SystemLevel":0,"Dir":"D:\\Temp\\ae-qa-264\\T1\\2026-12-01_065903_audio","Camera":null,"CameraMode":null,"SignedIn":true,"AccountEmail":"<owner account>","PendingTranscriptions":0,"RecordingsFolder":"D:\\Temp\\ae-qa-264\\T1","RecordingsFolderError":null,"RecordingsMoveInProgress":false,"LastStopFailed":false,"LastStopError":null,"LastStopDir":null,"CameraStuck":false,"StuckCameras":[],"PreviewScreenFrame":null,"PreviewCameraFrame":null,"PreviewAvailable":false,"PreviewArmed":false,"PreviewPublishing":false,"PreviewScreenFramesRead":0,"PreviewCameraFramesRead":0,"PreviewFailed":false,"PreviewOverlayCorner":null,"PreviewOverlayShape":null,"CaptureLiveness":null,"CaptureFile":null,"CaptureBytes":null,"CaptureLastGrowthUtc":null,"CaptureSecondsSinceGrowth":null,"LastCaptureFault":null,"LastCaptureFaultUtc":null,"LastCaptureFaultDir":null}
+record/stop -> Dir=D:\Temp\ae-qa-264\T1\2026-12-01_065903_audio
+T1 seeded: D:\Temp\ae-qa-264\T1 : 70 files, 4201509338 bytes
+=== AC2 move T1 -> T2 2026-12-01T06:59:30
+BEFORE /recordings total=1 first=2026-12-01_065903_audio dir=D:\Temp\ae-qa-264\T1\2026-12-01_065903_audio
+BEFORE T1: D:\Temp\ae-qa-264\T1 : 76 files, 4201640902 bytes
+BEFORE T2: D:\Temp\ae-qa-264\T2 : 0 files, 0 bytes
+  MoveFrom = From:  D:\Temp\ae-qa-264\T1
+  MoveTo = To:      D:\Temp\ae-qa-264\T2
+  MoveFiles = Recordings to move: 76 file(s), 3.91 GB
+  MoveSpace = Free space: 741.30 GB free, 3.91 GB needed - OK
+  MoveBusy = Nothing is recording: OK
+  progress counts: Copying: 21 of 76 files, 1.02 GB of 3.91 GB
+DURING /status RecordingsMoveInProgress=True RecordingsFolder=D:\Temp\ae-qa-264\T1
+DURING POST /record/start -> HTTP 400 {
+  "error": "a recordings-folder move is in progress - recording is refused until the move finishes or is cancelled.",
+  "code": "bad_request"
+}
+DURING still moving: True
+RESULT box: 
+AFTER T1: D:\Temp\ae-qa-264\T1 : DOES NOT EXIST
+AFTER T2: D:\Temp\ae-qa-264\T2 : 76 files, 4201640902 bytes
+MANIFEST IDENTICAL (relative path + size, every file): True
+AFTER setting: { "Folder": "D:\\Temp\\ae-qa-264\\T2" }
+AFTER /status RecordingsFolder=D:\Temp\ae-qa-264\T2 MoveInProgress=False
+=== AC3 after the move 2026-12-01T07:00:02
+/status RecordingsFolder=D:\Temp\ae-qa-264\T2 RecordingsFolderError=
+/recordings total=1: 2026-12-01_065903_audio -> D:\Temp\ae-qa-264\T2\2026-12-01_065903_audio
+new POST /record/start -> State=recording Dir=D:\Temp\ae-qa-264\T2\2026-12-01_070002_audio
+new POST /record/stop -> Dir=D:\Temp\ae-qa-264\T2\2026-12-01_070002_audio exists=True
+CLI> agenteyes.exe housekeep (report only)
+  root: D:\Temp\ae-qa-264\T2
+  mode: report only - nothing will be changed
+  preserved originals are deleted after 7 day(s)
+  the recording video or audio expires after 7 day(s) - the transcript survives
+  the whole recording is never deleted
+  preserved audio -> wavpack (bit-exact)
+  frames -> JPEG quality 88 once a recording is 7 day(s) old
+
+
+[ok] 2 recording(s), 0 action(s), would reclaim 0 MB
+[ok] nothing was changed. Re-run with --apply to carry this out.
+=== AC6 refusal while recording 2026-12-01T07:00:16
+POST /record/start -> State=recording
+  MoveBusy = Nothing is recording: NO - A recording is running. Stop it, then change the recordings folder.
+  MoveRefusal = A recording is running. Stop it, then change the recordings folder.
+  Move button present in UIA tree: False ; Switch button present: False
+POST /record/stop -> Dir=D:\Temp\ae-qa-264\T2\2026-12-01_070016_audio
+setting after cancel: { "Folder": "D:\\Temp\\ae-qa-264\\T2" }
+=== AC7 nested refusals 2026-12-01T07:00:38
+  target D:\Temp\ae-qa-264\T2\seed: refusal = The folder D:\Temp\ae-qa-264\T2\seed is inside the current recordings folder D:\Temp\ae-qa-264\T2. Choose a folder outside it.
+  Move present: False ; Switch present: False
+  To = To:      D:\Temp\ae-qa-264
+  target D:\Temp\ae-qa-264 : refusal = The current recordings folder D:\Temp\ae-qa-264\T2 is inside D:\Temp\ae-qa-264. Choose a folder that does not contain the current one.
+  Move present: False ; Switch present: False
+setting after: { "Folder": "D:\\Temp\\ae-qa-264\\T2" }
+T2: D:\Temp\ae-qa-264\T2 : 98 files, 4206258876 bytes
+=== AC4 cancel partway T2 -> T4 2026-12-01T07:01:56
+BEFORE T2: D:\Temp\ae-qa-264\T2 : 98 files, 4206258876 bytes
+  progress before cancel: Copying: 50 of 98 files, 1.71 GB of 3.92 GB
+AFTER CANCEL setting: { "Folder": "D:\\Temp\\ae-qa-264\\T2" }
+AFTER CANCEL T2: D:\Temp\ae-qa-264\T2 : 98 files, 4206258876 bytes
+AFTER CANCEL T4: D:\Temp\ae-qa-264\T4 : 52 files, 1894202295 bytes (journal present: True; .aemove-part files: 0)
+AFTER CANCEL files lost (not in either folder at original size): 0 of 98
+AFTER CANCEL files already complete in T4: 51
+=== AC4 run the move again T2 -> T4 2026-12-01T07:02:20
+app log: C:\Users\<user>\AppData\Local\AgentEyes\logs\AgentEyes-20261201.log
+  MoveFiles = Recordings to move: 98 file(s), 3.92 GB (2.15 GB still to copy)
+  MoveSpace = Free space: 739.53 GB free, 2.15 GB needed - OK
+  MoveBusy = Nothing is recording: OK
+AFTER RESUME T2: D:\Temp\ae-qa-264\T2 : DOES NOT EXIST
+AFTER RESUME T4: D:\Temp\ae-qa-264\T4 : 98 files, 4206258876 bytes journal present: False
+MANIFEST IDENTICAL to T2 before: True
+AFTER RESUME setting: { "Folder": "D:\\Temp\\ae-qa-264\\T4" }
+app log lines for the two runs:
+  07:02:05.975 [pid 66196] [INFO] [MoveProgressWindow] RunAsync: cancelled
+  07:02:24.665 [pid 66196] [INFO] [RecordingsMover] ReadJournal: 51 file(s) already copied by an earlier run of this move
+  07:02:24.669 [pid 66196] [INFO] [RecordingsMover] Plan: 98 files, 4206258876 bytes, 2312058748 bytes to copy, 0 conflict(s)
+  07:02:28.866 [pid 66196] [INFO] [RecordingsMover] ReadJournal: 51 file(s) already copied by an earlier run of this move
+  07:02:28.871 [pid 66196] [INFO] [RecordingsMover] Plan: 98 files, 4206258876 bytes, 2312058748 bytes to copy, 0 conflict(s)
+  07:02:28.871 [pid 66196] [INFO] [RecordingsMover] ReadJournal: 51 file(s) already copied by an earlier run of this move
+  07:02:31.063 [pid 66196] [INFO] [RecordingsMover] RunAsync: all 98 files verified in D:\Temp\ae-qa-264\T4 (47 copied, 51 already there)
+  07:02:31.641 [pid 66196] [INFO] [RecordingsMover] RunAsync: done - copied 47, already there 51, deleted 98, leftovers 0, old root removed=True
+=== AC10 configured folder missing at startup 2026-12-01T07:02:47
+T4 exists before start: False; setting: { "Folder": "D:\\Temp\\ae-qa-264\\T4" }
+message box text: 
+/status RecordingsFolder=D:\Temp\ae-qa-264\T4
+/status RecordingsFolderError=The recordings folder D:\Temp\ae-qa-264\T4 does not exist (is the drive connected, or OneDrive signed in?). AgentEyes will not record until that folder is there, or until you choose another folder in Settings -> Storage -> Recordings folder.
+POST /record/start -> HTTP 400 { "error": "The recordings folder D:\\Temp\\ae-qa-264\\T4 does not exist (is the drive connected, or OneDrive signed in?). AgentEyes will not record until that folder is there, or until you choose another folder in Settings -\u003E Storage -\u003E Recordings folder.", "code": "bad_request" }
+T4 re-created? False
+default folder still: C:\Users\<user>\Videos\AgentEyes : 1363 files, 5373295196 bytes
+app log: 07:02:50.012 [pid 55116] [ERROR] [App] ReportMissingRecordingsFolder: The recordings folder D:\Temp\ae-qa-264\T4 does not exist (is the drive connected, or OneDrive signed in?). AgentEyes will not record until that folder is there, or until you choose another folder in Settings -> Storage -> Recordings folder.
+Settings red line: The recordings folder D:\Temp\ae-qa-264\T4 does not exist (is the drive connected, or OneDrive signed in?). AgentEyes will not record until that folder is there, or until you choose another folder in Settings -> Storage -> Recordings folder.
+Settings stats: The folder does not exist yet.
+T4 re-created after opening Settings? False
+=== Reset to default (Switch without moving) 2026-12-01T07:03:17
+BEFORE real: C:\Users\<user>\Videos\AgentEyes : 1363 files, 5373295196 bytes
+  MoveFrom = From:  D:\Temp\ae-qa-264\T4
+  MoveTo = To:      C:\Users\<user>\Videos\AgentEyes
+  MoveFiles = Recordings to move: 98 file(s), 3.92 GB
+  MoveSpace = Free space: 155.74 GB free, 3.92 GB needed - OK
+  MoveBusy = Nothing is recording: OK
+AFTER setting file: { "Folder": null }
+AFTER /status RecordingsFolder=C:\Users\<user>\Videos\AgentEyes
+AFTER real: C:\Users\<user>\Videos\AgentEyes : 1363 files, 5373295196 bytes
+AFTER T4 (left where it was): D:\Temp\ae-qa-264\T4 : 98 files, 4206258876 bytes
+
+NOTE (QA, added after the run): the "RESULT box:" line above printed empty because the Win32 message box text is not exposed as a UIA Text element. The box text is in the screenshots qa-ac2-result-box.png ("Moved 76 file(s) to D:\Tempe-qa-264\T2.") and qa-ac10-missing-folder-box.png.

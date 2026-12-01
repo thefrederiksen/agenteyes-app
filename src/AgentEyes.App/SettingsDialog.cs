@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -38,6 +39,13 @@ namespace AgentEyes.App
         private readonly TextBox _hkResult;
         private readonly TabItem _storageTab;
         private TabControl? _tabs;
+
+        // Storage tab, "Recordings folder" block (issue #264).
+        private readonly TextBox _recFolder;
+        private readonly TextBlock _recFolderStats;
+        private readonly TextBlock _recFolderError;
+        private readonly Button _recChange;
+        private readonly Button _recReset;
 
         // DevThrottle Account tab (issue #87): AgentEyes runs 100% on DevThrottle.
         private readonly TextBlock _dtStatus;
@@ -92,6 +100,38 @@ namespace AgentEyes.App
 
             // ---- Storage tab (issue #235): how long recordings keep their large files ----
             var storage = new StackPanel();
+
+            // Issue #264: the "Recordings folder" block, at the top of the tab.
+            storage.Children.Add(new TextBlock { Text = "Recordings folder", Foreground = Res<Brush>("DkText"), FontSize = 13, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 2) });
+            storage.Children.Add(Note("Where AgentEyes saves recordings. Choose a OneDrive folder to share them with every agent that can read your OneDrive.", topMargin: 0));
+            var folderRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 4) };
+            _recFolder = new TextBox { IsReadOnly = true, Width = 440, Height = 28, Style = Res<Style>("DkTextBox") };
+            AutomationProperties.SetAutomationId(_recFolder, "StorageRecordingsFolder");
+            AutomationProperties.SetName(_recFolder, "Recordings folder");
+            _recChange = new Button { Content = "Change...", MinWidth = 90, Height = 28, Margin = new Thickness(8, 0, 0, 0), Style = Res<Style>("DkPrimary") };
+            var recOpen = new Button { Content = "Open folder", MinWidth = 100, Height = 28, Margin = new Thickness(8, 0, 0, 0), Style = Res<Style>("DkMini") };
+            AutomationProperties.SetAutomationId(_recChange, "StorageRecordingsChange");
+            AutomationProperties.SetAutomationId(recOpen, "StorageRecordingsOpen");
+            _recChange.Click += OnRecordingsChange;
+            recOpen.Click += (_, _) => RecordingsFolderUi.Open(this);
+            folderRow.Children.Add(_recFolder);
+            folderRow.Children.Add(_recChange);
+            folderRow.Children.Add(recOpen);
+            storage.Children.Add(folderRow);
+            var statsRow = new DockPanel { Margin = new Thickness(0, 0, 0, 2) };
+            _recReset = new Button { Content = "Reset to default", Style = Res<Style>("DkLink"), VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetAutomationId(_recReset, "StorageRecordingsReset");
+            _recReset.Click += OnRecordingsReset;
+            DockPanel.SetDock(_recReset, Dock.Right);
+            statsRow.Children.Add(_recReset);
+            _recFolderStats = new TextBlock { Text = "measuring...", Foreground = Res<Brush>("DkDim"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetAutomationId(_recFolderStats, "StorageRecordingsStats");
+            statsRow.Children.Add(_recFolderStats);
+            storage.Children.Add(statsRow);
+            _recFolderError = new TextBlock { Foreground = Brushes.IndianRed, FontSize = 12, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+            AutomationProperties.SetAutomationId(_recFolderError, "StorageRecordingsError");
+            storage.Children.Add(_recFolderError);
+            storage.Children.Add(new Border { Height = 1, Background = Res<Brush>("DkBorder"), Margin = new Thickness(0, 10, 0, 12) });
             if (cfg.LoadError is not null || cfg.HousekeepingUpgradeNote is not null)
             {
                 var notice = new TextBlock
@@ -171,7 +211,12 @@ namespace AgentEyes.App
             }
 
             ShowLastCleanup(_repair?.LastHousekeepingReport);
-            Loaded += async (_, _) => await RefreshDiskUseAsync();
+            ShowRecordingsFolder();
+            Loaded += async (_, _) =>
+            {
+                await RefreshRecordingsFolderStatsAsync();
+                await RefreshDiskUseAsync();
+            };
 
             // ---- Account tab (issue #87): AgentEyes runs 100% on DevThrottle ----
             var account = new StackPanel();
@@ -228,7 +273,7 @@ namespace AgentEyes.App
 
             // ---- tabs + buttons ----
             // Tab order (issue #88, #235): General, Storage, Account, Plugins
-            var tabs = new TabControl { Style = Res<Style>("DkTab"), Height = 400 };
+            var tabs = new TabControl { Style = Res<Style>("DkTab"), Height = 540 };
             _tabs = tabs;
             _storageTab = Tab("Storage", storage);
             tabs.Items.Add(Tab("General", general));
@@ -293,6 +338,127 @@ namespace AgentEyes.App
             _cfg.Save();
             DialogResult = true;
             Close();
+        }
+
+        // ---- Recordings folder block (issue #264) ----
+
+        private void ShowRecordingsFolder()
+        {
+            _recFolder.Text = RecordingPaths.Root;
+            _recFolder.ToolTip = RecordingPaths.Root;
+            _recReset.IsEnabled = RecordingsFolderSetting.IsConfigured;
+            string? missing = RecordingsFolderSetting.MissingFolderMessage();
+            _recFolderError.Text = missing ?? "";
+            _recFolderError.Visibility = missing is null ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        private async Task RefreshRecordingsFolderStatsAsync()
+        {
+            try
+            {
+                _recFolderStats.Text = "measuring...";
+                string root = RecordingPaths.Root;
+                var (files, bytes) = await Task.Run(() => RecordingsMover.Measure(root));
+                _recFolderStats.Text = Directory.Exists(root)
+                    ? $"{files} file(s), {RecordingsMover.Gb(bytes)}"
+                    : "The folder does not exist yet.";
+            }
+            catch (Exception ex)
+            {
+                Log.Error("[SettingsDialog] RefreshRecordingsFolderStatsAsync FAILED", ex);
+                _recFolderStats.Text = "could not be measured - " + ex.Message;
+            }
+        }
+
+        private async void OnRecordingsChange(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                Log.Info("[SettingsDialog] OnRecordingsChange");
+                var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "Choose the recordings folder" };
+                string current = RecordingPaths.Root;
+                if (Directory.Exists(current)) dlg.InitialDirectory = current;
+                if (dlg.ShowDialog(this) != true) { Log.Info("[SettingsDialog] OnRecordingsChange: picker cancelled"); return; }
+                if (RecordingsMover.SameFolder(dlg.FolderName, current))
+                {
+                    Log.Info("[SettingsDialog] OnRecordingsChange: picked the current folder - nothing to do");
+                    return;
+                }
+                await ChangeRecordingsFolderAsync(dlg.FolderName, isReset: false);
+            }
+            catch (Exception ex)
+            {
+                Log.Error("[SettingsDialog] OnRecordingsChange FAILED", ex);
+                MessageBox.Show(this, "The recordings folder could not be changed: " + ex.Message, "Recordings folder", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private async void OnRecordingsReset(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                Log.Info("[SettingsDialog] OnRecordingsReset");
+                string target = RecordingsFolderSetting.DefaultRoot;
+                if (RecordingsMover.SameFolder(target, RecordingPaths.Root))
+                {
+                    // The chosen folder IS the default path: clear the setting, nothing moves.
+                    RecordingsFolderSetting.Set(null);
+                    ShowRecordingsFolder();
+                    return;
+                }
+                await ChangeRecordingsFolderAsync(target, isReset: true);
+            }
+            catch (Exception ex)
+            {
+                Log.Error("[SettingsDialog] OnRecordingsReset FAILED", ex);
+                MessageBox.Show(this, "The recordings folder could not be reset: " + ex.Message, "Recordings folder", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        /// <summary>The shared Move / Switch / Cancel flow for Change... and Reset to default.</summary>
+        private async Task ChangeRecordingsFolderAsync(string target, bool isReset)
+        {
+            string from = RecordingPaths.Root;
+            Log.Info($"[SettingsDialog] ChangeRecordingsFolderAsync: {from} -> {target} reset={isReset}");
+            var ask = new MoveRecordingsWindow(from, target, isReset) { Owner = this };
+            ask.ShowDialog();
+            switch (ask.Choice)
+            {
+                case RecordingsFolderChoice.Move:
+                {
+                    var run = new MoveProgressWindow(from, target) { Owner = this };
+                    run.ShowDialog();
+                    if (run.Result is { } r)
+                    {
+                        string msg = $"Moved {r.Copied + r.AlreadyPresent} file(s) to {RecordingPaths.Root}.";
+                        if (r.Leftovers.Count > 0)
+                            msg += $"\n\n{r.Leftovers.Count} file(s) could not be removed from the old folder and are still there "
+                                 + "(listed in the log):\n" + string.Join("\n", r.Leftovers.Take(5)) + (r.Leftovers.Count > 5 ? "\n..." : "");
+                        MessageBox.Show(this, msg, "Recordings moved", MessageBoxButton.OK, r.Leftovers.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
+                    }
+                    else
+                    {
+                        MessageBox.Show(this, run.Failure ?? "The move did not finish.", "Recordings not moved", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    }
+                    break;
+                }
+                case RecordingsFolderChoice.Switch:
+                {
+                    // Re-checked at the moment of the switch, under the move guard: the window's check may be minutes old.
+                    string? refused = await Task.Run(() => RecordingsFolderUi.SwitchWithoutMoving(from, target));
+                    if (refused != null)
+                        MessageBox.Show(this, refused, "Recordings folder", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    else
+                        Log.Info($"[SettingsDialog] ChangeRecordingsFolderAsync: switched without moving to {RecordingPaths.Root}");
+                    break;
+                }
+                default:
+                    Log.Info("[SettingsDialog] ChangeRecordingsFolderAsync: cancelled");
+                    break;
+            }
+            ShowRecordingsFolder();
+            await RefreshRecordingsFolderStatsAsync();
+            await RefreshDiskUseAsync();
         }
 
         // ---- Storage tab helpers (issue #235) ----

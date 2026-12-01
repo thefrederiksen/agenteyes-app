@@ -251,6 +251,20 @@ namespace AgentEyes.Tests
             "agenteyes.dll!AgentEyes.Preview.PreviewTap::WriteFrameToDisk -> System.IO.File::Move x1",       // preview\<track>.jpg: the rename that publishes a whole frame (publisher thread only)
             "agenteyes.dll!AgentEyes.Preview.PreviewTap::WriteFrameToDisk -> System.IO.File::WriteAllBytes x1", // preview\<track>.jpg.tmp: the frame, before that rename (publisher thread only)
             "agenteyes.dll!AgentEyes.Preview.PreviewChores::DoRemove -> System.IO.File::Delete x2",         // the published frame and its temp, when the preview is hidden, the recording ends, or the next one starts
+            // Issue #264: the recordings-folder setting file (temp file, then moved over the old one).
+            "agenteyes.dll!AgentEyes.RecordingsFolderSetting::WriteFile -> System.IO.File::Move x1",
+            "agenteyes.dll!AgentEyes.RecordingsFolderSetting::WriteFile -> System.IO.File::WriteAllText x1",
+            // Issue #264: the recordings move - copy (read the old file, write a .aemove-part), rename the part
+            // into place, delete a short copy and, once the switch is made, the verified old copies; the
+            // write probe on the chosen folder.
+            "agenteyes.dll!AgentEyes.RecordingsMover::CopyFileAsync -> System.IO.FileStream::.ctor x2",
+            "agenteyes.dll!AgentEyes.RecordingsMover::RunAsync -> System.IO.File::AppendAllText x1",  // the move journal: one line per verified copy
+            "agenteyes.dll!AgentEyes.RecordingsMover::RunAsync -> System.IO.File::Delete x2",
+            "agenteyes.dll!AgentEyes.RecordingsMover::RunAsync -> System.IO.File::Move x1",
+            "agenteyes.dll!AgentEyes.RecordingsMover::RunAsync -> System.IO.File::WriteAllText x1",   // the move journal's header (the source folder)
+            "agenteyes.dll!AgentEyes.RecordingsMover::TryDelete -> System.IO.File::Delete x1",
+            "agenteyes.dll!AgentEyes.RecordingsMover::WritableRefusal -> System.IO.File::Delete x1",
+            "agenteyes.dll!AgentEyes.RecordingsMover::WritableRefusal -> System.IO.File::WriteAllText x1",
             "agenteyes.dll!AgentEyes.Screenshot::CaptureRect -> System.Drawing.Image::Save x1",              // a screenshot / marker-shot PNG
             "agenteyes.dll!AgentEyes.SelfTest::RunChecks -> System.IO.File::Copy x1",                      // audio.wav of the throwaway self-test recording
             "agenteyes.dll!AgentEyes.SelfTest::WriteReport -> System.IO.File::WriteAllText x1",              // selftest-report.html
@@ -279,7 +293,7 @@ namespace AgentEyes.Tests
             "agenteyes.dll!AgentEyes.Video.FfmpegRecorder::Abandon -> System.IO.File::WriteAllText x1",      // the ffmpeg stderr log of a capture the watchdog killed (issue #113); the same file Stop writes, never the manifest
             "agenteyes.dll!AgentEyes.Video.FfmpegRecorder::Start -> System.IO.File::WriteAllText x1",        // the ffmpeg stderr log of a failed start
             "agenteyes.dll!AgentEyes.Video.FfmpegRecorder::Stop -> System.IO.File::WriteAllText x1",         // the ffmpeg stderr log
-            "agenteyes.dll!AgentEyes.VideoImport::RunAsync -> System.IO.File::Copy x1",                      // the imported video file
+            "agenteyes.dll!AgentEyes.VideoImport::ImportAsync -> System.IO.File::Copy x1",                      // the imported video file
         };
 
         /// <summary>
@@ -324,7 +338,7 @@ namespace AgentEyes.Tests
             "agenteyes.dll!AgentEyes.TranscriptionBacklog::NoteTitleAttempt -> AgentEyes.ManifestStore::Update x1", // the title attempt stamp
             "agenteyes.dll!AgentEyes.TranscriptionBacklog::ReturnAttempt -> AgentEyes.ManifestStore::Update x1", // an attempt given back after a DevThrottle refusal
             "agenteyes.dll!AgentEyes.Translator::WriteTranslatedVtt -> AgentEyes.ManifestStore::Update x1",    // a translated language, and the AI cost added to the total
-            "agenteyes.dll!AgentEyes.VideoImport::RunAsync -> AgentEyes.ManifestStore::Replace x1",            // the imported recording's new record
+            "agenteyes.dll!AgentEyes.VideoImport::ImportAsync -> AgentEyes.ManifestStore::Replace x1",            // the imported recording's new record
             "agenteyes.dll!AgentEyes.VideoImport::WriteArtifacts -> AgentEyes.ManifestStore::Update x1",       // its transcript artifacts
         };
 

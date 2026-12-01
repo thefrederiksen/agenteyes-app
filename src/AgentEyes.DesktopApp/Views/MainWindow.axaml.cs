@@ -78,7 +78,16 @@ namespace AgentEyes.DesktopApp.Views
                 Log.Info("[MainWindow] Opened");
                 Render();
                 _ = LoadDevicesAsync();
-                StartWatchingLibrary();
+                try
+                {
+                    StartWatchingLibrary();
+                }
+                catch (Exception ex)
+                {
+                    // Issue #264, AC10: a missing configured recordings folder is shown, never created.
+                    Log.Error("[MainWindow] Opened: the library cannot be watched", ex);
+                    StatusText.Text = ex.Message;
+                }
                 RequestScan();
             };
         }
@@ -366,8 +375,9 @@ namespace AgentEyes.DesktopApp.Views
 
         private void StartWatchingLibrary()
         {
-            string root = RecordingPaths.Root;
-            Directory.CreateDirectory(root);
+            // Issue #264, AC10: a missing CONFIGURED recordings folder is never created (this throws
+            // with the reason); the default one is created on a fresh install as before.
+            string root = RecordingsFolderSetting.RequireRoot("desktop library watch");
             _scanDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
             _scanDebounce.Tick += (_, _) => { _scanDebounce.Stop(); RequestScan(); };
             _watcher = new FileSystemWatcher(root)

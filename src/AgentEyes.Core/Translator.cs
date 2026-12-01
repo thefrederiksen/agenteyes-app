@@ -76,6 +76,10 @@ namespace AgentEyes
         {
             Log.Info($"[Translator] RunAsync: idOrPath={idOrPath}, to={targetLanguage}");
 
+            // Issue #264: writes a transcript and the manifest in the recording's folder - refused while
+            // a recordings-folder move holds the root (the caller is told why).
+            using var rootWork = RecordingGuard.EnterRootWork($"translate ({idOrPath})");
+
             string lang = NormalizeLanguage(targetLanguage);
             string dir = ResolveDir(idOrPath, root);
             string id = Path.GetFileName(dir);

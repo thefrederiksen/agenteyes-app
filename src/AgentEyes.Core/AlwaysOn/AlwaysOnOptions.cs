@@ -88,7 +88,34 @@ namespace AgentEyes.AlwaysOn
         /// sound log behind the pieces still to be decided. Consumed - deleted - by the start that reads it.</summary>
         public string HandoverFile => Path.Combine(WorkFolder, "handover.json");
 
-        public static string DefaultClipsFolder => Path.Combine(RecordingPaths.Root, "AlwaysOn");
+        public static string DefaultClipsFolder => ClipsFolderFor(null, RecordingPaths.Root);
+
+        /// <summary>
+        /// Where always-on clips go (issue #264, decision 2): the owner's own "Save clips to" folder when
+        /// one is set, else &lt;recordings folder&gt;\AlwaysOn - so the default clips folder follows a
+        /// changed recordings folder and a custom one is left alone. Pure.
+        /// </summary>
+        public static string ClipsFolderFor(string? customClipsFolder, string recordingsRoot) =>
+            string.IsNullOrWhiteSpace(customClipsFolder) ? Path.Combine(recordingsRoot, "AlwaysOn") : customClipsFolder!;
+
+        /// <summary>
+        /// The clips folder for "Open clips folder", created when it does not exist yet - EXCEPT that the
+        /// default clips folder lives under the recordings root, and creating it would create a missing
+        /// CONFIGURED recordings folder with it (issue #264, AC10; review gate on PR #265). So with no
+        /// custom clips folder the recordings root must be there first (<see cref="RecordingsFolderSetting.RequireRoot"/>
+        /// throws with the missing-folder sentence when it is not). A custom clips folder is the owner's
+        /// own choice outside that rule and is created as before.
+        /// </summary>
+        public static string PrepareClipsFolderToOpen(string? customClipsFolder)
+        {
+            Log.Info($"[AlwaysOnOptions] PrepareClipsFolderToOpen: custom={(string.IsNullOrWhiteSpace(customClipsFolder) ? "(none)" : customClipsFolder)}");
+            string folder = string.IsNullOrWhiteSpace(customClipsFolder)
+                ? ClipsFolderFor(null, RecordingsFolderSetting.RequireRoot("open clips folder"))
+                : customClipsFolder!;
+            Directory.CreateDirectory(folder);
+            Log.Info($"[AlwaysOnOptions] PrepareClipsFolderToOpen: {folder}");
+            return folder;
+        }
 
         public static string DefaultWorkFolder => Path.Combine(AppDataPaths.Root, "alwayson");
 

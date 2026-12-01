@@ -608,8 +608,10 @@ namespace AgentEyes.App
     /// <summary>Small JSON report of guided/automatic test runs under recordings\_tests\report.json.</summary>
     internal static class TestReport
     {
-        private static readonly string Dir = Path.Combine(RecordingPaths.Root, "_tests");
-        private static readonly string File_ = Path.Combine(Dir, "report.json");
+        // Issue #264: read from the recordings folder in effect NOW, not the one at class load - the
+        // folder can be changed or moved while the app runs.
+        private static string Dir => Path.Combine(RecordingPaths.Root, "_tests");
+        private static string File_ => Path.Combine(Dir, "report.json");
         private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
         private static List<TestReportEntry>? _entries;
 
@@ -635,7 +637,10 @@ namespace AgentEyes.App
         {
             try
             {
-                Directory.CreateDirectory(Dir);
+                // Issue #264: never while a recordings-folder move holds the root, and never creating a
+                // missing configured recordings folder (RequireRoot throws with the reason; logged below).
+                using var rootWork = RecordingGuard.EnterRootWork("test report");
+                Directory.CreateDirectory(Path.Combine(RecordingsFolderSetting.RequireRoot("test report"), "_tests"));
                 System.IO.File.WriteAllText(File_, JsonSerializer.Serialize(Entries(), JsonOpts));
             }
             catch (Exception ex) { Log.Error("test report save", ex); }

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>QA Report Round 4 - Issue #264</title>
+<style>
+  body { font-family: Segoe UI, Arial, sans-serif; max-width: 1100px; margin: 24px auto; padding: 0 16px; color: #222; background: #fff; line-height: 1.45; }
+  h1 { font-size: 1.6em; border-bottom: 2px solid #444; padding-bottom: 6px; }
+  h2 { font-size: 1.25em; margin-top: 28px; border-bottom: 1px solid #bbb; padding-bottom: 4px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 0.93em; }
+  th, td { border: 1px solid #bbb; padding: 6px 8px; vertical-align: top; text-align: left; }
+  th { background: #eee; }
+  code, pre { font-family: Consolas, monospace; font-size: 0.92em; }
+  pre { background: #f5f5f5; border: 1px solid #ddd; padding: 8px; overflow-x: auto; white-space: pre-wrap; }
+  .pass { color: #0a6b0a; font-weight: bold; }
+  .verdict { font-size: 1.2em; padding: 10px 12px; border: 2px solid #0a6b0a; background: #eef9ee; margin: 16px 0; }
+  .note { border-left: 4px solid #8a5a00; background: #fff8e6; padding: 6px 10px; margin: 10px 0; }
+</style>
+</head>
+<body>
+
+<h1>QA Report Round 4 - Issue #264: Choose the recordings folder in Settings and move existing recordings to it</h1>
+
+<p>
+PR #265, branch <code>issue-264-recordings-folder</code>, HEAD <code>a072b4c</code>. QA round 4, after QA bounce 3
+(<code>qa-round3-defect.md</code>). QA session independent of the developer session. Date: 2026-12-01.
+Earlier reports: <code>qa-report.html</code> (round 1, full per-criterion runtime evidence),
+<code>qa-report-round2.html</code>, <code>qa-round3-defect.md</code>.
+</p>
+
+<div class="verdict">PASS (<code>flow:ready-gate</code>) - VERIFIED: all 11 acceptance criteria met. The round-3 defect
+(walkthrough build and video import wrote under the recordings root without the root hold; the mover passed
+over a planned path rewritten after its delete) is fixed, and each fix is pinned by a regression test that
+QA saw fail with the fix removed. QA does not merge (D7); the PR goes to the Review Gate.</div>
+
+<h2>1. Round-3 defect: re-verified</h2>
+<table>
+<tr><th>Check</th><th>Expected</th><th>Actual</th><th>Result</th></tr>
+<tr><td>QA's round-3 probe (<code>qa-round3-probe.cs.txt</code>, copied in as a test, run, then removed). It asserts the
+BAD outcome: zero leftovers after a transcript is rewritten in the old folder after the delete phase.</td>
+<td>The probe now FAILS at <code>Assert.Empty(result.Leftovers)</code></td>
+<td><pre>Failed QaProbe264Round3.WalkthroughBuildDuringMove_RewritesTranscriptAfterDeletePhase_NewerCopyLeftUnlistedInOldFolder
+  Assert.Empty() Failure: Collection was not empty
+  Collection: ["C:\Users\&lt;user&gt;\AppData\Local\Temp\agenteyes-..." (3 items)]
+  at QaProbe264Round3.cs:line 75</pre>The three rewritten transcript files are listed as leftovers.</td><td class="pass">PASS</td></tr>
+<tr><td><code>Package.Run</code> holds the root (src/AgentEyes.Core/Package.cs:24-37)</td>
+<td>The whole build runs inside <code>RecordingGuard.EnterRootWork("walkthrough build (&lt;folder&gt;)")</code>; refused with
+<code>MoveHoldsRootMessage</code> during a move</td>
+<td><code>using var rootWork = RecordingGuard.EnterRootWork(...)</code> then <code>BuildStep(...)</code>. Every caller goes through
+<code>Run</code>: Library (MainWindow.xaml.cs:1768), post-recording (PostRecording.cs:144, nested in its own hold), CLI
+(Commands.cs:657), headless (HeadlessControlServer.cs:227), selftest. No caller reaches <code>Build</code> directly
+(it is private).</td><td class="pass">PASS</td></tr>
+<tr><td><code>VideoImport.RunAsync</code> holds the root (src/AgentEyes.Core/VideoImport.cs:125-150)</td>
+<td>Folder creation, copy, extract, transcription and manifest all inside one hold</td>
+<td>Hold taken first, then <code>await ImportStep(...)</code>; the body moved to private <code>ImportAsync</code>. All callers
+(Library :2009, REST <code>/import</code> RestServer.cs:247, CLI Commands.cs:768) go through <code>Run</code> -&gt;
+<code>RunAsync</code>. Holds are not thread-affine (<code>RecordingGuard.WorkHold</code> is an id in a dictionary), so the hold
+survives the await. REST maps the <code>UsageException</code> to 400 (RestServer.cs:267).</td><td class="pass">PASS</td></tr>
+<tr><td>Mover late-file scan (src/AgentEyes.Core/RecordingsMover.cs:433-458)</td>
+<td>Every file still in the old folder after the delete loop is a leftover; a planned path that came back is logged and
+listed; a file the delete loop kept is listed once</td>
+<td>Scan no longer skips planned paths; <code>alreadyKept</code> is built from the delete loop's leftovers, which use the same
+<code>Path.Combine(plan.From, rel)</code> form as <code>EnumerateFiles(plan.From)</code>, so de-duplication matches. The journal
+lives in <code>plan.To</code> (:320), so it is never mis-listed. A listed leftover keeps the old root from being removed.</td>
+<td class="pass">PASS</td></tr>
+</table>
+
+<h2>2. The extra writers the developer added</h2>
+<table>
+<tr><th>Writer</th><th>Expected</th><th>Actual</th><th>Result</th></tr>
+<tr><td>One-shot screenshot, REST <code>/screenshot</code> (RecordingService.cs:498-503)</td>
+<td>Folder, PNG and manifest written inside one hold; refused during a move</td>
+<td>Hold taken before <code>NewDir</code>. <code>Screenshot_DuringAMove_IsRefusedByTheRootHoldAndCreatesNoFolder</code> passes, and
+fails with the hold removed (section 3).</td><td class="pass">PASS</td></tr>
+<tr><td>Take cuts (TakeRecordingWindow.cs:592-598, <code>CutOne</code>)</td>
+<td>Each cut holds the root; a refusal shows as a failed cut and the attempt stays in the continuous recording</td>
+<td>The hold is the first statement inside the <code>try</code>; the <code>catch</code> logs it and posts <code>OnCut(label, 0, ex)</code>, the
+existing "Cutting ... FAILED" path. Cuts are chained with <code>ContinueWith</code>, so at most one cut hold is out. No unit
+test (WPF window plus live camera); judged by code review, as the handoff states.</td><td class="pass">PASS (review)</td></tr>
+<tr><td>QA's own sweep: every file under <code>src/AgentEyes.Core</code> and <code>src/AgentEyes.App</code> that names the recordings root
+but takes no hold, and every App-side write call</td>
+<td>No in-process writer under the root without a hold</td>
+<td>Remaining files only read the path, resolve it, or write elsewhere: <code>TakeStore</code> persists to
+<code>%LOCALAPPDATA%\AgentEyes\takes</code>; <code>Config</code>, presets and the crash log are outside the root. Rename (Library and
+detail window), delete recordings and the test report all hold the root. <code>MuxCoordinator</code>'s call into
+<code>Package.RefuseExhaustedMux</code> only reads.</td><td class="pass">PASS</td></tr>
+</table>
+
+<h2>3. Regression tests: fix removed -&gt; fail, fix present -&gt; pass (run by QA)</h2>
+<p>Scratch edit: the three <code>EnterRootWork</code> lines in Package.cs, VideoImport.cs and RecordingService.cs commented out,
+and RecordingsMover.cs restored from <code>13dfb69</code>. Then
+<code>dotnet test tests/AgentEyes.Tests -c Release --filter FullyQualifiedName~RecordingsFolder</code>:</p>
+<pre>Failed RecordingsFolderTests.RunAsync_PlannedFileWrittenAgainAfterItsDelete_ReportedAsLeftoverNeverSilent
+Failed RecordingsFolderGlobalTests.BeginMove_WhileAVideoImportRuns_IsRefusedNamingTheImport
+Failed RecordingsFolderGlobalTests.WalkthroughBuild_DuringAMove_IsRefusedWithTheMoveMessageAndNeverBuilds
+Failed RecordingsFolderGlobalTests.BeginMove_WhileAWalkthroughBuildRuns_IsRefusedNamingTheBuild
+Failed RecordingsFolderGlobalTests.VideoImport_DuringAMove_IsRefusedWithTheMoveMessageAndNeverImports
+Failed RecordingsFolderGlobalTests.Screenshot_DuringAMove_IsRefusedByTheRootHoldAndCreatesNoFolder
+Failed!  - Failed: 6, Passed: 49, Skipped: 0, Total: 55</pre>
+<p>Source restored with <code>git checkout -- src</code> (tree clean afterwards); all six pass in the full suite below.</p>
+
+<h2>4. Acceptance criteria</h2>
+<table>
+<tr><th>AC</th><th>Expected</th><th>Actual (round 4)</th><th>Result</th></tr>
+<tr><td>AC1</td><td>Storage tab block with path, Change..., Open folder, Reset to default, count/size line</td>
+<td>No UI change since round 1 (<code>SettingsDialog.cs</code>, <code>RecordingsFolderUi.cs</code> untouched by <code>a072b4c</code>); round-1 screenshot
+<code>qa-ac1-storage-tab-default.png</code> stands.</td><td class="pass">PASS</td></tr>
+<tr><td>AC2</td><td>All N files moved at the same paths and sizes, old root empty, setting switched</td>
+<td>Round-1 before/after manifests stand. The round-3 failure scenario (a writer rewriting a planned file after its
+delete) can no longer start during a move for walkthrough build, import, screenshot or take cut, and if any writer the
+exclusion misses does it, the file is now listed as a leftover and the old root is not reported removed.</td><td class="pass">PASS</td></tr>
+<tr><td>AC3</td><td>Library/<code>/status</code>, a new recording and the CLI follow the new folder</td>
+<td>Resolution code unchanged since round 1; round-1 evidence stands.</td><td class="pass">PASS</td></tr>
+<tr><td>AC4</td><td>Cancel keeps the old setting and every file; re-run completes without re-copying</td>
+<td>Cancel/resume tests pass in the full suite (copy phase unchanged in this round).</td><td class="pass">PASS</td></tr>
+<tr><td>AC5</td><td>Size mismatch fails the move, logged, nothing deleted, setting unchanged</td>
+<td>Verify phase unchanged; size-mismatch tests pass.</td><td class="pass">PASS</td></tr>
+<tr><td>AC6</td><td>Refusal while recording/always-on; <code>/record/start</code> refused during a move</td>
+<td>Unchanged; the guard now also refuses <code>/import</code> and <code>/screenshot</code> during a move (section 1-3).</td><td class="pass">PASS</td></tr>
+<tr><td>AC7</td><td>Nested-folder and free-space refusals</td><td>Unchanged; tests pass.</td><td class="pass">PASS</td></tr>
+<tr><td>AC8</td><td>Always-on clips follow the root unless a custom folder is set</td><td>Unchanged; tests pass.</td><td class="pass">PASS</td></tr>
+<tr><td>AC9</td><td>Switch without moving leaves old files untouched</td><td>Unchanged; round-1 evidence stands.</td><td class="pass">PASS</td></tr>
+<tr><td>AC10</td><td>Missing configured folder: logged, shown, recording refused, nothing created</td>
+<td>Unchanged since round 3, where QA verified it; tests pass.</td><td class="pass">PASS</td></tr>
+<tr><td>AC11</td><td>Build 0 errors; tests pass with the new tests</td><td>See section 5.</td><td class="pass">PASS</td></tr>
+</table>
+
+<h2>5. Gate (run by QA, HEAD a072b4c)</h2>
+<pre>dotnet build AgentEyes.sln -c Release
+  Build succeeded.  26 Warning(s)  0 Error(s)
+
+dotnet test AgentEyes.sln -c Release
+  Passed!  - Failed: 0, Passed:   58, Skipped:  0, Total:   58 - AgentEyes.Tests.DesktopApp.dll (net8.0)
+  Passed!  - Failed: 0, Passed: 2854, Skipped: 24, Total: 2878 - AgentEyes.Tests.dll (net8.0)
+
+gh pr checks 265: windows pass, linux pass, macos pass, evidence-identity pass
+  (a re-run of macos was still pending at the time of this report; the first run on a072b4c passed)</pre>
+
+<h2>6. Notes for the gate</h2>
+<div class="note">
+<p><b>Known limit, unchanged and accepted by the owner (2026-12-01):</b> the exclusion is per process. A hand-started
+<code>agenteyes.exe</code> (<code>package</code>, <code>import</code>, <code>housekeep --apply</code>, a CLI recording) during a move is not
+excluded. The mover still never deletes a file it cannot show it copied unchanged, and a CLI rewrite of a planned path
+after its delete is now listed as a leftover instead of passing silently. A cross-process lock belongs in its own issue.</p>
+<p><b>Not runtime-exercised this round:</b> the new holds were verified by code review and by unit tests that call the real
+production entry points (<code>Package.Run</code>, <code>VideoImport.Run</code>/<code>RunAsync</code>, <code>RecordingService.Screenshot</code>)
+with only the inner step replaced. No live move was run against the app this round; no App UI changed except the take
+cut, which needs a live camera. The owner's recordings folder and the installed app were not touched.</p>
+</div>
+
+</body>
+</html>

@@ -44,6 +44,10 @@ namespace AgentEyes
         {
             Log.Info($"[SubtitleBurner] Run: idOrPath={idOrPath}, lang={language}");
 
+            // Issue #264: writes a new video into the recording's folder - refused while a
+            // recordings-folder move holds the root (the caller is told why).
+            using var rootWork = RecordingGuard.EnterRootWork($"burn subtitles ({idOrPath})");
+
             string lang = Translator.NormalizeLanguage(language);
             string dir = ResolveDir(idOrPath, root);
             string id = Path.GetFileName(dir);

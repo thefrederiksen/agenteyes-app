@@ -243,6 +243,19 @@ namespace AgentEyes
             if (string.IsNullOrWhiteSpace(dir)) throw new ArgumentException("dir is required", nameof(dir));
             Log.Info($"[PostRecording] Run: dir={dir} hostedWork={hostedWorkAllowed}");
 
+            // Issue #264: the sequence rewrites this recording's files (the mux replaces the fragment,
+            // the thumbnail and the transcript are written next to it), so it never runs while a
+            // recordings-folder move holds the root. Refused, the recording stays unfinished on disk,
+            // where it is moved like any other file, and the repair pass the move's end triggers
+            // (RepairService) resumes it in whichever folder is current.
+            if (!RecordingGuard.TryEnterRootWork("post-recording " + Path.GetFileName(dir), out var rootHold))
+            {
+                Log.Warn($"[PostRecording] Run: {dir} - a recordings-folder move holds the recordings root; "
+                    + "left unfinished on disk for the repair pass that runs when the move ends");
+                return;
+            }
+            using var rootWork = rootHold!;
+
             using var work = TrackWork("post-recording " + Path.GetFileName(dir));
 
             // Claim it for the whole sequence so an automatic repair pass cannot write this
@@ -308,9 +321,21 @@ namespace AgentEyes
             if (string.IsNullOrWhiteSpace(dir)) throw new ArgumentException("dir is required", nameof(dir));
             Log.Info($"[PostRecording] Resume: dir={dir} hostedWork={hostedWorkAllowed}");
 
-            using var work = TrackWork("resume " + Path.GetFileName(dir));
-
             var outcome = new PostRecordingOutcome(dir);
+
+            // Issue #264: same rule as Run - never while a recordings-folder move holds the root. The
+            // repair pass already holds it around this call; the nested hold keeps Resume safe for any
+            // other caller too.
+            if (!RecordingGuard.TryEnterRootWork("resume " + Path.GetFileName(dir), out var rootHold))
+            {
+                Log.Info($"[PostRecording] Resume: {dir} - a recordings-folder move holds the recordings root; "
+                    + "leaving it for the next recovery pass");
+                outcome.Skipped = true;
+                return outcome;
+            }
+            using var rootWork = rootHold!;
+
+            using var work = TrackWork("resume " + Path.GetFileName(dir));
             if (!RecordingWorkset.TryClaim(dir, RecordingWorkKind.FullPipeline, "resume", out var claim))
             {
                 // Deliberately NOT queued (issue #154), unlike Run. This IS the retry: the recovery

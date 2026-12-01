@@ -153,6 +153,7 @@ namespace AgentEyes
             _reap = Task.Run(FfmpegChildRegistryReap);
             PostRecording.Completed += OnRecordingCompleted;
             AccountState.Changed += OnAccountStateChanged;
+            RecordingGuard.MoveEnded += OnRecordingsMoveEnded;
             _timer = new Timer(OnTimerTick, null, StartupDelay, RepairSchedule.Interval);
             Log.Info($"[RepairService] Start: first pass in {StartupDelay.TotalSeconds:0}s, "
                 + $"then every {RepairSchedule.Interval.TotalMinutes:0} minute(s)");
@@ -197,6 +198,14 @@ namespace AgentEyes
         /// recovered. The window runs the transcription backfill on the same event, but the window
         /// is not always there - in tray mode this is the only listener.
         /// </summary>
+        /// <summary>
+        /// A recordings-folder move or switch ended (issue #264). Every pass that wanted the root while
+        /// the move held it was skipped, and a post-recording run refused by it left its recording
+        /// unfinished on disk - so run a pass now, against whichever folder is current, rather than
+        /// leave that work for the next 15-minute tick.
+        /// </summary>
+        private void OnRecordingsMoveEnded() => _ = RunAsync("recordings-folder move ended");
+
         private void OnAccountStateChanged()
         {
             if (!AccountState.IsSignedIn) return;   // a 401 raises this too; nothing to repair
@@ -217,6 +226,16 @@ namespace AgentEyes
                     Log.Info($"[RepairService] RunAsync: trigger={trigger} - recording in progress; skipped");
                     return;
                 }
+
+                // Issue #264: a pass deletes, rewrites and creates files under the recordings root, so it
+                // holds the root for its whole length - the queue drain at the end included - and is
+                // skipped while a recordings-folder move holds it. The move's end re-triggers a pass.
+                if (!RecordingGuard.TryEnterRootWork($"repair pass ({trigger})", out var rootHold))
+                {
+                    Log.Info($"[RepairService] RunAsync: trigger={trigger} - a recordings-folder move holds the recordings root; skipped");
+                    return;
+                }
+                using var rootWork = rootHold!;
 
                 if (!_gate.TryEnter())
                 {
@@ -627,6 +646,14 @@ namespace AgentEyes
                 return NotRun(trigger, "a recording is in progress; housekeeping never competes with capture");
             }
 
+            // Issue #264: housekeeping deletes and re-encodes recordings, so it never runs while a
+            // recordings-folder move holds the root, and holds the root itself while it runs.
+            if (!RecordingGuard.TryEnterRootWork($"housekeeping ({trigger})", out var rootHold))
+            {
+                return NotRun(trigger, RecordingGuard.MoveHoldsRootMessage);
+            }
+            using var rootWork = rootHold!;
+
             if (!_gate.TryEnter())
             {
                 return NotRun(trigger, "a repair pass is already running");
@@ -779,6 +806,7 @@ namespace AgentEyes
             _disposed = true;
             PostRecording.Completed -= OnRecordingCompleted;
             AccountState.Changed -= OnAccountStateChanged;
+            RecordingGuard.MoveEnded -= OnRecordingsMoveEnded;
             _timer?.Dispose();
             _timer = null;
             Log.Info("[RepairService] Dispose: repair triggers disarmed");

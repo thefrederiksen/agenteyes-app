@@ -1,0 +1,8 @@
+QA gate run by the QA session on branch issue-264-recordings-folder at e4554fb (clean tree), 2026-12-01, before any mutation.
+> dotnet build AgentEyes.sln -c Release
+    26 Warning(s)
+    0 Error(s)
+Time Elapsed 00:00:04.41
+> dotnet test AgentEyes.sln -c Release   (exit 0)
+Passed!  - Failed:     0, Passed:    58, Skipped:     0, Total:    58, Duration: 835 ms - AgentEyes.Tests.DesktopApp.dll (net8.0)
+Passed!  - Failed:     0, Passed:  2840, Skipped:    24, Total:  2864, Duration: 26 s - AgentEyes.Tests.dll (net8.0)

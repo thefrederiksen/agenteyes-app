@@ -245,6 +245,15 @@ namespace AgentEyes
                 return 0;
             }
 
+            // Issue #264: nothing runs in the recordings folder while a move holds it. The queue keeps
+            // its entries; the repair pass the move's end triggers drains it again.
+            if (RecordingGuard.MoveInProgress)
+            {
+                Log.Info($"[PostRecordingQueue] Drain: a recordings-folder move is in progress - {Count} queued "
+                    + "recording(s) stay queued until it ends");
+                return 0;
+            }
+
             int started = 0;
             foreach (var entry in Pending.ToArray())
             {

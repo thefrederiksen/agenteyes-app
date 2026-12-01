@@ -356,16 +356,45 @@ namespace AgentEyes.AlwaysOn
         {
             if (options == null) throw new ArgumentNullException(nameof(options));
             lock (_lock) ThrowIfOn();
+            IDisposable? rootHold = null;
             try
             {
-                StartCore(options, pausedReason, why);
+                // Issue #264: no start mid-move or into a missing recordings folder. Inside the try, so
+                // the refusal lands in the history like any other reason always-on is not on (issue #77).
+                RecordingGuard.EnsureCanRecord("always-on start");
+                // And always-on holds the recordings root for as long as it is on - it writes clips there
+                // and its disk cap deletes them - so a recordings-folder move cannot begin while it is on,
+                // and it cannot come on while a move runs. Taken here and handed to the engine under its
+                // lock in StartCore, which is where the state turns on.
+                rootHold = RecordingGuard.EnterRootWork("always-on");
+                StartCore(options, pausedReason, why, rootHold);
             }
             catch (Exception ex)
             {
+                // A start that did not turn always-on on must not keep the root held. The hold is this
+                // start's own unless StartCore installed it AND always-on is on (a racing second start
+                // that lost to ThrowIfOn must release its hold, not the winner's).
+                lock (_lock)
+                {
+                    bool installed = rootHold != null && ReferenceEquals(_rootHold, rootHold);
+                    if (installed && _state == AlwaysOnState.Off) { _rootHold = null; installed = false; }
+                    if (!installed) rootHold?.Dispose();
+                }
                 // Recorded, then rethrown: the history says why always-on is not on (issue #77).
                 Record(HistoryKind.Problem, HistorySeverity.Error, $"Always-on could not start ({why}): {ex.Message}");
                 throw;
             }
+        }
+
+        /// <summary>The recordings-root hold always-on keeps while it is on (issue #264), or null when off.</summary>
+        private IDisposable? _rootHold;
+
+        /// <summary>Caller holds the lock. Releases the recordings-root hold as always-on turns off (issue #264).</summary>
+        private void ReleaseRootHold()
+        {
+            var hold = _rootHold;
+            _rootHold = null;
+            hold?.Dispose();
         }
 
         /// <summary>Caller holds the lock.</summary>
@@ -374,11 +403,12 @@ namespace AgentEyes.AlwaysOn
             if (_state != AlwaysOnState.Off) throw new UsageException("always-on is already on - stop it first.");
         }
 
-        private void StartCore(AlwaysOnOptions options, string? pausedReason, string why)
+        private void StartCore(AlwaysOnOptions options, string? pausedReason, string why, IDisposable rootHold)
         {
             lock (_lock)
             {
                 ThrowIfOn();
+                _rootHold = rootHold;
                 Log.Info($"[AlwaysOnEngine] Start: {options}");
                 AlwaysOnKeepSettings.Validate(options.KeepBefore, options.KeepAfter, options.SilenceGap);
                 if (options.KeyframeSeconds <= 0 || options.PieceSeconds % options.KeyframeSeconds != 0)
@@ -462,6 +492,7 @@ namespace AgentEyes.AlwaysOn
                     // Off is off even when the last keeper pass failed; what it did not decide is
                     // on disk and the next start recovers it.
                     _state = AlwaysOnState.Off;
+                    ReleaseRootHold();
                     _pausedReason = null;
                     _sinceUtc = null;
                     _silentMic = null;
@@ -525,6 +556,7 @@ namespace AgentEyes.AlwaysOn
                 finally
                 {
                     _state = AlwaysOnState.Off;
+                    ReleaseRootHold();
                     _pausedReason = null;
                     _sinceUtc = null;
                     _silentMic = null;

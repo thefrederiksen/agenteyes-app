@@ -590,6 +590,12 @@ namespace AgentEyes.App
             string label = $"take {takeNumber} ({take.Id}) attempt {number}";
             try
             {
+                // Issue #264: a cut writes takes/<id>/attempt-N.mp4 into the recording's folder, and the
+                // queued cuts keep running after the continuous recording has stopped - when recording
+                // state no longer keeps a recordings-folder move out. Each cut holds the recordings root
+                // while it waits and cuts. Refused during a move, it is reported as a failed cut like any
+                // other (the attempt is still in the continuous recording).
+                using var rootWork = RecordingGuard.EnterRootWork($"take cut ({label})");
                 string file = _sessionFile ?? throw new InvalidOperationException(
                     "there is no continuous file - an attempt was marked before the camera was up, which this screen no longer allows.");
                 string folder = Path.Combine(_sessionDir!, "takes", SafeFolderName(take.Id));

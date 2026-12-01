@@ -368,7 +368,12 @@ namespace AgentEyes.App
                 _status.Text = "Renaming...";
                 // Off the UI thread: the write takes the recording's manifest lock and flushes to
                 // physical disk, so it can wait on whatever else is writing that recording.
-                await Task.Run(() => ManifestStore.Update(_item.Dir, m => m.DisplayName = name));
+                // Issue #264: refused while a recordings-folder move holds the root.
+                await Task.Run(() =>
+                {
+                    using var rootWork = RecordingGuard.EnterRootWork("rename " + Path.GetFileName(_item.Dir));
+                    ManifestStore.Update(_item.Dir, m => m.DisplayName = name);
+                });
                 // Through the library's coherence model, never onto the row directly (issue #3):
                 // the row was captured before that await, and the new name has to be stamped as
                 // newer than any reload still in flight or the next one to land reverts it.

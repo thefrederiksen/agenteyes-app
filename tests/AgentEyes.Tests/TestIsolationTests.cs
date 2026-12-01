@@ -206,6 +206,8 @@ namespace AgentEyes.Tests
                 ("App Config.FilePath (config.json)", PrivateStaticPath(typeof(AgentEyes.App.Config), "FilePath")),
                 ("App PresetStore.FilePath (presets.json)", PrivateStaticPath(typeof(AgentEyes.App.PresetStore), "FilePath")),
                 ("LocalAppConfig.FilePath (config.json)", PrivateStaticPath(typeof(LocalAppConfig), "FilePath")),
+                ("RecordingsFolderSetting.FilePath (issue #264)", RecordingsFolderSetting.FilePath),
+                ("RecordingsFolderSetting.DefaultRoot (issue #264)", RecordingsFolderSetting.DefaultRoot),
                 ("DevThrottleAccount.CredPath", PrivateStaticPath(typeof(AgentEyes.DevThrottle.DevThrottleAccount), "CredPath")),
             };
 

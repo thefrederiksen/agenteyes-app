@@ -41,6 +41,13 @@ namespace AgentEyes
         // fully transcribed; a non-zero value that never falls is a backfill that cannot proceed.
         public int PendingTranscriptions { get; set; }
 
+        // Issue #264: the recordings folder in effect (the one chosen in Settings, else Videos\AgentEyes),
+        // why recording is refused right now because of it (the configured folder is missing), and
+        // whether a recordings-folder move is running (every recording start is refused while it is).
+        public string? RecordingsFolder { get; set; }
+        public string? RecordingsFolderError { get; set; }
+        public bool RecordingsMoveInProgress { get; set; }
+
         // The last stop that FAILED (issue #153). The service returns to idle after a failed stop so
         // the user can record again, but it must not present that as a CLEAN idle: these three carry
         // the failure until the next recording starts. LastStopFailed=false is the normal state.
@@ -267,6 +274,22 @@ namespace AgentEyes
 
         public bool IsRecording => _state == "recording";
 
+        /// <summary>"idle" | "recording" | "finalizing" - the cheap read, without building a full <see cref="Status"/>.</summary>
+        public string CurrentState => _state;
+
+        /// <summary>
+        /// The state read UNDER the start/stop lock (issue #264). A start passes the recording guard and
+        /// creates its session folder inside that lock and only then becomes "recording", so a lock-free
+        /// read can see "idle" for a start that is already writing. Reading under the lock waits for any
+        /// start in flight to finish: with the move guard raised first, a start is either visible here
+        /// or refused by the guard. It can wait as long as a start does (seconds) - never call it on
+        /// the UI thread.
+        /// </summary>
+        public string StateUnderLock()
+        {
+            lock (_lock) return _state;
+        }
+
         /// <summary>
         /// The report from the most recent stop that FAILED (issue #153), or null when the last stop
         /// was clean and when a new recording has started.
@@ -441,6 +464,9 @@ namespace AgentEyes
                 SignedIn = DevThrottle.AccountState.IsSignedIn,
                 AccountEmail = DevThrottle.AccountState.Email,
                 PendingTranscriptions = TranscriptionBacklog.FindPending(RecordingPaths.Root).Count,
+                RecordingsFolder = RecordingPaths.Root,
+                RecordingsFolderError = RecordingsFolderSetting.MissingFolderMessage(),
+                RecordingsMoveInProgress = RecordingGuard.MoveInProgress,
                 LastStopFailed = failure != null,
                 LastStopError = failure?.Summary(),
                 LastStopDir = failure?.Dir,
@@ -471,6 +497,10 @@ namespace AgentEyes
 
         public string Screenshot(int screen, int[]? region)
         {
+            // Issue #264: NewDir refuses during a move, but only CHECKS - the folder, the PNG and the
+            // manifest are written after it. Holding the recordings root across all three means a move
+            // cannot begin in between; during a move the call is refused with the reason.
+            using var rootWork = RecordingGuard.EnterRootWork("screenshot");
             var mon = Monitors.Require(screen);
             string dir = RecordingPaths.NewDir("shot", "shot");
             var manifest = NewManifest("shot", mon);
@@ -500,6 +530,7 @@ namespace AgentEyes
             lock (_lock)
             {
                 if (_state != "idle") throw new UsageException("already recording");
+                RecordingGuard.EnsureCanRecord("StartAudio");   // issue #264: no start mid-move or into a missing folder
                 var mon = Monitors.Require(screen);
                 if (src is not (AudioSourceKind.Mic or AudioSourceKind.System or AudioSourceKind.Mixed))
                     throw new UsageException("audio requires source mic, system, or mixed");
@@ -615,6 +646,7 @@ namespace AgentEyes
             lock (_lock)
             {
                 if (_state != "idle") throw new UsageException("already recording");
+                RecordingGuard.EnsureCanRecord("StartVideo");   // issue #264: no start mid-move or into a missing folder
                 var mon = _seams.RequireMonitor(screen);
                 Reset(mon, "video", src, opts);
                 var capture = region is { Length: 4 }
@@ -918,6 +950,7 @@ namespace AgentEyes
             lock (_lock)
             {
                 if (_state != "idle") throw new UsageException("already recording");
+                RecordingGuard.EnsureCanRecord("StartCamera");   // issue #264: no start mid-move or into a missing folder
 
                 // Resolve both devices before touching disk, as the other modes do.
                 string dshowMic = DeviceResolver.ResolveName(FfmpegDevices.ListAudio(), Require(micFragment, "mic"));

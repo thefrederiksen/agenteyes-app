@@ -18,6 +18,7 @@ namespace AgentEyes.Headless
             string trimmed = (name ?? "").Trim();
             if (trimmed.Length == 0) throw new UsageException("the new name is empty");
             string dir = RequireDir(id, root);
+            using var rootWork = RecordingGuard.EnterRootWork("rename " + id);   // issue #264
             ManifestStore.Update(dir, m => m.DisplayName = trimmed);
             Log.Info($"[RecordingActions] Rename: done dir={dir}");
             return dir;
@@ -31,6 +32,7 @@ namespace AgentEyes.Headless
         {
             Log.Info($"[RecordingActions] Delete: id={id}");
             string dir = RequireDir(id, root);
+            using var rootWork = RecordingGuard.EnterRootWork("delete " + id);   // issue #264
             if (RecordingWorkset.IsClaimed(dir))
             {
                 Log.Info($"[RecordingActions] Delete: refused, held by {RecordingWorkset.OwnerDescription(dir)}");

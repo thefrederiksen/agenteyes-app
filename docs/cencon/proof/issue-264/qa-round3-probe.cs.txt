@@ -1,0 +1,84 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading.Tasks;
+using AgentEyes.Packaging;
+using Xunit;
+
+namespace AgentEyes.Tests
+{
+    /// <summary>
+    /// QA probe, issue #264 round 3. A walkthrough build (MainWindow "Build walkthrough" -> Package.Run)
+    /// and a video import (VideoImport.Run: Library Import, REST /import) write under the recordings
+    /// root for minutes but take no RecordingGuard hold, so a move is granted while they run. This probe
+    /// replays what Package.Run does at its end (Package.WriteTranscript) at the moment the mover's
+    /// delete phase has already passed those files.
+    /// </summary>
+    [Collection(RecordingsFolderGlobalCollection.Name)]
+    public class QaProbe264Round3 : IDisposable
+    {
+        private readonly string _temp = Path.Combine(Path.GetTempPath(), "agenteyes-qa264-" + Guid.NewGuid().ToString("N"));
+
+        public void Dispose()
+        {
+            try { if (Directory.Exists(_temp)) Directory.Delete(_temp, recursive: true); } catch (IOException) { }
+        }
+
+        private sealed class SyncProgress : IProgress<RecordingsMoveProgress>
+        {
+            private readonly Action<RecordingsMoveProgress> _on;
+            public SyncProgress(Action<RecordingsMoveProgress> on) { _on = on; }
+            public void Report(RecordingsMoveProgress value) => _on(value);
+        }
+
+        [Fact]
+        public async Task WalkthroughBuildDuringMove_RewritesTranscriptAfterDeletePhase_NewerCopyLeftUnlistedInOldFolder()
+        {
+            string oldRoot = Path.Combine(_temp, "old", "AgentEyes");
+            string newRoot = Path.Combine(_temp, "new", "AgentEyes");
+            string rec = Path.Combine(oldRoot, "2026-11-01_120000_video");
+            Directory.CreateDirectory(rec);
+            Directory.CreateDirectory(newRoot);
+            string vtt = WebVtt.FileNameFor(WebVtt.DefaultLanguage);
+            File.WriteAllBytes(Path.Combine(rec, "a_video.mp4"), new byte[4096]);
+            File.WriteAllText(Path.Combine(rec, "transcript.json"), "[\"OLD transcript\"]");
+            File.WriteAllText(Path.Combine(rec, "transcript.txt"), "OLD");
+            File.WriteAllText(Path.Combine(rec, vtt), "WEBVTT\n\nOLD");
+            File.WriteAllText(Path.Combine(rec, "z_manifest.json"), "{}");
+
+            // 1. A walkthrough build or an import in flight holds nothing, so the move is granted.
+            Assert.Empty(RecordingGuard.RootWork);
+            Assert.Null(RecordingGuard.TryBeginMove(oldRoot, newRoot, out var move));
+            bool written = false;
+            RecordingsMoveResult result;
+            using (move!)
+            {
+                // 2. Package.Run finishes its transcription while the mover is deleting the old copies.
+                var progress = new SyncProgress(p =>
+                {
+                    if (!written && p.Phase == "deleting" && p.CurrentFile != null && p.CurrentFile.EndsWith("z_manifest.json"))
+                    {
+                        Package.WriteTranscript(rec, new List<TranscriptSegment>
+                        {
+                            new TranscriptSegment { StartSeconds = 0, EndSeconds = 1, Text = "NEW transcript" },
+                        });
+                        written = true;
+                    }
+                });
+                result = await RecordingsMover.RunAsync(oldRoot, newRoot, () => { }, progress);
+            }
+
+            Assert.True(written);
+            string oldJson = Path.Combine(rec, "transcript.json");
+            string newJson = Path.Combine(newRoot, "2026-11-01_120000_video", "transcript.json");
+            // Outcome: the move reports no leftovers ...
+            Assert.Empty(result.Leftovers);
+            // ... the newer transcript exists only in the OLD folder ...
+            Assert.True(File.Exists(oldJson));
+            Assert.Contains("NEW transcript", File.ReadAllText(oldJson));
+            // ... and the folder the setting now points at holds the stale one.
+            Assert.Contains("OLD transcript", File.ReadAllText(newJson));
+            Assert.False(result.OldRootRemoved);
+        }
+    }
+}

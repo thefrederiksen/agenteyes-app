@@ -24,6 +24,32 @@ namespace AgentEyes
         public static int Run(string path, double intervalSeconds = 5.0, double? sceneThreshold = null,
             bool? extractFrames = null)
         {
+            Log.Info($"[Package] Run: path={path}");
+
+            // Issue #264 (QA round 3): a walkthrough build runs Whisper for minutes and then writes
+            // transcript.*, walkthrough.html and shots/ into the recording's folder. It holds the
+            // recordings root for the whole build, so a recordings-folder move cannot begin while it
+            // runs (the Move window names it) and it is refused, with the reason, while a move runs.
+            // Nests inside the post-recording hold when the background pipeline calls it.
+            using var rootWork = RecordingGuard.EnterRootWork($"walkthrough build ({Path.GetFileName(Path.TrimEndingDirectorySeparator(path))})");
+            int code = BuildStep(path, intervalSeconds, sceneThreshold, extractFrames);
+            Log.Info($"[Package] Run: done path={path}, exit={code}");
+            return code;
+        }
+
+        /// <summary>
+        /// The build itself (path, interval, scene threshold, extract frames), run by <see cref="Run"/>
+        /// while it holds the recordings root. Replaceable so a test can stand inside the held region
+        /// without Whisper or ffmpeg (issue #264); production always runs <see cref="Build"/>, and
+        /// <see cref="RestoreDefaultSteps"/> puts it back.
+        /// </summary>
+        internal static Func<string, double, double?, bool?, int> BuildStep = Build;
+
+        /// <summary>Puts the production build step back. For tests that inject an observable step.</summary>
+        internal static void RestoreDefaultSteps() => BuildStep = Build;
+
+        private static int Build(string path, double intervalSeconds, double? sceneThreshold, bool? extractFrames)
+        {
             string dir;
             if (File.Exists(path))
             {
