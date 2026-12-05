@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using Whisper.net.Ggml;
 
@@ -20,31 +21,64 @@ namespace AgentEyes.Packaging
             return Path.Combine(dir, $"ggml-{type.ToString().ToLowerInvariant()}.bin");
         }
 
-        public static async Task<string> EnsureAsync(GgmlType type)
+        /// <summary>True when the model is already on disk, i.e. <see cref="EnsureAsync"/> will not download.</summary>
+        public static bool IsCached(GgmlType type)
         {
             string path = PathFor(type);
-            if (File.Exists(path) && new FileInfo(path).Length > 0)
+            return File.Exists(path) && new FileInfo(path).Length > 0;
+        }
+
+        /// <summary>
+        /// The cached model's path, downloading it first when it is not cached. The download goes to a
+        /// ".part" file that is renamed into place only once complete (issue #270): the live-names
+        /// feature can be switched off mid-download, and a cancelled or failed download must never
+        /// leave a truncated file that the next call would take for the model.
+        /// </summary>
+        public static async Task<string> EnsureAsync(GgmlType type, CancellationToken ct = default)
+        {
+            string path = PathFor(type);
+            if (IsCached(type))
             {
                 return path;
             }
 
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            string part = path + ".part";
+            Log.Info($"[ModelStore] EnsureAsync: downloading Whisper model ({type}) to {path}");
             Console.WriteLine($"  downloading Whisper model ({type}) - one time ...");
 
             try
             {
-                using var modelStream = await WhisperGgmlDownloader.Default.GetGgmlModelAsync(type);
-                using var fileWriter = File.OpenWrite(path);
-                await modelStream.CopyToAsync(fileWriter);
+                using (var modelStream = await WhisperGgmlDownloader.Default.GetGgmlModelAsync(type, cancellationToken: ct))
+                using (var fileWriter = File.Create(part))
+                {
+                    await modelStream.CopyToAsync(fileWriter, ct);
+                }
+                File.Move(part, path, overwrite: true);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                DeletePart(part);
+                Log.Info($"[ModelStore] EnsureAsync: download of {type} cancelled");
+                throw;
             }
             catch (Exception ex)
             {
-                if (File.Exists(path)) { try { File.Delete(path); } catch { } }
+                DeletePart(part);
+                Log.Error($"[ModelStore] EnsureAsync FAILED: {type}", ex);
                 throw new UsageException(
                     $"failed to download Whisper model ({type}): {ex.Message}. Check connectivity, then retry.");
             }
 
+            Log.Info($"[ModelStore] EnsureAsync: {type} ready ({new FileInfo(path).Length} bytes)");
             return path;
+        }
+
+        private static void DeletePart(string part)
+        {
+            if (!File.Exists(part)) return;
+            try { File.Delete(part); }
+            catch (Exception ex) { Log.Warn($"[ModelStore] could not delete the partial download {part}: {ex.Message}"); }
         }
     }
 }

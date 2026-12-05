@@ -28,6 +28,27 @@ namespace AgentEyes.Audio
 
         public WaveFormat Format => _capture.WaveFormat;
 
+        /// <summary>
+        /// Issue #270: the raw captured bytes in <see cref="Format"/>, for an in-process listener (live
+        /// names). Raised on the capture thread AFTER the buffer is written to the file or stream, with
+        /// the buffer the capture owns: a handler reads it and returns, and must never keep or change it.
+        /// </summary>
+        public event Action<byte[], int>? PcmAvailable;
+
+        /// <summary>The shape of the bytes <see cref="PcmAvailable"/> carries. A WAVE_FORMAT_EXTENSIBLE
+        /// mix format says float through its sub-format, not its encoding tag.</summary>
+        public LiveNames.PcmShape PcmShape
+        {
+            get
+            {
+                var f = _capture.WaveFormat;
+                bool isFloat = f is WaveFormatExtensible ext
+                    ? ext.SubFormat == NAudio.Dmo.AudioMediaSubtypes.MEDIASUBTYPE_IEEE_FLOAT
+                    : f.Encoding == WaveFormatEncoding.IeeeFloat;
+                return new LiveNames.PcmShape(f.SampleRate, f.Channels, f.BitsPerSample, isFloat);
+            }
+        }
+
         /// <summary>Peak amplitude of the most recent buffer, 0.0 - 1.0.</summary>
         public event Action<float>? LevelChanged;
 
@@ -139,6 +160,7 @@ namespace AgentEyes.Audio
                     Log.Warn($"[LoopbackCapture] OnDataAvailable: the system-sound stream reader went away ({ex.Message}); no longer streaming");
                 }
             }
+            PcmAvailable?.Invoke(e.Buffer, e.BytesRecorded);
 
             // Mix format is 32-bit IEEE float.
             float peak = 0f;

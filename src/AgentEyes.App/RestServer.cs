@@ -220,6 +220,14 @@ namespace AgentEyes.App
                         Json(ctx, _svc.Status());
                         return;
                     }
+                    // Issue #270: live names in the HUD. Both answer with the liveNames block of
+                    // /status; with no recording running they are a 409 ("not recording ...").
+                    case ("POST", "/live-names/on"):
+                        Json(ctx, _svc.LiveNames.TurnOn());
+                        return;
+                    case ("POST", "/live-names/off"):
+                        Json(ctx, _svc.LiveNames.TurnOff());
+                        return;
                     case ("POST", "/record/shot"):
                         Json(ctx, new { file = _svc.MarkerShot() });
                         return;
@@ -637,6 +645,7 @@ namespace AgentEyes.App
                 "POST /capture {mode:full|monitor|region, screen?, region?}",
                 "POST /record/start {preset?, mode, screen, source, mic?, camera?, cameraFps?, region?, denoise?, gate?, level?, micVol?, sysVol?, fps?}",
                 "POST /record/shot", "POST /record/stop",
+                "POST /live-names/on", "POST /live-names/off",
                 "POST /import {path}",
                 "POST /transcripts/{id}/translate {to}",
                 "POST /recordings/{id}/subtitle {language}",

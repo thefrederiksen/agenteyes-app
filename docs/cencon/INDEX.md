@@ -30,6 +30,7 @@ method that governs how the repo is changed.
 | Manifests | Per-recording `manifest.json` describing the capture |
 | Whisper transcription | In-process speech-to-text (model loaded once at startup) |
 | Headless selftest | `agenteyes selftest` - the no-GUI verification path |
+| Live names (trial, issue #270) | `LiveNames/`: while a recording runs and the person switches it on, the mic ("you") and system sound ("them") the recording already captures in-process are resampled to 16 kHz, cut at pauses (VAD), and transcribed locally by Whisper `base.en` on CPU; names are found by a DevThrottle chat call about every 30 s and shown on the HUD under the "slow and sparse" card rules. Writes `live-names.json` (the trial log) into the recording folder at the stop. Never touches what the recording writes. |
 
 CLI verbs: `agenteyes screens`, `agenteyes shot`, `agenteyes audio`, `agenteyes video`, `agenteyes package`, `agenteyes selftest`.
 
@@ -37,7 +38,7 @@ CLI verbs: `agenteyes screens`, `agenteyes shot`, `agenteyes audio`, `agenteyes 
 
 | Component | Purpose |
 |-----------|---------|
-| Tray launcher | Background app, run-at-login, recording indicator HUD |
+| Tray launcher | Background app, run-at-login, recording indicator HUD (with the live-names "Names" toggle and panel, issue #270) |
 | Presets | OBS-style named presets (monitor/region, video/audio/shot, mic + system mix, gate) |
 | Record view | Preset split-dropdown, REC / STOP / CAPTURE |
 | Recent recordings | Recent-recordings list + walkthrough builder (transcript + HTML) |
@@ -68,8 +69,9 @@ xUnit unit tests, run as part of the green gate.
 ## REST Control API (proof surface)
 
 Loopback only, `http://127.0.0.1:7882`. Key routes: `/health`, `/status`, `/devices`,
-`/record/start`, `/record/stop`, `/screenshot`. Starting a recording while one is in progress
-returns `409`. This API is the most reliable, focus-free way for the Developer and QA agents to
+`/record/start`, `/record/stop`, `/screenshot`, `/live-names/on`, `/live-names/off` (issue #270; the
+live-names state is the `LiveNames` block of `/status`). Starting a recording while one is in progress
+returns `409`, and so does a live-names switch with no recording running. This API is the most reliable, focus-free way for the Developer and QA agents to
 drive and inspect a running app for proof. See `scripts\api-smoke.ps1`.
 
 ---

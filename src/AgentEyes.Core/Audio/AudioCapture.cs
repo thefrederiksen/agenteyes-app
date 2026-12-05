@@ -45,6 +45,17 @@ namespace AgentEyes.Audio
         /// <summary>Peak and sum of squares of the most recent buffer, for a per-second RMS (issue #72).</summary>
         public event Action<AudioLevel>? BufferLevel;
 
+        /// <summary>
+        /// Issue #270: the raw captured bytes (<see cref="CaptureFormat"/>), for an in-process listener
+        /// (live names). Raised on the capture thread AFTER the buffer is written, with the buffer the
+        /// capture owns: a handler reads it and returns, and must never keep or change it.
+        /// </summary>
+        public event Action<byte[], int>? PcmAvailable;
+
+        /// <summary>The shape of the bytes <see cref="PcmAvailable"/> carries.</summary>
+        public static LiveNames.PcmShape PcmShape =>
+            new(CaptureFormat.SampleRate, CaptureFormat.Channels, CaptureFormat.BitsPerSample, IsFloat: false);
+
         public AudioCapture(int deviceNumber)
         {
             _waveIn = new WaveInEvent
@@ -88,6 +99,7 @@ namespace AgentEyes.Audio
         private void OnDataAvailable(object? sender, WaveInEventArgs e)
         {
             _writer?.Write(e.Buffer, 0, e.BytesRecorded);
+            PcmAvailable?.Invoke(e.Buffer, e.BytesRecorded);
 
             float peak = 0f;
             double sumSquares = 0.0;
