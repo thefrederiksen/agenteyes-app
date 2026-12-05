@@ -110,13 +110,15 @@ namespace AgentEyes.LiveNames
                 using var doc = JsonDocument.Parse(TitleGenerator.StripFences(content));
                 foreach (var e in doc.RootElement.GetProperty("names").EnumerateArray())
                 {
+                    // One badly typed element is skipped on its own; it never costs the whole batch.
+                    if (e.ValueKind != JsonValueKind.Object) continue;
                     string name = e.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? (n.GetString() ?? "").Trim() : "";
                     if (name.Length == 0) continue;
                     var lines = new List<int>();
                     if (e.TryGetProperty("lines", out var l) && l.ValueKind == JsonValueKind.Array)
                     {
                         foreach (var x in l.EnumerateArray())
-                            if (x.TryGetInt32(out int id) && valid.Contains(id) && !lines.Contains(id)) lines.Add(id);
+                            if (LineNumber(x) is int id && valid.Contains(id) && !lines.Contains(id)) lines.Add(id);
                     }
                     if (lines.Count == 0)
                     {
@@ -138,5 +140,13 @@ namespace AgentEyes.LiveNames
             }
             return found;
         }
+
+        /// <summary>A line number as a JSON number or a numeric string ("12"); anything else is null.</summary>
+        private static int? LineNumber(JsonElement x) => x.ValueKind switch
+        {
+            JsonValueKind.Number when x.TryGetInt32(out int n) => n,
+            JsonValueKind.String when int.TryParse(x.GetString(), out int s) => s,
+            _ => null,
+        };
     }
 }

@@ -14,7 +14,7 @@ namespace AgentEyes.LiveNames
         /// <summary>The earlier recording's start, local time - what the card shows as "HH:MM".</summary>
         public DateTime MeetingStartLocal { get; init; }
 
-        public string Source => "earlier meeting " + MeetingStartLocal.ToString("HH:mm");
+        public string Source => "earlier meeting " + MeetingStartLocal.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>One card on the HUD.</summary>

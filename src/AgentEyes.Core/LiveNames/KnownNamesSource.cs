@@ -90,10 +90,8 @@ namespace AgentEyes.LiveNames
             var result = new List<EarlierTranscript>();
             foreach (var rec in window)
             {
-                Manifest? m = null;
-                try { m = Manifest.Load(rec.Dir); }
-                catch (Exception ex) { Log.Warn($"[KnownNamesSource] ReadEarlier: manifest of {rec.Dir} unreadable now: {ex.Message}"); }
-                var view = RecordingLibrary.ReadTranscript(rec.Dir, m);
+                // Listed a moment ago from this same manifest; Load throws a clear error if it vanished.
+                var view = RecordingLibrary.ReadTranscript(rec.Dir, Manifest.Load(rec.Dir));
                 string text = view?.Text.Trim() ?? "";
                 if (text.Length == 0)
                 {
@@ -156,10 +154,15 @@ namespace AgentEyes.LiveNames
                 using var doc = JsonDocument.Parse(TitleGenerator.StripFences(content));
                 foreach (var e in doc.RootElement.GetProperty("names").EnumerateArray())
                 {
-                    string name = e.TryGetProperty("name", out var n) ? (n.GetString() ?? "").Trim() : "";
+                    // One badly typed element is skipped on its own; it never costs the whole list.
+                    if (e.ValueKind != JsonValueKind.Object) continue;
+                    string name = e.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? (n.GetString() ?? "").Trim() : "";
                     if (name.Length == 0 || !seen.Add(NameCardRules.Key(name))) continue;
                     string about = e.TryGetProperty("about", out var a) && a.ValueKind == JsonValueKind.String ? (a.GetString() ?? "").Trim() : "";
-                    int meeting = e.TryGetProperty("meeting", out var mt) && mt.TryGetInt32(out int mv) ? mv : 0;
+                    int meeting = !e.TryGetProperty("meeting", out var mt) ? 0
+                        : mt.ValueKind == JsonValueKind.Number && mt.TryGetInt32(out int mv) ? mv
+                        : mt.ValueKind == JsonValueKind.String && int.TryParse(mt.GetString(), out int ms) ? ms
+                        : 0;
                     if (meeting < 1 || meeting > earlier.Count)
                     {
                         // Without a valid meeting the card could not say WHICH earlier meeting, and a

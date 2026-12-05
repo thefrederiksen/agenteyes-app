@@ -43,7 +43,9 @@ namespace AgentEyes.Packaging
             }
 
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            string part = path + ".part";
+            // Unique per download: switching live names off and on during a first download starts a
+            // second one while the cancelled one may still hold its file.
+            string part = $"{path}.{Guid.NewGuid():N}.part";
             Log.Info($"[ModelStore] EnsureAsync: downloading Whisper model ({type}) to {path}");
             Console.WriteLine($"  downloading Whisper model ({type}) - one time ...");
 

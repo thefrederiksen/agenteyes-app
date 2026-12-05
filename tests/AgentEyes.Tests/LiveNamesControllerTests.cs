@@ -250,6 +250,63 @@ namespace AgentEyes.Tests
         }
 
         [Fact]
+        public void FindNames_FailedCall_SendsItsPiecesAgainWithTheNextCall()
+        {
+            int calls = 0;
+            var sent = new List<string>();
+            var c = new LiveNamesController(new LiveNamesSeams
+            {
+                LoadSpeechToText = (s, ct) => Task.FromResult<ILiveSpeechToText>(new ScriptedSpeech("Acme one", "Acme two")),
+                Chat = (payload, ct) =>
+                {
+                    if (payload.Contains("earlier meeting transcripts")) return Chat(payload, ct);
+                    lock (sent) sent.Add(payload);
+                    if (Interlocked.Increment(ref calls) == 1) throw new DevThrottle.DevThrottleException("timeout", 408);
+                    return Chat(payload, ct);
+                },
+                EarlierTranscripts = (cur, now) => new List<EarlierTranscript>(),
+                SignedIn = () => true,
+                Tick = TimeSpan.FromMilliseconds(10),
+                NameFindIntervalSeconds = 0.3,
+            });
+            c.BeginRecording(_dir, () => _clock, audioTapped: true);
+            c.TurnOn();
+            WaitFor(() => c.Snapshot().State == LiveNamesState.Listening, "listening");
+            SpeakOnePiece(c);
+            WaitFor(() => Volatile.Read(ref calls) >= 1, "the failing call");
+            Assert.StartsWith("Name finding failed", c.Snapshot().Error);
+            SpeakOnePiece(c);
+
+            WaitFor(() => c.Snapshot().Cards.Count == 1, "Acme confirmed from both pieces");
+            lock (sent) Assert.Contains("Acme one", sent[1]);   // the failed batch went again
+            Assert.Null(c.Snapshot().Error);
+            c.EndRecording();
+        }
+
+        [Fact]
+        public void EndRecording_RightAfterTurnOff_WaitsForThatRunBeforeWritingTheLog()
+        {
+            var release = new ManualResetEventSlim(false);
+            var c = NewController(new ScriptedSpeech(), load: async (s, ct) =>
+            {
+                // A worker still busy when the stop comes: it ignores cancellation for a moment.
+                await Task.Run(() => release.Wait(TimeSpan.FromSeconds(5)));
+                return new ScriptedSpeech();
+            });
+            c.BeginRecording(_dir, () => _clock, audioTapped: true);
+            c.TurnOn();
+            c.TurnOff();
+            _ = Task.Run(async () => { await Task.Delay(300); release.Set(); });
+
+            c.EndRecording();
+
+            using var log = JsonDocument.Parse(File.ReadAllText(LogPath));
+            var session = log.RootElement.GetProperty("sessions")[0];
+            Assert.Equal("turned off", session.GetProperty("endReason").GetString());
+            Assert.NotEqual(JsonValueKind.Null, session.GetProperty("offAtSeconds").ValueKind);
+        }
+
+        [Fact]
         public void OnAudio_WhileOff_DoesNothing()
         {
             var c = NewController(new ScriptedSpeech("x"));

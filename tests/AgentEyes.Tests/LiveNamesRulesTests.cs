@@ -221,6 +221,15 @@ namespace AgentEyes.Tests
         }
 
         [Fact]
+        public void ParseResponse_MeetingAsString_IsRead()
+        {
+            var earlier = new List<EarlierTranscript> { new() { Recording = Rec(@"C:ec", 2), Text = "..." } };
+            string body = LiveNamesTestChat.Answer("{\"names\":[{\"name\":\"Contoso\",\"about\":\"x\",\"meeting\":\"1\"}, 7]}");
+
+            Assert.Equal("Contoso", Assert.Single(KnownNamesSource.ParseResponse(body, earlier)).Name);
+        }
+
+        [Fact]
         public void ParseResponse_NotJson_ThrowsUsage()
         {
             Assert.Throws<UsageException>(() =>
@@ -244,6 +253,20 @@ namespace AgentEyes.Tests
             Assert.Equal("Acme", acme.Name);
             Assert.Equal(new[] { 3 }, acme.Pieces);
             Assert.Equal("company", acme.Kind);
+        }
+
+        [Fact]
+        public void ParseResponse_OneBadlyTypedElement_CostsOnlyThatElement()
+        {
+            string body = LiveNamesTestChat.Answer(
+                "{\"names\":[{\"name\":\"Acme\",\"lines\":[\"3\",null,4.5]},"
+                + "{\"name\":42,\"lines\":[3]}, null, \"x\","
+                + "{\"name\":\"Globex\",\"lines\":[4]}]}");
+
+            var found = NameFinder.ParseResponse(body, new[] { 3, 4 });
+
+            Assert.Equal(new[] { "Acme", "Globex" }, found.Select(f => f.Name));
+            Assert.Equal(new[] { 3 }, found[0].Pieces);
         }
 
         [Fact]

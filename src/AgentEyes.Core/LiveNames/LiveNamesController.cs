@@ -90,6 +90,11 @@ namespace AgentEyes.LiveNames
     ///  - ONE finder loop shows queued cards on a steady tick and makes the name-finding chat call
     ///    about every 30 s of new text - calls never overlap, a slow call delays the next.
     ///
+    /// LOGGING: the per-buffer and per-tick paths (OnAudio, Snapshot, which the HUD calls five times a
+    /// second, and the converter, cutter and card rules under them) deliberately log no entry/exit
+    /// line - one per 50 ms buffer would bury the log. They log their first buffer, every piece, every
+    /// card, every call, every state change and every failure instead.
+    ///
     /// NOTHING HERE CAN STOP OR DAMAGE THE RECORDING. It reads the samples the capture hands every
     /// listener and writes nothing the recording owns; every failure is one line in the panel, a log
     /// entry, and a stopped worker. live-names.json is written into the recording folder at the stop,
@@ -151,12 +156,13 @@ namespace AgentEyes.LiveNames
             if (rec == null) return null;
             Log.Info($"[LiveNames] EndRecording: dir={rec.Dir} running={run != null} everOn={rec.EverOn}");
 
-            if (run != null)
-            {
-                run.Cts.Cancel();
-                if (!run.Ended.Task.Wait(LiveNamesSettings.WorkerStopTimeout))
-                    Log.Warn($"[LiveNames] EndRecording: the worker did not end within {LiveNamesSettings.WorkerStopTimeout.TotalSeconds:F0}s");
-            }
+            run?.Cts.Cancel();
+            // The LAST run, not only a running one: a run switched off (or failed) a moment before
+            // the stop may still be ending, and its session must be closed before the log is written.
+            Run? last;
+            lock (_lock) last = rec.LastRun;
+            if (last != null && !last.Ended.Task.Wait(LiveNamesSettings.WorkerStopTimeout))
+                Log.Warn($"[LiveNames] EndRecording: the worker did not end within {LiveNamesSettings.WorkerStopTimeout.TotalSeconds:F0}s");
 
             LiveNamesLog? log;
             lock (_lock)
@@ -214,6 +220,7 @@ namespace AgentEyes.LiveNames
                 rec.Sessions.Add(run.Session);
                 run.Session.OnAtSeconds = Math.Round(rec.Elapsed(), 1);
                 rec.Version++;
+                rec.LastRun = run;
                 _run = run;
             }
 
@@ -304,6 +311,9 @@ namespace AgentEyes.LiveNames
                     Fail(run, NotSignedIn, null);
                     return;
                 }
+                bool needKnown;
+                lock (_lock) needKnown = run.Rec.Known == null;
+                if (needKnown) run.KnownTask = LoadKnownAsync(run.Rec.Dir, ct);
                 stt = await _seams.LoadSpeechToText(s => SetState(run, s), ct);
                 SetState(run, LiveNamesState.Listening);
                 Log.Info("[LiveNames] Worker: listening");
@@ -355,10 +365,7 @@ namespace AgentEyes.LiveNames
             var clock = Stopwatch.StartNew();
             double lastCallEnd = 0;
             int cursor = run.FirstPieceIndex;
-            Task<IReadOnlyList<KnownName>>? knownTask = null;
-            bool needKnown;
-            lock (_lock) needKnown = run.Rec.Known == null;
-            if (needKnown) knownTask = LoadKnownAsync(run.Rec.Dir, ct);
+            bool knownAbsorbed = false;
 
             try
             {
@@ -377,10 +384,10 @@ namespace AgentEyes.LiveNames
                     if (card != null)
                         Log.Info($"[LiveNames] card shown at {card.ShownAtSeconds:F1}s ({card.Source}); {visible} visible");
 
-                    if (knownTask is { IsCompleted: true })
+                    if (!knownAbsorbed && run.KnownTask is { IsCompleted: true } knownTask)
                     {
                         AbsorbKnown(run, knownTask);
-                        knownTask = null;
+                        knownAbsorbed = true;
                     }
 
                     if (clock.Elapsed.TotalSeconds - lastCallEnd < _seams.NameFindIntervalSeconds) continue;
@@ -388,18 +395,27 @@ namespace AgentEyes.LiveNames
                     List<LivePiece> batch;
                     IReadOnlyList<KnownName> known;
                     List<string> shown, heardOnce;
+                    int end;
                     lock (_lock)
                     {
                         var rec = run.Rec;
+                        // A failed call leaves the cursor where it was, so its pieces go again with
+                        // the next call - capped to the newest MaxBatchPieces so a long outage cannot
+                        // grow one call without bound.
                         batch = rec.Pieces.Skip(cursor).Where(p => p.Text.Trim().Length > 0).ToList();
-                        cursor = rec.Pieces.Count;
+                        if (batch.Count > MaxBatchPieces) batch = batch.Skip(batch.Count - MaxBatchPieces).ToList();
+                        end = rec.Pieces.Count;
                         known = rec.Known ?? (IReadOnlyList<KnownName>)Array.Empty<KnownName>();
                         shown = rec.Rules.ShownNames.ToList();
                         heardOnce = rec.Rules.UnconfirmedNames.ToList();
                     }
-                    if (batch.Count == 0) continue;
+                    if (batch.Count == 0)
+                    {
+                        cursor = end;
+                        continue;
+                    }
 
-                    await FindNamesAsync(run, batch, known, shown, heardOnce, ct);
+                    if (await FindNamesAsync(run, batch, known, shown, heardOnce, ct)) cursor = end;
                     lastCallEnd = clock.Elapsed.TotalSeconds;
                 }
             }
@@ -411,9 +427,21 @@ namespace AgentEyes.LiveNames
             {
                 Fail(run, "name finding: " + ex.Message, ex);
             }
+            finally
+            {
+                // A look-up still running when the loop ends is observed, so its failure is logged
+                // rather than left as an unobserved task exception.
+                if (!knownAbsorbed && run.KnownTask is { } pending)
+                    _ = pending.ContinueWith(t => Log.Warn($"[LiveNames] earlier-meetings look-up ended after the run: {t.Exception!.GetBaseException().Message}"),
+                        CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+            }
         }
 
-        private async Task FindNamesAsync(Run run, List<LivePiece> batch, IReadOnlyList<KnownName> known,
+        /// <summary>The most pieces one name-finding call carries (about 10 minutes of speech).</summary>
+        private const int MaxBatchPieces = 120;
+
+        /// <summary>One name-finding call; false when it failed (its pieces are then sent again).</summary>
+        private async Task<bool> FindNamesAsync(Run run, List<LivePiece> batch, IReadOnlyList<KnownName> known,
             List<string> shown, List<string> heardOnce, CancellationToken ct)
         {
             Log.Info($"[LiveNames] FindNamesAsync: {batch.Count} piece(s), {known.Count} known, {shown.Count} shown");
@@ -426,8 +454,8 @@ namespace AgentEyes.LiveNames
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                // A failed call is reported and the next one is made on schedule: the live text keeps
-                // coming and the next batch carries it. Nothing is invented to fill the gap.
+                // A failed call is reported and the next one is made on schedule, carrying this batch
+                // again (the caller does not advance past it). Nothing is invented to fill the gap.
                 string line = "Name finding failed: " + OneLine(ex.Message);
                 Log.Error("[LiveNames] FindNamesAsync FAILED", ex);
                 lock (_lock)
@@ -436,7 +464,7 @@ namespace AgentEyes.LiveNames
                     run.Rec.AddError(line);
                     run.Rec.Version++;
                 }
-                return;
+                return false;
             }
 
             lock (_lock)
@@ -453,6 +481,7 @@ namespace AgentEyes.LiveNames
                 rec.Version++;
             }
             Log.Info($"[LiveNames] FindNamesAsync: {found.Count} candidate(s)");
+            return true;
         }
 
         private async Task<IReadOnlyList<KnownName>> LoadKnownAsync(string dir, CancellationToken ct)
@@ -569,6 +598,7 @@ namespace AgentEyes.LiveNames
             public List<LiveNamesLog.Session> Sessions { get; } = new();
             public List<LiveNamesLog.ErrorEntry> Errors { get; } = new();
             public IReadOnlyList<KnownName>? Known { get; set; }
+            public Run? LastRun { get; set; }
             public string State { get; set; } = LiveNamesState.Off;
             public string? FailError { get; set; }
             public string? FinderError { get; set; }
@@ -610,6 +640,7 @@ namespace AgentEyes.LiveNames
             public TaskCompletionSource Ended { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
             public Channel<QueuedPiece> Queue { get; }
             public string Reason { get; set; } = "";
+            public volatile Task<IReadOnlyList<KnownName>>? KnownTask;
 
             private readonly StreamTap _you = new();
             private readonly StreamTap _them = new();
