@@ -67,6 +67,18 @@ namespace AgentEyes.LiveNames
         /// <summary>Seconds between name-finding calls. <see cref="LiveNamesSettings.NameFindIntervalSeconds"/> in production.</summary>
         public double NameFindIntervalSeconds { get; init; } = LiveNamesSettings.NameFindIntervalSeconds;
 
+        /// <summary>The most pieces one name-finding call carries. <see cref="LiveNamesSettings.MaxBatchPieces"/> in production.</summary>
+        public int MaxBatchPieces { get; init; } = LiveNamesSettings.MaxBatchPieces;
+
+        /// <summary>How long a stopped run may spend transcribing the pieces it already holds. <see cref="LiveNamesSettings.StopDrainTimeout"/> in production.</summary>
+        public TimeSpan StopDrainTimeout { get; init; } = LiveNamesSettings.StopDrainTimeout;
+
+        /// <summary>The same, when the RECORDING stops (its stop waits on it). <see cref="LiveNamesSettings.RecordingStopDrainTimeout"/> in production.</summary>
+        public TimeSpan RecordingStopDrainTimeout { get; init; } = LiveNamesSettings.RecordingStopDrainTimeout;
+
+        /// <summary>How long the recording's stop waits for its runs to end. <see cref="LiveNamesSettings.WorkerStopTimeout"/> in production.</summary>
+        public TimeSpan StopWait { get; init; } = LiveNamesSettings.WorkerStopTimeout;
+
         public static LiveNamesSeams Production { get; } = new();
 
         private static async Task<string> ProductionChatAsync(string payload, CancellationToken ct)
@@ -87,8 +99,23 @@ namespace AgentEyes.LiveNames
     ///  - the capture callbacks (one thread per stream) convert to 16 kHz and cut pieces at pauses -
     ///    cheap, never blocking, and never able to throw into the capture;
     ///  - ONE worker transcribes pieces in order with Whisper base.en on CPU;
-    ///  - ONE finder loop shows queued cards on a steady tick and makes the name-finding chat call
-    ///    about every 30 s of new text - calls never overlap, a slow call delays the next.
+    ///  - ONE finder loop makes every chat call of the run, one at a time: FIRST the earlier-meetings
+    ///    (known names) look-up, and only once that has completed or failed, a name-finding call about
+    ///    every 30 s of new text. Calls never overlap, a slow call delays the next. Text sent while the
+    ///    known names were missing (the look-up failed) is sent again once a later run has them;
+    ///  - ONE card ticker shows queued cards on a steady tick, so a card due during a slow chat call
+    ///    is not held back by it.
+    ///
+    /// STOPPING (switch-off, stop, discard): audio stops being taken, the piece in progress on each
+    /// stream is flushed, a chat call in flight is cancelled, and the worker transcribes what it
+    /// already holds (bounded by <see cref="LiveNamesSettings.StopDrainTimeout"/>, or the shorter
+    /// <see cref="LiveNamesSettings.RecordingStopDrainTimeout"/> when the recording stops). live-names.json
+    /// is written only when every run of the recording has really ended within the stop's wait; a run
+    /// still going then means no file, and an error in the log, never a file written early.
+    ///
+    /// ONE FINDER AT A TIME per recording (<c>FinderGate</c>): a switch-off and straight back on cannot
+    /// put two runs' chat calls in flight together, and the next run classifies from where the last
+    /// one stopped (<c>FindCursor</c>), so text heard at the end of the previous run is not skipped.
     ///
     /// LOGGING: the per-buffer and per-tick paths (OnAudio, Snapshot, which the HUD calls five times a
     /// second, and the converter, cutter and card rules under them) deliberately log no entry/exit
@@ -132,10 +159,12 @@ namespace AgentEyes.LiveNames
         }
 
         /// <summary>
-        /// The recording is ending (stop or discard): stop the worker, wait for it (bounded), and write
-        /// live-names.json when the feature was on at any point. Returns the file written, or null.
-        /// Blocks for at most <see cref="LiveNamesSettings.WorkerStopTimeout"/>; never call it on the
-        /// UI thread.
+        /// The recording is ending (stop or discard): stop the run, wait (bounded) for every run of
+        /// this recording to end, and write live-names.json when the feature was on at any point.
+        /// Returns the file written, or null when none was: never switched on, or a run still had not
+        /// ended when the wait ran out (logged as an error - a file then would miss that run's end and
+        /// its last pieces, and a later one would land in a folder already handed back).
+        /// Blocks for at most <see cref="LiveNamesSeams.StopWait"/>; never call it on the UI thread.
         /// </summary>
         public string? EndRecording()
         {
@@ -156,30 +185,48 @@ namespace AgentEyes.LiveNames
             if (rec == null) return null;
             Log.Info($"[LiveNames] EndRecording: dir={rec.Dir} running={run != null} everOn={rec.EverOn}");
 
-            run?.Cts.Cancel();
-            // The LAST run, not only a running one: a run switched off (or failed) a moment before
-            // the stop may still be ending, and its session must be closed before the log is written.
-            Run? last;
-            lock (_lock) last = rec.LastRun;
-            if (last != null && !last.Ended.Task.Wait(LiveNamesSettings.WorkerStopTimeout))
-                Log.Warn($"[LiveNames] EndRecording: the worker did not end within {LiveNamesSettings.WorkerStopTimeout.TotalSeconds:F0}s");
+            run?.BeginStop(_seams.RecordingStopDrainTimeout);
 
-            LiveNamesLog? log;
+            // EVERY run of the recording, not only the running one: a run switched off (or failed) a
+            // moment before the stop may still be draining, and its session must be closed and its
+            // last pieces in before the log is written.
+            Task[] pending;
+            lock (_lock) pending = rec.Runs.Select(r => (Task)r.Ended.Task).Where(t => !t.IsCompleted).ToArray();
+            bool ended = pending.Length == 0 || Task.WaitAll(pending, _seams.StopWait);
+
             lock (_lock)
             {
-                log = rec.EverOn ? rec.ToLog() : null;
                 if (ReferenceEquals(_rec, rec)) _rec = null;
             }
 
-            // Written OUTSIDE the lock: the HUD reads Snapshot() on its UI thread under that lock.
-            string? written = null;
-            if (log != null)
+            if (!rec.EverOn)
             {
-                written = Path.Combine(rec.Dir, LiveNamesSettings.LogFileName);
-                LiveNamesLog.Write(written, log);
+                Log.Info("[LiveNames] EndRecording: done, log not written - never switched on");
+                return null;
             }
-            Log.Info($"[LiveNames] EndRecording: done, log={written ?? "(not written - never switched on)"}");
+            if (!ended)
+            {
+                // Not written: a file now would miss that run's end and its last pieces, and a file
+                // written later would land in a folder the recorder has already handed to the
+                // post-recording passes (or deleted, on a discard). Said loudly instead.
+                Log.Error($"[LiveNames] EndRecording: {pending.Count(t => !t.IsCompleted)} run(s) still had not ended after {_seams.StopWait.TotalSeconds:F0}s - live-names.json NOT written for {rec.Dir}");
+                return null;
+            }
+
+            string written = WriteLog(rec);
+            Log.Info($"[LiveNames] EndRecording: done, log={written}");
             return written;
+        }
+
+        /// <summary>Snapshot the recording's trial log and write it. The snapshot is taken under the
+        /// lock; the write is OUTSIDE it, because the HUD reads Snapshot() on its UI thread under it.</summary>
+        private string WriteLog(RecordingState rec)
+        {
+            LiveNamesLog log;
+            lock (_lock) log = rec.ToLog();
+            string path = Path.Combine(rec.Dir, LiveNamesSettings.LogFileName);
+            LiveNamesLog.Write(path, log);
+            return path;
         }
 
         // ---- the switch -----------------------------------------------------------------------
@@ -212,7 +259,7 @@ namespace AgentEyes.LiveNames
                 }
 
                 rec.EverOn = true;
-                run = new Run(rec, rec.Pieces.Count);
+                run = new Run(rec);
                 rec.State = LiveNamesState.Starting;
                 rec.FailError = null;
                 rec.FinderError = null;
@@ -220,18 +267,17 @@ namespace AgentEyes.LiveNames
                 rec.Sessions.Add(run.Session);
                 run.Session.OnAtSeconds = Math.Round(rec.Elapsed(), 1);
                 rec.Version++;
-                rec.LastRun = run;
+                rec.Runs.Add(run);
                 _run = run;
             }
 
             Log.Info($"[LiveNames] TurnOn: starting (session {run.Session.Index}) at {run.Session.OnAtSeconds:F1}s");
-            var worker = Task.Run(() => WorkerAsync(run));
-            var finder = Task.Run(() => FinderLoopAsync(run));
-            Task.WhenAll(worker, finder).ContinueWith(_ => OnRunEnded(run), TaskScheduler.Default);
+            Task.Run(() => RunAsync(run)).ContinueWith(_ => OnRunEnded(run), CancellationToken.None,
+                TaskContinuationOptions.None, TaskScheduler.Default);
             return Snapshot();
         }
 
-        /// <summary>Switch live names off. Returns at once; the worker ends in the background.</summary>
+        /// <summary>Switch live names off. Returns at once; the run drains and ends in the background.</summary>
         public LiveNamesStatus TurnOff()
         {
             Run? run;
@@ -250,7 +296,7 @@ namespace AgentEyes.LiveNames
                 rec.Version++;
             }
             Log.Info("[LiveNames] TurnOff: stopping");
-            run.Cts.Cancel();
+            run.BeginStop(_seams.StopDrainTimeout);
             return Snapshot();
         }
 
@@ -285,7 +331,7 @@ namespace AgentEyes.LiveNames
         public void OnAudio(LiveStream stream, PcmShape shape, byte[] buffer, int count)
         {
             var run = _run;
-            if (run == null || run.Cts.IsCancellationRequested) return;
+            if (run == null || run.Stop.IsCancellationRequested) return;
             try
             {
                 run.Push(stream, shape, buffer, count);
@@ -296,32 +342,56 @@ namespace AgentEyes.LiveNames
             }
         }
 
+        // ---- the run --------------------------------------------------------------------------
+
+        /// <summary>One run, from the switch-on to its end. Every part catches its own failures.</summary>
+        private async Task RunAsync(Run run)
+        {
+            // Checked here, not in TurnOn: reading the stored credential is disk + DPAPI work, and
+            // TurnOn runs on the HUD's UI thread. Checked BEFORE any part starts, so no chat call is
+            // ever made without an account.
+            bool signedIn;
+            try
+            {
+                signedIn = _seams.SignedIn();
+            }
+            catch (Exception ex)
+            {
+                Fail(run, "sign-in check: " + ex.Message, ex);
+                return;
+            }
+            if (!signedIn)
+            {
+                Fail(run, NotSignedIn, null);
+                return;
+            }
+            await Task.WhenAll(
+                Task.Run(() => WorkerAsync(run)),
+                Task.Run(() => FinderLoopAsync(run)),
+                Task.Run(() => CardTickLoopAsync(run)));
+        }
+
         // ---- the worker -----------------------------------------------------------------------
 
         private async Task WorkerAsync(Run run)
         {
-            var ct = run.Cts.Token;
+            var stop = run.Stop.Token;
+            var abort = run.Abort.Token;
             ILiveSpeechToText? stt = null;
             try
             {
-                // Checked here, not in TurnOn: reading the stored credential is disk + DPAPI work,
-                // and TurnOn runs on the HUD's UI thread.
-                if (!_seams.SignedIn())
-                {
-                    Fail(run, NotSignedIn, null);
-                    return;
-                }
-                bool needKnown;
-                lock (_lock) needKnown = run.Rec.Known == null;
-                if (needKnown) run.KnownTask = LoadKnownAsync(run.Rec.Dir, ct);
-                stt = await _seams.LoadSpeechToText(s => SetState(run, s), ct);
+                // A model still loading when the run is stopped is not worth finishing.
+                stt = await _seams.LoadSpeechToText(s => SetState(run, s), stop);
                 SetState(run, LiveNamesState.Listening);
                 Log.Info("[LiveNames] Worker: listening");
 
-                await foreach (var q in run.Queue.Reader.ReadAllAsync(ct))
+                // The queue is completed at the stop (after the in-progress pieces are flushed into
+                // it), so this loop ends by itself once the run's last piece is transcribed. Only the
+                // drain deadline or a failure cuts it short.
+                await foreach (var q in run.Queue.Reader.ReadAllAsync(abort))
                 {
-                    string text = await stt.TranscribeAsync(q.Piece.Samples, ct);
-                    ct.ThrowIfCancellationRequested();
+                    string text = await stt.TranscribeAsync(q.Piece.Samples, abort);
+                    abort.ThrowIfCancellationRequested();
                     double lag = Math.Round(Stopwatch.GetElapsedTime(q.CutTimestamp).TotalSeconds, 2);
                     int id;
                     lock (_lock)
@@ -344,10 +414,16 @@ namespace AgentEyes.LiveNames
                     Log.Info($"[LiveNames] piece {id} {(q.Stream == LiveStream.You ? "you" : "them")} "
                              + $"{q.RecordingStart:F1}s+{q.Piece.DurationSeconds:F1}s lag={lag:F2}s chars={text.Length}");
                 }
+                Log.Info("[LiveNames] Worker: every queued piece transcribed");
             }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            catch (OperationCanceledException) when (stop.IsCancellationRequested || abort.IsCancellationRequested)
             {
-                // Switched off, or the recording stopped. OnRunEnded logs the stop.
+                // Switched off or stopped before the model loaded, or the drain deadline (or a
+                // failure) cut the run short. OnRunEnded logs the stop.
+                if (stt == null)
+                    Log.Warn($"[LiveNames] Worker: stopped while the model was loading - {run.Queue.Reader.Count} queued piece(s) not transcribed");
+                else if (abort.IsCancellationRequested && run.Reason != "failed")
+                    Log.Warn($"[LiveNames] Worker: stopped before every queued piece was transcribed ({run.Queue.Reader.Count} left)");
             }
             catch (Exception ex)
             {
@@ -359,69 +435,58 @@ namespace AgentEyes.LiveNames
             }
         }
 
+        // ---- the finder: every chat call of the run, one at a time -----------------------------
+
         private async Task FinderLoopAsync(Run run)
         {
-            var ct = run.Cts.Token;
+            var ct = run.Stop.Token;
             var clock = Stopwatch.StartNew();
             double lastCallEnd = 0;
-            int cursor = run.FirstPieceIndex;
-            bool knownAbsorbed = false;
+            bool backlog = false;
+            bool gated = false;
 
             try
             {
+                // One finder per recording at a time: a previous run's call is cancelled at its stop,
+                // so this wait is short, and it is what keeps two runs' calls from overlapping.
+                await run.Rec.FinderGate.WaitAsync(ct);
+                gated = true;
+
+                // No name-finding call before the known-names call has completed or failed: a name
+                // classified without that list cannot be matched to an earlier meeting.
+                await EnsureKnownNamesAsync(run, ct);
+
                 while (true)
                 {
                     await Task.Delay(_seams.Tick, ct);
+                    if (!backlog && clock.Elapsed.TotalSeconds - lastCallEnd < _seams.NameFindIntervalSeconds) continue;
 
-                    NameCard? card;
-                    int visible;
+                    FindBatch batch;
                     lock (_lock)
                     {
-                        card = run.Rec.Rules.Tick();
-                        visible = run.Rec.Rules.Visible.Count;
-                        if (card != null) run.Rec.Version++;
+                        batch = TakeBatchLocked(run.Rec);
+                        if (batch.Pieces.Count == 0) run.Rec.FindCursor = batch.NewCursor;
                     }
-                    if (card != null)
-                        Log.Info($"[LiveNames] card shown at {card.ShownAtSeconds:F1}s ({card.Source}); {visible} visible");
-
-                    if (!knownAbsorbed && run.KnownTask is { IsCompleted: true } knownTask)
+                    if (batch.Pieces.Count == 0)
                     {
-                        AbsorbKnown(run, knownTask);
-                        knownAbsorbed = true;
-                    }
-
-                    if (clock.Elapsed.TotalSeconds - lastCallEnd < _seams.NameFindIntervalSeconds) continue;
-
-                    List<LivePiece> batch;
-                    IReadOnlyList<KnownName> known;
-                    List<string> shown, heardOnce;
-                    int end;
-                    lock (_lock)
-                    {
-                        var rec = run.Rec;
-                        // A failed call leaves the cursor where it was, so its pieces go again with
-                        // the next call - capped to the newest MaxBatchPieces so a long outage cannot
-                        // grow one call without bound.
-                        batch = rec.Pieces.Skip(cursor).Where(p => p.Text.Trim().Length > 0).ToList();
-                        if (batch.Count > MaxBatchPieces) batch = batch.Skip(batch.Count - MaxBatchPieces).ToList();
-                        end = rec.Pieces.Count;
-                        known = rec.Known ?? (IReadOnlyList<KnownName>)Array.Empty<KnownName>();
-                        shown = rec.Rules.ShownNames.ToList();
-                        heardOnce = rec.Rules.UnconfirmedNames.ToList();
-                    }
-                    if (batch.Count == 0)
-                    {
-                        cursor = end;
+                        backlog = false;
                         continue;
                     }
 
-                    if (await FindNamesAsync(run, batch, known, shown, heardOnce, ct)) cursor = end;
+                    bool ok = await FindNamesAsync(run, batch.Pieces, batch.Known, batch.Shown, batch.HeardOnce, ct);
+                    if (ok)
+                    {
+                        lock (_lock) CommitBatchLocked(run.Rec, batch);
+                    }
+                    // A failed call leaves everything where it was, so its pieces go again with the
+                    // next call on schedule. A successful call with more waiting goes straight on.
+                    backlog = ok && batch.More;
                     lastCallEnd = clock.Elapsed.TotalSeconds;
                 }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
-                // Switched off, or the recording stopped.
+                // Switched off, or the recording stopped: the call in flight is cancelled.
             }
             catch (Exception ex)
             {
@@ -429,16 +494,74 @@ namespace AgentEyes.LiveNames
             }
             finally
             {
-                // A look-up still running when the loop ends is observed, so its failure is logged
-                // rather than left as an unobserved task exception.
-                if (!knownAbsorbed && run.KnownTask is { } pending)
-                    _ = pending.ContinueWith(t => Log.Warn($"[LiveNames] earlier-meetings look-up ended after the run: {t.Exception!.GetBaseException().Message}"),
-                        CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+                if (gated) run.Rec.FinderGate.Release();
             }
         }
 
-        /// <summary>The most pieces one name-finding call carries (about 10 minutes of speech).</summary>
-        private const int MaxBatchPieces = 120;
+        /// <summary>The pieces one name-finding call carries, and what to move on success.</summary>
+        private sealed class FindBatch
+        {
+            public List<LivePiece> Pieces { get; } = new();
+            public IReadOnlyList<KnownName> Known { get; init; } = Array.Empty<KnownName>();
+            public bool KnownMissing { get; init; }
+            public List<string> Shown { get; init; } = new();
+            public List<string> HeardOnce { get; init; } = new();
+            public int Resent { get; set; }
+            public List<LivePiece> New { get; } = new();
+            public int NewCursor { get; set; }
+            public bool More { get; set; }
+        }
+
+        /// <summary>
+        /// The next name-finding batch, OLDEST FIRST, capped at <see cref="LiveNamesSeams.MaxBatchPieces"/>:
+        /// first the pieces sent earlier without the known names (only once the recording has them),
+        /// then the pieces not yet classified, from the recording's <c>FindCursor</c>. A longer backlog is left for the
+        /// next call (<see cref="FindBatch.More"/>), never skipped.
+        /// </summary>
+        private FindBatch TakeBatchLocked(RecordingState rec)
+        {
+            int max = _seams.MaxBatchPieces;
+            var batch = new FindBatch
+            {
+                Known = rec.Known ?? (IReadOnlyList<KnownName>)Array.Empty<KnownName>(),
+                KnownMissing = rec.Known == null,
+                Shown = rec.Rules.ShownNames.ToList(),
+                HeardOnce = rec.Rules.UnconfirmedNames.ToList(),
+            };
+            if (rec.Known != null)
+            {
+                foreach (var p in rec.SentWithoutKnown)
+                {
+                    if (batch.Pieces.Count >= max) { batch.More = true; break; }
+                    batch.Pieces.Add(p);
+                    batch.Resent++;
+                }
+            }
+
+            int i = rec.FindCursor;
+            for (; i < rec.Pieces.Count; i++)
+            {
+                var p = rec.Pieces[i];
+                if (p.Text.Trim().Length == 0) continue;
+                if (batch.Pieces.Count >= max) { batch.More = true; break; }
+                batch.Pieces.Add(p);
+                batch.New.Add(p);
+            }
+            batch.NewCursor = i;
+            return batch;
+        }
+
+        /// <summary>A batch was classified: move past it, and remember what went without the known names.</summary>
+        private static void CommitBatchLocked(RecordingState rec, FindBatch batch)
+        {
+            if (batch.Resent > 0)
+            {
+                rec.SentWithoutKnown.RemoveRange(0, batch.Resent);
+                Log.Info($"[LiveNames] {batch.Resent} piece(s) sent again now that the known names exist");
+            }
+            if (batch.KnownMissing) rec.SentWithoutKnown.AddRange(batch.New);
+            rec.FindCursor = batch.NewCursor;
+        }
 
         /// <summary>One name-finding call; false when it failed (its pieces are then sent again).</summary>
         private async Task<bool> FindNamesAsync(Run run, List<LivePiece> batch, IReadOnlyList<KnownName> known,
@@ -484,38 +607,87 @@ namespace AgentEyes.LiveNames
             return true;
         }
 
-        private async Task<IReadOnlyList<KnownName>> LoadKnownAsync(string dir, CancellationToken ct)
+        /// <summary>
+        /// The earlier-meetings look-up, made ONCE per recording (a later run makes it again only if it
+        /// has not succeeded yet). Returns when it has completed or failed; a failure is one line in
+        /// the panel, and the run goes on finding names without the list.
+        /// </summary>
+        private async Task EnsureKnownNamesAsync(Run run, CancellationToken ct)
         {
-            Log.Info($"[LiveNames] LoadKnownAsync: current={dir}");
-            var earlier = await Task.Run(() => _seams.EarlierTranscripts(dir, _seams.UtcNow()), ct);
-            if (earlier.Count == 0)
-            {
-                Log.Info("[LiveNames] LoadKnownAsync: no earlier transcripts in the window - no known names");
-                return Array.Empty<KnownName>();
-            }
-            string body = await _seams.Chat(KnownNamesSource.BuildRequestBody(earlier, DevThrottleClient.ChatModel), ct);
-            var names = KnownNamesSource.ParseResponse(body, earlier);
-            Log.Info($"[LiveNames] LoadKnownAsync: {names.Count} known name(s) from {earlier.Count} earlier recording(s)");
-            return names;
-        }
-
-        private void AbsorbKnown(Run run, Task<IReadOnlyList<KnownName>> task)
-        {
+            var rec = run.Rec;
             lock (_lock)
             {
-                if (task.IsCompletedSuccessfully)
+                if (rec.Known != null)
                 {
-                    run.Rec.Known = task.Result;
+                    Log.Info($"[LiveNames] EnsureKnownNamesAsync: already have {rec.Known.Count} known name(s)");
+                    return;
                 }
-                else if (!task.IsCanceled)
+            }
+            Log.Info($"[LiveNames] EnsureKnownNamesAsync: current={rec.Dir}");
+            try
+            {
+                var earlier = await Task.Run(() => _seams.EarlierTranscripts(rec.Dir, _seams.UtcNow()), ct);
+                IReadOnlyList<KnownName> names = Array.Empty<KnownName>();
+                if (earlier.Count == 0)
                 {
-                    var ex = task.Exception!.GetBaseException();
-                    string line = "Earlier meetings not used: " + OneLine(ex.Message);
-                    Log.Error("[LiveNames] LoadKnownAsync FAILED", ex);
-                    run.Rec.KnownError = line;
-                    run.Rec.AddError(line);
+                    Log.Info("[LiveNames] EnsureKnownNamesAsync: no earlier transcripts in the window - no known names");
                 }
-                run.Rec.Version++;
+                else
+                {
+                    string body = await _seams.Chat(KnownNamesSource.BuildRequestBody(earlier, DevThrottleClient.ChatModel), ct);
+                    names = KnownNamesSource.ParseResponse(body, earlier);
+                    Log.Info($"[LiveNames] EnsureKnownNamesAsync: {names.Count} known name(s) from {earlier.Count} earlier recording(s)");
+                }
+                lock (_lock)
+                {
+                    rec.Known = names;
+                    rec.KnownError = null;
+                    rec.Version++;
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                string line = "Earlier meetings not used: " + OneLine(ex.Message);
+                Log.Error("[LiveNames] EnsureKnownNamesAsync FAILED", ex);
+                lock (_lock)
+                {
+                    rec.KnownError = line;
+                    rec.AddError(line);
+                    rec.Version++;
+                }
+            }
+        }
+
+        // ---- the card ticker ------------------------------------------------------------------
+
+        /// <summary>Shows queued cards on a steady tick, independent of any chat call in flight.</summary>
+        private async Task CardTickLoopAsync(Run run)
+        {
+            var ct = run.Stop.Token;
+            try
+            {
+                while (true)
+                {
+                    await Task.Delay(_seams.Tick, ct);
+                    NameCard? card;
+                    int visible;
+                    lock (_lock)
+                    {
+                        card = run.Rec.Rules.Tick();
+                        visible = run.Rec.Rules.Visible.Count;
+                        if (card != null) run.Rec.Version++;
+                    }
+                    if (card != null)
+                        Log.Info($"[LiveNames] card shown at {card.ShownAtSeconds:F1}s ({card.Source}); {visible} visible");
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                // Switched off, or the recording stopped.
+            }
+            catch (Exception ex)
+            {
+                Fail(run, "cards: " + ex.Message, ex);
             }
         }
 
@@ -550,10 +722,17 @@ namespace AgentEyes.LiveNames
                     run.Rec.AddError(line);
                     run.Rec.Version++;
                 }
+                else
+                {
+                    // Already switched off or stopped, and failing while it drains: recorded in the
+                    // trial log, not shown as the panel's state.
+                    run.Rec.AddError(line);
+                }
             }
-            if (current && ex != null) Log.Error($"[LiveNames] FAILED: {line}", ex);
-            else if (current) Log.Warn($"[LiveNames] FAILED: {line}");
-            run.Cts.Cancel();
+            if (ex != null) Log.Error($"[LiveNames] FAILED{(current ? "" : " (while stopping)")}: {line}", ex);
+            else Log.Warn($"[LiveNames] FAILED{(current ? "" : " (while stopping)")}: {line}");
+            run.BeginStop(_seams.StopDrainTimeout);
+            run.Abort.Cancel();
         }
 
         private void OnRunEnded(Run run)
@@ -569,6 +748,11 @@ namespace AgentEyes.LiveNames
                 rec.Version++;
             }
             Log.Info($"[LiveNames] stopped ({run.Reason}): session {run.Session.Index}, dropped pieces={run.Dropped}");
+            // Every part has ended and the run is no longer current (a stop or a failure cleared it
+            // before anything could end), so nothing cancels these again; disposing also drops the
+            // drain timer.
+            run.Stop.Dispose();
+            run.Abort.Dispose();
             run.Ended.TrySetResult();
         }
 
@@ -598,7 +782,19 @@ namespace AgentEyes.LiveNames
             public List<LiveNamesLog.Session> Sessions { get; } = new();
             public List<LiveNamesLog.ErrorEntry> Errors { get; } = new();
             public IReadOnlyList<KnownName>? Known { get; set; }
-            public Run? LastRun { get; set; }
+
+            /// <summary>Pieces classified while the known names were missing (the look-up failed),
+            /// oldest first: sent again once the recording has the list.</summary>
+            public List<LivePiece> SentWithoutKnown { get; } = new();
+
+            /// <summary>The first piece not yet classified for names, across runs.</summary>
+            public int FindCursor { get; set; }
+
+            /// <summary>Held by the one finder making chat calls for this recording.</summary>
+            public SemaphoreSlim FinderGate { get; } = new(1, 1);
+
+            /// <summary>Every run of this recording, in order; the stop waits for all of them.</summary>
+            public List<Run> Runs { get; } = new();
             public string State { get; set; } = LiveNamesState.Off;
             public string? FailError { get; set; }
             public string? FinderError { get; set; }
@@ -616,10 +812,9 @@ namespace AgentEyes.LiveNames
 
         private sealed class Run
         {
-            public Run(RecordingState rec, int firstPieceIndex)
+            public Run(RecordingState rec)
             {
                 Rec = rec;
-                FirstPieceIndex = firstPieceIndex;
                 Session = new LiveNamesLog.Session { Index = rec.Sessions.Count + 1 };
                 Queue = Channel.CreateBounded<QueuedPiece>(
                     new BoundedChannelOptions(LiveNamesSettings.MaxQueuedPieces)
@@ -631,45 +826,108 @@ namespace AgentEyes.LiveNames
             }
 
             private int _dropped;
+            private int _stopping;
             public int Dropped => Volatile.Read(ref _dropped);
 
             public RecordingState Rec { get; }
-            public int FirstPieceIndex { get; }
             public LiveNamesLog.Session Session { get; }
-            public CancellationTokenSource Cts { get; } = new();
+
+            /// <summary>The run is stopping: take no more audio, cancel the chat call in flight, stop
+            /// the card ticker. The worker still transcribes what it holds.</summary>
+            public CancellationTokenSource Stop { get; } = new();
+
+            /// <summary>The run is cut short: a failure, or the drain deadline after a stop.</summary>
+            public CancellationTokenSource Abort { get; } = new();
+
             public TaskCompletionSource Ended { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
             public Channel<QueuedPiece> Queue { get; }
             public string Reason { get; set; } = "";
-            public volatile Task<IReadOnlyList<KnownName>>? KnownTask;
 
-            private readonly StreamTap _you = new();
-            private readonly StreamTap _them = new();
+            private readonly StreamTap _you = new(LiveStream.You);
+            private readonly StreamTap _them = new(LiveStream.Them);
 
-            /// <summary>Capture thread. Each stream has its own tap and is only ever fed by its own
-            /// capture thread, so a tap needs no lock.</summary>
+            /// <summary>
+            /// Capture thread. Each stream has its own tap and is only ever fed by its own capture
+            /// thread; the tap's lock is uncontended except for the one moment the stop flushes it.
+            /// </summary>
             public void Push(LiveStream stream, PcmShape shape, byte[] buffer, int count)
             {
                 var tap = stream == LiveStream.You ? _you : _them;
-                if (tap.Converter == null)
+                lock (tap)
                 {
-                    tap.Converter = new PcmTo16kMono(shape);
-                    tap.StartRecordingSeconds = Rec.Elapsed();
-                    Log.Info($"[LiveNames] tap {stream}: first buffer, {shape}, at {tap.StartRecordingSeconds:F1}s");
-                }
-                float[] samples = tap.Converter.Convert(buffer, count);
-                foreach (var piece in tap.Cutter.Push(samples))
-                {
-                    Queue.Writer.TryWrite(new QueuedPiece(stream, piece,
-                        tap.StartRecordingSeconds + piece.StartSeconds, Stopwatch.GetTimestamp()));
+                    if (tap.Closed) return;
+                    if (tap.Converter == null)
+                    {
+                        tap.Converter = new PcmTo16kMono(shape);
+                        tap.StartRecordingSeconds = Rec.Elapsed();
+                        Log.Info($"[LiveNames] tap {stream}: first buffer, {shape}, at {tap.StartRecordingSeconds:F1}s");
+                    }
+                    float[] samples = tap.Converter.Convert(buffer, count);
+                    foreach (var piece in tap.Cutter.Push(samples)) Enqueue(tap, piece);
                 }
             }
+
+            /// <summary>
+            /// Begin the stop, once: close both taps (flushing the piece each had in progress into the
+            /// queue), complete the queue so the worker ends when it has transcribed it, cancel the
+            /// chat call and the ticker, and arm the drain deadline.
+            /// </summary>
+            public void BeginStop(TimeSpan drainTimeout)
+            {
+                if (Interlocked.Exchange(ref _stopping, 1) == 1) return;
+                Stop.Cancel();
+                try
+                {
+                    foreach (var tap in new[] { _you, _them }) CloseTap(tap);
+                }
+                finally
+                {
+                    // Always: the worker ends only once the queue is complete, and the deadline is
+                    // what bounds it.
+                    Queue.Writer.TryComplete();
+                    Abort.CancelAfter(drainTimeout);
+                }
+            }
+
+            /// <summary>
+            /// Close one tap and flush its piece in progress. BeginStop runs on the failure path of the
+            /// capture callback too, where the cutter that just threw may be broken: a flush failure is
+            /// therefore caught HERE, logged, and costs only that piece - it must never escape into
+            /// the capture thread or keep the other tap from closing.
+            /// </summary>
+            private void CloseTap(StreamTap tap)
+            {
+                lock (tap)
+                {
+                    tap.Closed = true;
+                    if (tap.Converter == null) return;
+                    try
+                    {
+                        var piece = tap.Cutter.Flush();
+                        if (piece == null) return;
+                        Log.Info($"[LiveNames] tap {tap.Stream}: flushed the piece in progress ({piece.DurationSeconds:F1}s)");
+                        Enqueue(tap, piece);
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Error($"[LiveNames] tap {tap.Stream}: flushing the piece in progress FAILED - that piece is lost", ex);
+                    }
+                }
+            }
+
+            private void Enqueue(StreamTap tap, VadPiece piece) =>
+                Queue.Writer.TryWrite(new QueuedPiece(tap.Stream, piece,
+                    tap.StartRecordingSeconds + piece.StartSeconds, Stopwatch.GetTimestamp()));
         }
 
         private sealed class StreamTap
         {
+            public StreamTap(LiveStream stream) { Stream = stream; }
+            public LiveStream Stream { get; }
             public PcmTo16kMono? Converter { get; set; }
             public VadPieceCutter Cutter { get; } = new();
             public double StartRecordingSeconds { get; set; }
+            public bool Closed { get; set; }
         }
 
         private sealed record QueuedPiece(LiveStream Stream, VadPiece Piece, double RecordingStart, long CutTimestamp);

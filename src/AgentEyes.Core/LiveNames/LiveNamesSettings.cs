@@ -67,9 +67,31 @@ namespace AgentEyes.LiveNames
         /// <summary>Per-attempt budget of a name-finding chat call. A late answer is still useful.</summary>
         public static readonly TimeSpan ChatTimeout = TimeSpan.FromSeconds(60);
 
+        /// <summary>The most pieces one name-finding call carries (about 10 minutes of speech). A
+        /// longer backlog is sent oldest first over several calls, never skipped.</summary>
+        public const int MaxBatchPieces = 120;
+
         /// <summary>
-        /// How long a stop waits for the worker to finish the piece it is on. base.en takes about
-        /// 1.4 s for a full 10 s piece on the research machine, so this is generous.
+        /// After a switch-off or a stop, how long the run may spend transcribing the pieces it already
+        /// holds (including the one in progress, flushed at the stop) before it is cut short. base.en
+        /// takes about 1.4 s for a full 10 s piece on the research machine. A name-finding call in
+        /// flight is cancelled at the stop, so it never holds the run open.
+        /// </summary>
+        public static readonly TimeSpan StopDrainTimeout = TimeSpan.FromSeconds(10);
+
+        /// <summary>
+        /// The same drain when the RECORDING stops or is discarded. Shorter, because the recorder's
+        /// stop waits on it before it returns to idle: enough for the flushed piece in progress
+        /// (at most 10 s of speech, about 1.4 s to transcribe) on a worker that is keeping up. A
+        /// backlog beyond that is cut short, counted in the app log, and not transcribed.
+        /// </summary>
+        public static readonly TimeSpan RecordingStopDrainTimeout = TimeSpan.FromSeconds(3);
+
+        /// <summary>
+        /// How long the recording's stop waits for its live-names runs to end. Longer than both
+        /// drains, so a run that drains normally (including one switched off just before the stop) has
+        /// ended before live-names.json is written. A run somehow still going at this point means NO
+        /// file and an error in the log - never a file written before its run ended.
         /// </summary>
         public static readonly TimeSpan WorkerStopTimeout = TimeSpan.FromSeconds(15);
 

@@ -39,8 +39,12 @@ namespace AgentEyes.Tests
             private readonly Queue<string> _lines;
             public ScriptedSpeech(params string[] lines) { _lines = new Queue<string>(lines); }
             public int Disposed;
-            public Task<string> TranscribeAsync(float[] samples, CancellationToken ct) =>
-                Task.FromResult(_lines.Count > 0 ? _lines.Dequeue() : "");
+            public int Calls;
+            public Task<string> TranscribeAsync(float[] samples, CancellationToken ct)
+            {
+                Interlocked.Increment(ref Calls);
+                return Task.FromResult(_lines.Count > 0 ? _lines.Dequeue() : "");
+            }
             public void Dispose() => Interlocked.Increment(ref Disposed);
         }
 
@@ -98,6 +102,34 @@ namespace AgentEyes.Tests
                 }
                 c.OnAudio(LiveStream.You, shape, buf, buf.Length);
             }
+        }
+
+        /// <summary>One second of 220 Hz with NO pause after it: the piece is still in progress.</summary>
+        private static void SpeakWithoutPausing(LiveNamesController c)
+        {
+            var shape = new PcmShape(48000, 1, 16, IsFloat: false);
+            for (int b = 0; b < 20; b++)   // 20 x 50 ms = 1.0 s
+            {
+                var buf = new byte[4800];
+                for (int i = 0; i < 2400; i++)
+                {
+                    int n = b * 2400 + i;
+                    short s = (short)(16000 * Math.Sin(2 * Math.PI * 220 * n / 48000.0));
+                    buf[2 * i] = (byte)(s & 0xFF);
+                    buf[2 * i + 1] = (byte)((s >> 8) & 0xFF);
+                }
+                c.OnAudio(LiveStream.You, shape, buf, buf.Length);
+            }
+        }
+
+        private static bool IsKnownNamesCall(string payload) => payload.Contains("earlier meeting transcripts");
+
+        /// <summary>The piece ids a name-finding payload carries.</summary>
+        private static List<int> PieceIds(string payload)
+        {
+            using var doc = JsonDocument.Parse(payload);
+            string user = doc.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!;
+            return Regex.Matches(user, @"^\[(\d+)\] ", RegexOptions.Multiline).Select(m => int.Parse(m.Groups[1].Value)).ToList();
         }
 
         private static void WaitFor(Func<bool> condition, string what)
@@ -273,8 +305,9 @@ namespace AgentEyes.Tests
             c.TurnOn();
             WaitFor(() => c.Snapshot().State == LiveNamesState.Listening, "listening");
             SpeakOnePiece(c);
-            WaitFor(() => Volatile.Read(ref calls) >= 1, "the failing call");
-            Assert.StartsWith("Name finding failed", c.Snapshot().Error);
+            // The fake counts the call on entry, before the controller has recorded its failure, so
+            // wait for the recorded error itself rather than the count.
+            WaitFor(() => c.Snapshot().Error?.StartsWith("Name finding failed") == true, "the failing call's error");
             SpeakOnePiece(c);
 
             WaitFor(() => c.Snapshot().Cards.Count == 1, "Acme confirmed from both pieces");
@@ -304,6 +337,382 @@ namespace AgentEyes.Tests
             var session = log.RootElement.GetProperty("sessions")[0];
             Assert.Equal("turned off", session.GetProperty("endReason").GetString());
             Assert.NotEqual(JsonValueKind.Null, session.GetProperty("offAtSeconds").ValueKind);
+        }
+
+        // ---- Review Gate round 1 on PR #271 -------------------------------------------------------
+
+        /// <summary>
+        /// Blocking defect 1: the known-names call answers long AFTER the first name-finding call
+        /// would have run. No name-finding call may start before it has answered, no two chat calls
+        /// may be in flight together, and a known name said ONCE must still become a card.
+        /// </summary>
+        [Fact]
+        public void FindNames_KnownNamesAnswerAfterTheFirstFindIsDue_WaitsAndAKnownNameSaidOnceBecomesACard()
+        {
+            var knownGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            int inFlight = 0, maxInFlight = 0, finds = 0;
+            int knownAnswered = 0, findsBeforeKnown = 0;
+            var speech = new ScriptedSpeech("Contoso called");
+            var c = new LiveNamesController(new LiveNamesSeams
+            {
+                LoadSpeechToText = (s, ct) => Task.FromResult<ILiveSpeechToText>(speech),
+                Chat = async (payload, ct) =>
+                {
+                    int now = Interlocked.Increment(ref inFlight);
+                    InterlockedMax(ref maxInFlight, now);
+                    try
+                    {
+                        if (IsKnownNamesCall(payload))
+                        {
+                            await knownGate.Task.WaitAsync(ct);
+                            string answer = await Chat(payload, ct);
+                            Volatile.Write(ref knownAnswered, 1);
+                            return answer;
+                        }
+                        if (Volatile.Read(ref knownAnswered) == 0) Interlocked.Increment(ref findsBeforeKnown);
+                        Interlocked.Increment(ref finds);
+                        return await Chat(payload, ct);
+                    }
+                    finally
+                    {
+                        Interlocked.Decrement(ref inFlight);
+                    }
+                },
+                EarlierTranscripts = (cur, now) => new List<EarlierTranscript>
+                {
+                    new() { Recording = new EarlierRecording { Dir = "earlier", StartedUtc = now.AddHours(-2) }, Text = "we met Contoso" },
+                },
+                SignedIn = () => true,
+                Tick = TimeSpan.FromMilliseconds(10),
+                NameFindIntervalSeconds = 0.02,
+            });
+            c.BeginRecording(_dir, () => _clock, audioTapped: true);
+            c.TurnOn();
+            WaitFor(() => c.Snapshot().State == LiveNamesState.Listening, "listening");
+
+            SpeakOnePiece(c);
+            WaitFor(() => c.Snapshot().LagSeconds != null, "the piece transcribed");
+            // Fifteen find intervals: the old code had sent the piece by now. KNOWN LIMIT (6c rule 6):
+            // this window is the runner's clock - on a runner too slow to tick the finder inside it,
+            // the old code would also show 0 here AND would then send the piece with the list, so the
+            // whole test can pass on a broken build there. It fires whenever the finder ticks inside
+            // the window, which it did on every run here (the mutation run in the handoff note).
+            Thread.Sleep(300);
+            Assert.Equal(0, Volatile.Read(ref finds));
+
+            knownGate.SetResult();
+
+            WaitFor(() => c.Snapshot().Cards.Count == 1, "the known name said once, as a card");
+            var card = Assert.Single(c.Snapshot().Cards);
+            Assert.Equal("Contoso", card.Name);
+            Assert.StartsWith("earlier meeting ", card.Source);
+            Assert.Equal(0, Volatile.Read(ref findsBeforeKnown));
+            Assert.Equal(1, Volatile.Read(ref maxInFlight));
+            c.EndRecording();
+        }
+
+        /// <summary>
+        /// Blocking defect 1, second half: when the known-names call FAILED, the text classified
+        /// without the list is sent again once a later run has it - so a known name said once, in the
+        /// first run, still becomes a card.
+        /// </summary>
+        [Fact]
+        public void FindNames_KnownNamesLookupFailed_TextIsSentAgainOnceALaterRunHasTheList()
+        {
+            int knownCalls = 0;
+            var finds = new List<string>();
+            var speech = new ScriptedSpeech("Contoso called");
+            var c = new LiveNamesController(new LiveNamesSeams
+            {
+                LoadSpeechToText = (s, ct) => Task.FromResult<ILiveSpeechToText>(speech),
+                Chat = (payload, ct) =>
+                {
+                    if (IsKnownNamesCall(payload))
+                    {
+                        if (Interlocked.Increment(ref knownCalls) == 1) throw new DevThrottle.DevThrottleException("service unavailable", 503);
+                        return Chat(payload, ct);
+                    }
+                    lock (finds) finds.Add(payload);
+                    return Chat(payload, ct);
+                },
+                EarlierTranscripts = (cur, now) => new List<EarlierTranscript>
+                {
+                    new() { Recording = new EarlierRecording { Dir = "earlier", StartedUtc = now.AddHours(-2) }, Text = "we met Contoso" },
+                },
+                SignedIn = () => true,
+                Tick = TimeSpan.FromMilliseconds(10),
+                NameFindIntervalSeconds = 0.02,
+            });
+            c.BeginRecording(_dir, () => _clock, audioTapped: true);
+
+            c.TurnOn();
+            WaitFor(() => c.Snapshot().State == LiveNamesState.Listening, "listening");
+            SpeakOnePiece(c);
+            WaitFor(() => { lock (finds) return finds.Count >= 1; }, "the piece sent without the list");
+            Assert.StartsWith("Earlier meetings not used", c.Snapshot().Error);
+            Thread.Sleep(200);
+            Assert.Empty(c.Snapshot().Cards);   // one mention, no list: not confirmed
+            c.TurnOff();
+            WaitFor(() => c.Snapshot().State == LiveNamesState.Off, "off");
+
+            c.TurnOn();   // the look-up succeeds this time
+
+            WaitFor(() => c.Snapshot().Cards.Count == 1, "the earlier text, sent again with the list");
+            Assert.Equal("Contoso", c.Snapshot().Cards[0].Name);
+            lock (finds) Assert.Contains("Contoso called", finds[^1]);
+            Assert.Equal(2, Volatile.Read(ref knownCalls));
+            c.EndRecording();
+        }
+
+        /// <summary>
+        /// Follow-up 1: a backlog longer than one call carries (here 2 pieces, after a chat outage)
+        /// is sent oldest first over several calls - every piece reaches a successful call.
+        /// </summary>
+        [Fact]
+        public void FindNames_BacklogLongerThanOneCall_EveryPieceReachesASuccessfulCall()
+        {
+            int failing = 1;
+            var delivered = new List<List<int>>();
+            var speech = new ScriptedSpeech("Acme 1", "Acme 2", "Acme 3", "Acme 4", "Acme 5");
+            var c = new LiveNamesController(new LiveNamesSeams
+            {
+                LoadSpeechToText = (s, ct) => Task.FromResult<ILiveSpeechToText>(speech),
+                Chat = (payload, ct) =>
+                {
+                    if (IsKnownNamesCall(payload)) return Chat(payload, ct);
+                    if (Volatile.Read(ref failing) == 1) throw new DevThrottle.DevThrottleException("timeout", 408);
+                    lock (delivered) delivered.Add(PieceIds(payload));
+                    return Chat(payload, ct);
+                },
+                EarlierTranscripts = (cur, now) => new List<EarlierTranscript>(),
+                SignedIn = () => true,
+                Tick = TimeSpan.FromMilliseconds(10),
+                NameFindIntervalSeconds = 0.02,
+                MaxBatchPieces = 2,
+            });
+            c.BeginRecording(_dir, () => _clock, audioTapped: true);
+            c.TurnOn();
+            WaitFor(() => c.Snapshot().State == LiveNamesState.Listening, "listening");
+            for (int i = 0; i < 5; i++) SpeakOnePiece(c);
+            WaitFor(() => Volatile.Read(ref speech.Calls) == 5, "five pieces transcribed during the outage");
+            Thread.Sleep(100);
+
+            Volatile.Write(ref failing, 0);
+
+            WaitFor(() => { lock (delivered) return delivered.SelectMany(x => x).Distinct().Count() == 5; }, "every piece delivered");
+            lock (delivered)
+            {
+                Assert.All(delivered, ids => Assert.True(ids.Count <= 2, "a call carried more than MaxBatchPieces"));
+                Assert.Equal(new[] { 1, 2 }, delivered[0]);   // oldest first
+                Assert.Equal(new[] { 1, 2, 3, 4, 5 }, delivered.SelectMany(x => x).OrderBy(x => x));
+            }
+            c.EndRecording();
+        }
+
+        /// <summary>
+        /// Follow-up 2: a card that falls due while a name-finding call is still waiting for its
+        /// answer appears on time - the call does not hold the cards back.
+        /// </summary>
+        [Fact]
+        public void Cards_DueWhileAChatCallIsInFlight_AppearWithoutWaitingForIt()
+        {
+            int finds = 0;
+            var secondCallStarted = new ManualResetEventSlim(false);
+            var speech = new ScriptedSpeech("Contoso and Fabrikam", "more talk");
+            var c = new LiveNamesController(new LiveNamesSeams
+            {
+                LoadSpeechToText = (s, ct) => Task.FromResult<ILiveSpeechToText>(speech),
+                Chat = async (payload, ct) =>
+                {
+                    if (IsKnownNamesCall(payload))
+                        return LiveNamesTestChat.Answer("{\"names\":[{\"name\":\"Contoso\",\"about\":\"a customer\",\"meeting\":1},{\"name\":\"Fabrikam\",\"about\":\"a partner\",\"meeting\":1}]}");
+                    if (Interlocked.Increment(ref finds) >= 2)
+                    {
+                        secondCallStarted.Set();
+                        await Task.Delay(Timeout.Infinite, ct);   // answers only when cancelled
+                    }
+                    var ids = PieceIds(payload);
+                    return LiveNamesTestChat.Answer(JsonSerializer.Serialize(new
+                    {
+                        names = new[]
+                        {
+                            new { name = "Contoso", about = "", kind = "company", lines = ids.Take(1).ToArray() },
+                            new { name = "Fabrikam", about = "", kind = "company", lines = ids.Take(1).ToArray() },
+                        },
+                    }));
+                },
+                EarlierTranscripts = (cur, now) => new List<EarlierTranscript>
+                {
+                    new() { Recording = new EarlierRecording { Dir = "earlier", StartedUtc = now.AddHours(-2) }, Text = "Contoso and Fabrikam" },
+                },
+                SignedIn = () => true,
+                Tick = TimeSpan.FromMilliseconds(10),
+                NameFindIntervalSeconds = 0.02,
+            });
+            c.BeginRecording(_dir, () => _clock, audioTapped: true);
+            _clock = 10;
+            c.TurnOn();
+            WaitFor(() => c.Snapshot().State == LiveNamesState.Listening, "listening");
+            SpeakOnePiece(c);
+            WaitFor(() => c.Snapshot().Cards.Count == 1, "the first card");   // the second waits its minute
+            SpeakOnePiece(c);
+            Assert.True(secondCallStarted.Wait(TimeSpan.FromSeconds(10)), "the second name-finding call never started");
+
+            _clock = 75;   // the second card is due now, while that call is still in flight
+
+            WaitFor(() => c.Snapshot().Cards.Count == 2, "the second card during the call");
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            Assert.Equal(LogPath, c.EndRecording());   // the stop cancels the call in flight
+            Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5), $"the stop waited {sw.Elapsed.TotalSeconds:F1}s for the chat call");
+        }
+
+        /// <summary>
+        /// Follow-up 3: speech still in progress at the switch-off or the stop (no pause after it yet)
+        /// is flushed, transcribed and kept in the trial log - not thrown away.
+        /// </summary>
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Stop_SpeechStillInProgress_IsFlushedIntoTheTrialLog(bool turnOffFirst)
+        {
+            var speech = new ScriptedSpeech("the last words");
+            var c = NewController(speech);
+            c.BeginRecording(_dir, () => _clock, audioTapped: true);
+            c.TurnOn();
+            WaitFor(() => c.Snapshot().State == LiveNamesState.Listening, "listening");
+            SpeakWithoutPausing(c);
+            Thread.Sleep(100);
+            Assert.Equal(0, Volatile.Read(ref speech.Calls));   // nothing cut yet: still talking
+
+            if (turnOffFirst)
+            {
+                c.TurnOff();
+                WaitFor(() => c.Snapshot().State == LiveNamesState.Off, "off");
+            }
+            Assert.Equal(LogPath, c.EndRecording());
+
+            using var log = JsonDocument.Parse(File.ReadAllText(LogPath));
+            var piece = Assert.Single(log.RootElement.GetProperty("pieces").EnumerateArray());
+            Assert.Equal("the last words", piece.GetProperty("text").GetString());
+            Assert.InRange(piece.GetProperty("end").GetDouble() - piece.GetProperty("start").GetDouble(), 0.9, 1.1);
+        }
+
+        /// <summary>
+        /// Follow-up 5: a run still busy when the stop's wait runs out does NOT get a trial log written
+        /// early (it would miss its end and its last piece), and none is written later either, into a
+        /// folder the recorder has already handed to the post-recording passes. The stop says so in
+        /// the log instead. A run that ends inside the wait is covered by the tests above.
+        /// </summary>
+        [Fact]
+        public void EndRecording_RunStillBusyWhenTheWaitRunsOut_WritesNoLogEarlyOrLate()
+        {
+            var busy = new BlockingSpeech("slow words");
+            var c = new LiveNamesController(new LiveNamesSeams
+            {
+                LoadSpeechToText = (s, ct) => Task.FromResult<ILiveSpeechToText>(busy),
+                Chat = Chat,
+                EarlierTranscripts = (cur, now) => new List<EarlierTranscript>(),
+                SignedIn = () => true,
+                Tick = TimeSpan.FromMilliseconds(10),
+                NameFindIntervalSeconds = 0.02,
+                StopWait = TimeSpan.FromMilliseconds(200),
+                RecordingStopDrainTimeout = TimeSpan.FromSeconds(30),
+            });
+            c.BeginRecording(_dir, () => _clock, audioTapped: true);
+            c.TurnOn();
+            WaitFor(() => c.Snapshot().State == LiveNamesState.Listening, "listening");
+            SpeakOnePiece(c);
+            Assert.True(busy.Started.Wait(TimeSpan.FromSeconds(10)), "the transcription never started");
+
+            Assert.Null(c.EndRecording());
+            Assert.False(File.Exists(LogPath), "live-names.json was written while the run was still going");
+
+            busy.Release();
+            Assert.True(busy.Returned.Wait(TimeSpan.FromSeconds(10)), "the transcription never returned");
+            Thread.Sleep(300);   // the old code wrote by now; a late write would land here
+            Assert.False(File.Exists(LogPath), "live-names.json was written after the stop had returned");
+        }
+
+        /// <summary>
+        /// Self-review: text heard at the end of a run, whose name-finding call was cancelled by the
+        /// switch-off, is classified by the next run - not skipped - and the two runs' chat calls
+        /// never overlap.
+        /// </summary>
+        [Fact]
+        public void FindNames_SwitchedOffBeforeTheTextWasClassified_TheNextRunClassifiesIt()
+        {
+            int hang = 1, inFlight = 0, maxInFlight = 0;
+            var hanging = new ManualResetEventSlim(false);
+            var speech = new ScriptedSpeech("Contoso called");
+            var c = new LiveNamesController(new LiveNamesSeams
+            {
+                LoadSpeechToText = (s, ct) => Task.FromResult<ILiveSpeechToText>(speech),
+                Chat = async (payload, ct) =>
+                {
+                    InterlockedMax(ref maxInFlight, Interlocked.Increment(ref inFlight));
+                    try
+                    {
+                        if (!IsKnownNamesCall(payload) && Volatile.Read(ref hang) == 1)
+                        {
+                            hanging.Set();
+                            await Task.Delay(Timeout.Infinite, ct);
+                        }
+                        return await Chat(payload, ct);
+                    }
+                    finally
+                    {
+                        Interlocked.Decrement(ref inFlight);
+                    }
+                },
+                EarlierTranscripts = (cur, now) => new List<EarlierTranscript>
+                {
+                    new() { Recording = new EarlierRecording { Dir = "earlier", StartedUtc = now.AddHours(-2) }, Text = "we met Contoso" },
+                },
+                SignedIn = () => true,
+                Tick = TimeSpan.FromMilliseconds(10),
+                NameFindIntervalSeconds = 0.02,
+            });
+            c.BeginRecording(_dir, () => _clock, audioTapped: true);
+            c.TurnOn();
+            WaitFor(() => c.Snapshot().State == LiveNamesState.Listening, "listening");
+            SpeakOnePiece(c);
+            Assert.True(hanging.Wait(TimeSpan.FromSeconds(10)), "the name-finding call never started");
+            c.TurnOff();   // cancels that call: the piece was never classified
+            WaitFor(() => c.Snapshot().State == LiveNamesState.Off, "off");
+            Volatile.Write(ref hang, 0);
+
+            c.TurnOn();
+
+            WaitFor(() => c.Snapshot().Cards.Count == 1, "the previous run's text, classified by this run");
+            Assert.Equal("Contoso", c.Snapshot().Cards[0].Name);
+            Assert.Equal(1, Volatile.Read(ref maxInFlight));
+            c.EndRecording();
+        }
+
+        /// <summary>Speech-to-text that is busy until released, and ignores cancellation meanwhile.
+        /// Awaits a TaskCompletionSource: no thread is blocked while it waits.</summary>
+        private sealed class BlockingSpeech : ILiveSpeechToText
+        {
+            private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            private readonly string _text;
+            public BlockingSpeech(string text) { _text = text; }
+            public ManualResetEventSlim Started { get; } = new(false);
+            public ManualResetEventSlim Returned { get; } = new(false);
+            public void Release() => _release.TrySetResult();
+            public async Task<string> TranscribeAsync(float[] samples, CancellationToken ct)
+            {
+                Started.Set();
+                await _release.Task.WaitAsync(TimeSpan.FromSeconds(20));
+                Returned.Set();
+                return _text;
+            }
+            public void Dispose() { }
+        }
+
+        private static void InterlockedMax(ref int target, int value)
+        {
+            int seen;
+            while (value > (seen = Volatile.Read(ref target)) && Interlocked.CompareExchange(ref target, value, seen) != seen) { }
         }
 
         [Fact]
