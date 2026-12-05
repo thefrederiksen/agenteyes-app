@@ -1,0 +1,24 @@
+{
+  "mode": "control",
+  "dir": "D:\\Personal\\OneDrive\\Videos\\AgentEyes\\2026-12-05_112449_video",
+  "startLiveNames": {
+    "Enabled": false,
+    "State": "off",
+    "LagSeconds": null,
+    "Error": null,
+    "Cards": []
+  },
+  "startButtonHelp": "off",
+  "stopMs": 835,
+  "stopResponse": {
+    "Dir": "D:\\Personal\\OneDrive\\Videos\\AgentEyes\\2026-12-05_112449_video",
+    "File": "D:\\Personal\\OneDrive\\Videos\\AgentEyes\\2026-12-05_112449_video\\recording.mp4",
+    "DurationSeconds": 70.92,
+    "Shots": 0
+  },
+  "log": [
+    "11:24:50.482 [INFO] [LiveNames] BeginRecording: dir=D:\\Personal\\OneDrive\\Videos\\AgentEyes\\2026-12-05_112449_video audioTapped=True",
+    "11:26:01.724 [INFO] [LiveNames] EndRecording: dir=D:\\Personal\\OneDrive\\Videos\\AgentEyes\\2026-12-05_112449_video running=False everOn=False",
+    "11:26:01.725 [INFO] [LiveNames] EndRecording: done, log not written - never switched on"
+  ]
+}

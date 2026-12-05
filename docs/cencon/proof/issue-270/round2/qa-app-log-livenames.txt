@@ -1,0 +1,248 @@
+11:17:28.491 [INFO] [LiveNames] BeginRecording: dir=D:\Personal\OneDrive\Videos\AgentEyes\2026-12-05_111727_video audioTapped=True
+11:17:28.855 [INFO] [LiveNames] TurnOn: starting (session 1) at 1.5s
+11:17:28.859 [INFO] [LiveNames] tap You: first buffer, 48000 Hz, 1 ch, 16-bit PCM, at 1.5s
+11:17:28.859 [INFO] [LiveNames] EnsureKnownNamesAsync: current=D:\Personal\OneDrive\Videos\AgentEyes\2026-12-05_111727_video
+11:17:28.859 [INFO] [WhisperLiveSpeechToText] LoadAsync: model=base.en cached=True
+11:17:28.861 [INFO] [LiveNames] state -> loading
+11:17:28.863 [INFO] [LiveNames] tap Them: first buffer, 48000 Hz, 2 ch, 32-bit float, at 1.5s
+11:17:28.993 [INFO] [LiveNames] EnsureKnownNamesAsync: no earlier transcripts in the window - no known names
+11:17:29.175 [INFO] [WhisperLiveSpeechToText] LoadAsync: loaded C:\Users\<user>\AppData\Local\AgentEyes\models\ggml-baseen.bin, threads=8
+11:17:29.176 [INFO] [LiveNames] state -> listening
+11:17:29.176 [INFO] [LiveNames] Worker: listening
+11:17:32.625 [INFO] [LiveNames] piece 1 you 3.0s+1.4s lag=0.82s chars=18
+11:17:33.554 [INFO] [LiveNames] piece 2 them 2.9s+1.6s lag=1.65s chars=20
+11:17:39.364 [INFO] [LiveNames] piece 3 you 5.0s+6.2s lag=0.81s chars=87
+11:17:43.122 [INFO] [LiveNames] piece 4 them 4.9s+10.0s lag=0.88s chars=134
+11:17:43.884 [INFO] [LiveNames] piece 5 you 11.2s+3.8s lag=1.58s chars=44
+11:17:48.878 [INFO] [LiveNames] piece 6 you 16.2s+4.4s lag=0.97s chars=69
+11:17:51.931 [INFO] [LiveNames] piece 7 them 16.1s+7.5s lag=0.95s chars=102
+11:17:52.788 [INFO] [LiveNames] piece 8 you 21.3s+2.4s lag=1.78s chars=31
+11:17:54.740 [INFO] [LiveNames] piece 9 you 23.8s+2.8s lag=0.78s chars=42
+11:17:55.543 [INFO] [LiveNames] piece 10 them 23.8s+2.9s lag=1.58s chars=43
+11:17:57.035 [INFO] [LiveNames] piece 11 you 26.9s+1.9s lag=0.93s chars=31
+11:17:59.035 [INFO] [LiveNames] FindNamesAsync: 11 piece(s), 0 known, 0 shown
+11:17:59.803 [INFO] [DevThrottleClient] PostChatAsync: status=200, elapsed=758ms
+11:17:59.807 [INFO] [LiveNames] FindNamesAsync: 0 candidate(s)
+11:18:03.633 [INFO] [LiveNames] piece 12 you 28.9s+6.4s lag=0.98s chars=80
+11:18:04.424 [INFO] [LiveNames] piece 13 you 35.5s+0.8s lag=0.77s chars=4
+11:18:05.406 [INFO] [LiveNames] piece 14 them 26.8s+10.0s lag=1.01s chars=135
+11:18:06.128 [INFO] [LiveNames] piece 15 you 36.5s+1.4s lag=0.87s chars=30
+11:18:09.433 [INFO] [LiveNames] piece 16 you 38.7s+2.5s lag=0.83s chars=31
+11:18:14.276 [INFO] [LiveNames] piece 17 you 41.9s+4.3s lag=0.72s chars=60
+11:18:15.782 [INFO] [LiveNames] piece 18 them 36.8s+10.0s lag=0.88s chars=170
+11:18:18.451 [INFO] [LiveNames] piece 19 you 46.3s+3.7s lag=1.14s chars=76
+11:18:21.032 [INFO] [LiveNames] piece 20 you 50.1s+2.9s lag=0.72s chars=48
+11:18:22.545 [INFO] [LiveNames] piece 21 you 53.0s+1.5s lag=0.74s chars=30
+11:18:26.315 [INFO] [LiveNames] piece 22 them 46.8s+10.0s lag=0.90s chars=174
+11:18:28.057 [INFO] [LiveNames] piece 23 you 54.5s+5.5s lag=0.75s chars=77
+11:18:29.838 [INFO] [LiveNames] FindNamesAsync: 12 piece(s), 0 known, 0 shown
+11:18:30.668 [INFO] [DevThrottleClient] PostChatAsync: status=200, elapsed=827ms
+11:18:30.668 [INFO] [LiveNames] FindNamesAsync: 0 candidate(s)
+11:18:34.024 [INFO] [LiveNames] piece 24 you 60.2s+5.5s lag=0.92s chars=91
+11:18:35.000 [INFO] [LiveNames] piece 25 you 66.0s+1.0s lag=0.69s chars=22
+11:18:36.413 [INFO] [LiveNames] piece 26 them 56.8s+9.0s lag=0.90s chars=158
+11:18:50.638 [INFO] [LiveNames] piece 27 you 79.3s+3.3s lag=0.73s chars=23
+11:18:52.919 [INFO] [LiveNames] piece 28 them 76.0s+3.6s lag=2.96s chars=29
+11:18:53.654 [INFO] [LiveNames] piece 29 you 82.8s+2.2s lag=1.30s chars=37
+11:18:54.381 [INFO] [LiveNames] piece 30 them 79.6s+2.8s lag=1.52s chars=37
+11:18:56.462 [INFO] [LiveNames] piece 31 you 86.1s+2.3s lag=0.75s chars=52
+11:18:57.456 [INFO] [LiveNames] piece 32 them 82.8s+3.0s lag=0.75s chars=36
+11:19:00.693 [INFO] [LiveNames] FindNamesAsync: 9 piece(s), 0 known, 0 shown
+11:19:01.598 [INFO] [DevThrottleClient] PostChatAsync: status=200, elapsed=904ms
+11:19:01.598 [INFO] [LiveNames] FindNamesAsync: 0 candidate(s)
+11:19:07.563 [INFO] [LiveNames] piece 33 you 97.5s+1.9s lag=0.76s chars=24
+11:19:08.327 [INFO] [LiveNames] piece 34 them 93.2s+2.2s lag=1.34s chars=24
+11:19:09.600 [INFO] [LiveNames] piece 35 you 100.7s+0.8s lag=0.74s chars=4
+11:19:10.361 [INFO] [LiveNames] piece 36 them 96.1s+0.9s lag=1.48s chars=4
+11:19:13.281 [INFO] [LiveNames] piece 37 you 101.8s+3.3s lag=0.77s chars=73
+11:19:14.079 [INFO] [LiveNames] piece 38 them 97.2s+3.2s lag=1.46s chars=78
+11:19:16.824 [INFO] [LiveNames] piece 39 them 100.7s+3.1s lag=0.74s chars=58
+11:19:17.776 [INFO] [LiveNames] piece 40 you 105.6s+3.1s lag=1.67s chars=61
+11:19:23.131 [INFO] [LiveNames] piece 41 you 108.9s+6.1s lag=0.82s chars=103
+11:19:23.945 [INFO] [LiveNames] piece 42 you 115.0s+0.8s lag=0.84s chars=3
+11:19:24.829 [INFO] [LiveNames] piece 43 them 103.9s+6.6s lag=1.47s chars=108
+11:19:31.032 [INFO] [LiveNames] piece 44 you 116.5s+6.4s lag=0.83s chars=101
+11:19:31.628 [INFO] [LiveNames] FindNamesAsync: 12 piece(s), 0 known, 0 shown
+11:19:31.882 [INFO] [LiveNames] piece 45 them 110.9s+6.0s lag=1.58s chars=106
+11:19:32.634 [INFO] [DevThrottleClient] PostChatAsync: status=200, elapsed=1003ms
+11:19:32.637 [INFO] [LiveNames] FindNamesAsync: 1 candidate(s)
+11:19:34.504 [INFO] [LiveNames] piece 46 them 116.9s+3.3s lag=0.85s chars=59
+11:19:35.360 [INFO] [LiveNames] piece 47 you 123.1s+3.2s lag=1.70s chars=59
+11:19:37.827 [INFO] [LiveNames] piece 48 you 126.8s+2.9s lag=0.82s chars=54
+11:19:38.666 [INFO] [LiveNames] piece 49 them 120.6s+3.0s lag=1.62s chars=54
+11:19:40.484 [INFO] [LiveNames] piece 50 them 123.8s+2.6s lag=0.80s chars=39
+11:19:41.242 [INFO] [LiveNames] piece 51 you 129.9s+2.5s lag=1.53s chars=34
+11:19:46.581 [INFO] [LiveNames] piece 52 you 132.7s+5.8s lag=0.77s chars=95
+11:19:47.558 [INFO] [LiveNames] piece 53 them 126.5s+6.2s lag=1.49s chars=98
+11:20:02.678 [INFO] [LiveNames] FindNamesAsync: 9 piece(s), 0 known, 0 shown
+11:20:04.021 [INFO] [DevThrottleClient] PostChatAsync: status=200, elapsed=1341ms
+11:20:04.021 [INFO] [LiveNames] FindNamesAsync: 1 candidate(s)
+11:20:04.051 [INFO] [LiveNames] card shown at 156.7s (this meeting); 1 visible
+11:20:48.831 [INFO] [LiveNames] piece 54 them 189.5s+1.1s lag=0.92s chars=13
+11:20:49.072 [INFO] [LiveNames] FindNamesAsync: 1 piece(s), 0 known, 1 shown
+11:20:49.870 [INFO] [DevThrottleClient] PostChatAsync: status=200, elapsed=796ms
+11:20:49.871 [INFO] [LiveNames] FindNamesAsync: 0 candidate(s)
+11:20:49.992 [INFO] [LiveNames] piece 55 them 190.6s+1.2s lag=0.70s chars=15
+11:21:01.446 [INFO] [LiveNames] piece 56 you 210.7s+2.6s lag=0.74s chars=41
+11:21:04.513 [INFO] [LiveNames] piece 57 you 213.6s+2.9s lag=0.71s chars=48
+11:21:06.418 [INFO] [LiveNames] piece 58 you 216.5s+1.6s lag=0.96s chars=18
+11:21:09.884 [INFO] [LiveNames] piece 59 them 199.8s+10.0s lag=0.98s chars=192
+11:21:12.347 [INFO] [LiveNames] piece 60 you 218.3s+5.8s lag=0.89s chars=115
+11:21:13.136 [INFO] [LiveNames] piece 61 them 209.8s+2.3s lag=1.63s chars=24
+11:21:14.068 [INFO] [LiveNames] piece 62 them 212.3s+1.5s lag=0.78s chars=28
+11:21:14.877 [INFO] [LiveNames] piece 63 you 224.4s+1.6s lag=1.57s chars=28
+11:21:19.933 [INFO] [LiveNames] FindNamesAsync: 9 piece(s), 0 known, 1 shown
+11:21:20.640 [INFO] [DevThrottleClient] PostChatAsync: status=200, elapsed=705ms
+11:21:20.640 [INFO] [LiveNames] FindNamesAsync: 0 candidate(s)
+11:21:36.249 [INFO] [LiveNames] piece 64 them 233.8s+0.8s lag=0.69s chars=4
+11:21:40.764 [INFO] [LiveNames] piece 65 you 251.7s+1.0s lag=0.71s chars=8
+11:21:44.351 [INFO] [LiveNames] piece 66 you 253.1s+3.1s lag=0.74s chars=44
+11:21:45.755 [INFO] [LiveNames] piece 67 them 237.8s+5.6s lag=0.77s chars=56
+11:21:50.664 [INFO] [LiveNames] FindNamesAsync: 4 piece(s), 0 known, 1 shown
+11:21:51.334 [INFO] [DevThrottleClient] PostChatAsync: status=200, elapsed=668ms
+11:21:51.334 [INFO] [LiveNames] FindNamesAsync: 0 candidate(s)
+11:21:52.540 [INFO] [LiveNames] piece 68 you 257.7s+6.7s lag=0.78s chars=84
+11:21:53.307 [INFO] [LiveNames] piece 69 them 243.5s+6.5s lag=1.36s chars=72
+11:21:54.069 [INFO] [LiveNames] piece 70 them 250.2s+1.0s lag=0.80s chars=5
+11:21:55.478 [INFO] [LiveNames] piece 71 them 251.7s+0.9s lag=0.69s chars=5
+11:21:57.427 [INFO] [LiveNames] piece 72 you 267.6s+1.8s lag=0.72s chars=34
+11:21:58.165 [INFO] [LiveNames] piece 73 them 252.6s+2.1s lag=0.91s chars=34
+11:22:00.615 [INFO] [LiveNames] piece 74 you 271.3s+1.2s lag=0.71s chars=20
+11:22:01.338 [INFO] [LiveNames] piece 75 them 256.1s+1.4s lag=1.31s chars=20
+11:22:10.556 [INFO] [LiveNames] piece 76 you 281.1s+1.3s lag=0.75s chars=11
+11:22:11.367 [INFO] [LiveNames] piece 77 them 264.8s+1.7s lag=1.43s chars=9
+11:22:21.313 [INFO] [LiveNames] piece 78 you 282.9s+9.8s lag=1.31s chars=157
+11:22:21.368 [INFO] [LiveNames] FindNamesAsync: 11 piece(s), 0 known, 1 shown
+11:22:22.242 [INFO] [DevThrottleClient] PostChatAsync: status=200, elapsed=872ms
+11:22:22.244 [INFO] [LiveNames] FindNamesAsync: 1 candidate(s)
+11:22:22.492 [INFO] [LiveNames] piece 79 them 266.7s+9.1s lag=2.46s chars=154
+11:22:24.640 [INFO] [LiveNames] piece 80 you 293.2s+3.2s lag=0.83s chars=53
+11:22:25.468 [INFO] [LiveNames] piece 81 them 276.0s+3.6s lag=1.43s chars=54
+11:22:29.513 [INFO] [LiveNames] piece 82 them 279.8s+4.2s lag=0.82s chars=57
+11:22:30.316 [INFO] [LiveNames] piece 83 you 296.9s+4.4s lag=1.61s chars=57
+11:22:31.143 [INFO] [LiveNames] piece 84 you 301.6s+1.0s lag=1.14s chars=4
+11:22:36.180 [INFO] [LiveNames] piece 85 you 302.6s+5.4s lag=0.82s chars=98
+11:22:39.812 [INFO] [LiveNames] piece 86 them 284.2s+10.0s lag=0.89s chars=166
+11:22:40.591 [INFO] [LiveNames] piece 87 you 308.1s+3.7s lag=1.53s chars=64
+11:22:42.049 [INFO] [LiveNames] piece 88 you 312.6s+1.3s lag=0.74s chars=21
+11:22:44.034 [INFO] [LiveNames] piece 89 you 314.1s+1.9s lag=0.73s chars=20
+11:22:49.581 [INFO] [LiveNames] piece 90 you 317.7s+3.7s lag=0.82s chars=55
+11:22:51.379 [INFO] [LiveNames] piece 91 them 294.5s+10.0s lag=0.89s chars=119
+11:22:52.277 [INFO] [LiveNames] FindNamesAsync: 13 piece(s), 0 known, 1 shown
+11:22:53.133 [INFO] [LiveNames] EndRecording: dir=D:\Personal\OneDrive\Videos\AgentEyes\2026-12-05_111727_video running=True everOn=True
+11:22:53.134 [INFO] [LiveNames] tap You: flushed the piece in progress (3.5s)
+11:22:53.134 [INFO] [LiveNames] tap Them: flushed the piece in progress (1.9s)
+11:22:53.827 [INFO] [LiveNames] piece 92 you 321.5s+3.5s lag=0.69s chars=38
+11:22:54.577 [INFO] [LiveNames] piece 93 them 304.5s+1.9s lag=1.44s chars=21
+11:22:54.577 [INFO] [LiveNames] Worker: every queued piece transcribed
+11:22:54.577 [INFO] [WhisperLiveSpeechToText] Dispose
+11:22:54.592 [INFO] [LiveNames] stopped (recording stopped): session 1, dropped pieces=0
+11:22:54.594 [INFO] [LiveNamesLog] Write: path=D:\Personal\OneDrive\Videos\AgentEyes\2026-12-05_111727_video\live-names.json pieces=93 candidates=2 cards=1
+11:22:54.600 [INFO] [LiveNamesLog] Write: done
+11:22:54.601 [INFO] [LiveNames] EndRecording: done, log=D:\Personal\OneDrive\Videos\AgentEyes\2026-12-05_111727_video\live-names.json
+11:23:24.362 [INFO] [DevThrottleClient] PostChatAsync: status=200, elapsed=960ms
+11:24:50.482 [INFO] [LiveNames] BeginRecording: dir=D:\Personal\OneDrive\Videos\AgentEyes\2026-12-05_112449_video audioTapped=True
+11:26:01.724 [INFO] [LiveNames] EndRecording: dir=D:\Personal\OneDrive\Videos\AgentEyes\2026-12-05_112449_video running=False everOn=False
+11:26:01.725 [INFO] [LiveNames] EndRecording: done, log not written - never switched on
+11:26:06.854 [INFO] [LiveNames] BeginRecording: dir=D:\Personal\OneDrive\Videos\AgentEyes\2026-12-05_112606_video audioTapped=True
+11:26:07.390 [INFO] hud: names toggled -> on
+11:26:07.390 [INFO] [LiveNames] TurnOn: starting (session 1) at 1.0s
+11:26:07.391 [INFO] [WhisperLiveSpeechToText] LoadAsync: model=base.en cached=True
+11:26:07.391 [INFO] [LiveNames] EnsureKnownNamesAsync: current=D:\Personal\OneDrive\Videos\AgentEyes\2026-12-05_112606_video
+11:26:07.392 [INFO] [LiveNames] state -> loading
+11:26:07.419 [INFO] [LiveNames] tap You: first buffer, 48000 Hz, 1 ch, 16-bit PCM, at 1.1s
+11:26:07.421 [INFO] [LiveNames] tap Them: first buffer, 48000 Hz, 2 ch, 32-bit float, at 1.1s
+11:26:07.553 [INFO] [WhisperLiveSpeechToText] LoadAsync: loaded C:\Users\<user>\AppData\Local\AgentEyes\models\ggml-baseen.bin, threads=8
+11:26:07.554 [INFO] [LiveNames] state -> listening
+11:26:07.554 [INFO] [LiveNames] Worker: listening
+11:26:08.695 [INFO] [DevThrottleClient] PostChatAsync: status=200, elapsed=1221ms
+11:26:08.696 [INFO] [LiveNames] EnsureKnownNamesAsync: 2 known name(s) from 1 earlier recording(s)
+11:26:09.747 [INFO] [DevThrottleClient] PostChatAsync: status=200, elapsed=727ms
+11:26:10.166 [INFO] [LiveNames] piece 1 you 1.7s+1.4s lag=0.70s chars=18
+11:26:10.823 [INFO] [LiveNames] piece 2 them 1.6s+1.6s lag=1.27s chars=20
+11:26:16.919 [INFO] [LiveNames] piece 3 you 3.6s+6.2s lag=0.70s chars=87
+11:26:20.772 [INFO] [LiveNames] piece 4 you 9.9s+3.8s lag=0.75s chars=44
+11:26:21.688 [INFO] [LiveNames] piece 5 them 3.6s+9.9s lag=1.44s chars=134
+11:26:26.271 [INFO] [LiveNames] piece 6 you 14.9s+4.4s lag=0.70s chars=69
+11:26:29.370 [INFO] [LiveNames] piece 7 you 20.0s+2.4s lag=0.70s chars=32
+11:26:30.167 [INFO] [LiveNames] piece 8 them 14.3s+7.0s lag=1.39s chars=102
+11:26:32.350 [INFO] [LiveNames] piece 9 you 22.5s+2.8s lag=0.73s chars=44
+11:26:33.208 [INFO] [LiveNames] piece 10 them 21.4s+2.8s lag=1.41s chars=43
+11:26:34.513 [INFO] [LiveNames] piece 11 you 25.6s+1.9s lag=0.69s chars=31
+11:26:35.220 [INFO] [LiveNames] piece 12 them 24.1s+1.9s lag=1.35s chars=28
+11:26:37.728 [INFO] [LiveNames] FindNamesAsync: 12 piece(s), 2 known, 0 shown
+11:26:38.456 [INFO] [DevThrottleClient] PostChatAsync: status=200, elapsed=726ms
+11:26:38.456 [INFO] [LiveNames] FindNamesAsync: 0 candidate(s)
+11:26:41.033 [INFO] [LiveNames] piece 13 you 27.6s+6.4s lag=0.71s chars=80
+11:26:41.967 [INFO] [LiveNames] piece 14 you 34.2s+0.8s lag=0.65s chars=4
+11:26:43.610 [INFO] [LiveNames] piece 15 you 35.2s+1.4s lag=0.69s chars=32
+11:26:45.111 [INFO] [LiveNames] piece 16 them 26.1s+10.0s lag=0.88s chars=143
+11:26:46.914 [INFO] [LiveNames] piece 17 you 37.5s+2.5s lag=0.65s chars=31
+11:26:51.932 [INFO] [LiveNames] piece 18 you 40.6s+4.3s lag=0.66s chars=60
+11:26:55.027 [INFO] [LiveNames] piece 19 them 36.1s+10.0s lag=0.81s chars=169
+11:26:55.750 [INFO] [LiveNames] piece 20 you 45.0s+3.7s lag=0.78s chars=72
+11:26:58.641 [INFO] [LiveNames] piece 21 you 48.8s+2.9s lag=0.67s chars=48
+11:27:05.058 [INFO] [LiveNames] piece 22 them 46.1s+10.0s lag=0.82s chars=165
+11:27:05.850 [INFO] [LiveNames] piece 23 you 51.7s+7.0s lag=0.83s chars=110
+11:27:08.489 [INFO] [LiveNames] FindNamesAsync: 11 piece(s), 2 known, 0 shown
+11:27:09.315 [INFO] [DevThrottleClient] PostChatAsync: status=200, elapsed=824ms
+11:27:09.315 [INFO] [LiveNames] FindNamesAsync: 0 candidate(s)
+11:27:11.527 [INFO] [LiveNames] piece 24 you 58.9s+5.5s lag=0.76s chars=92
+11:27:12.658 [INFO] [LiveNames] piece 25 you 64.7s+1.0s lag=0.64s chars=27
+11:27:13.782 [INFO] [LiveNames] piece 26 them 56.1s+8.3s lag=0.83s chars=136
+11:27:26.748 [INFO] [LiveNames] piece 27 you 78.0s+1.8s lag=0.68s chars=16
+11:27:28.308 [INFO] [LiveNames] piece 28 you 79.8s+1.5s lag=0.74s chars=6
+11:27:30.722 [INFO] [LiveNames] piece 29 you 81.5s+2.2s lag=0.70s chars=37
+11:27:31.528 [INFO] [LiveNames] piece 30 them 74.4s+6.0s lag=0.97s chars=39
+11:27:34.309 [INFO] [LiveNames] piece 31 you 84.8s+2.3s lag=0.94s chars=52
+11:27:35.324 [INFO] [LiveNames] piece 32 them 80.9s+3.1s lag=0.83s chars=56
+11:27:39.340 [INFO] [LiveNames] FindNamesAsync: 9 piece(s), 2 known, 0 shown
+11:27:39.378 [INFO] hud: names toggled -> off
+11:27:39.378 [INFO] [LiveNames] TurnOff: stopping
+11:27:39.379 [INFO] [LiveNames] Worker: every queued piece transcribed
+11:27:39.379 [INFO] [WhisperLiveSpeechToText] Dispose
+11:27:39.393 [INFO] [LiveNames] stopped (turned off): session 1, dropped pieces=0
+11:27:52.823 [INFO] [LiveNames] EndRecording: dir=D:\Personal\OneDrive\Videos\AgentEyes\2026-12-05_112606_video running=False everOn=True
+11:27:52.823 [INFO] [LiveNamesLog] Write: path=D:\Personal\OneDrive\Videos\AgentEyes\2026-12-05_112606_video\live-names.json pieces=32 candidates=0 cards=0
+11:27:52.824 [INFO] [LiveNamesLog] Write: done
+11:27:52.825 [INFO] [LiveNames] EndRecording: done, log=D:\Personal\OneDrive\Videos\AgentEyes\2026-12-05_112606_video\live-names.json
+11:28:00.932 [INFO] [LiveNames] BeginRecording: dir=D:\Personal\OneDrive\Videos\AgentEyes\2026-12-05_112800_video audioTapped=True
+11:28:01.429 [INFO] hud: names toggled -> on
+11:28:01.430 [INFO] [LiveNames] TurnOn: starting (session 1) at 1.0s
+11:28:01.431 [INFO] [LiveNames] EnsureKnownNamesAsync: current=D:\Personal\OneDrive\Videos\AgentEyes\2026-12-05_112800_video
+11:28:01.431 [INFO] [WhisperLiveSpeechToText] LoadAsync: model=base.en cached=True
+11:28:01.432 [INFO] [LiveNames] state -> loading
+11:28:01.450 [INFO] [LiveNames] tap You: first buffer, 48000 Hz, 1 ch, 16-bit PCM, at 1.0s
+11:28:01.460 [INFO] [LiveNames] tap Them: first buffer, 48000 Hz, 2 ch, 32-bit float, at 1.0s
+11:28:01.603 [INFO] [WhisperLiveSpeechToText] LoadAsync: loaded C:\Users\<user>\AppData\Local\AgentEyes\models\ggml-baseen.bin, threads=8
+11:28:01.603 [INFO] [LiveNames] state -> listening
+11:28:01.603 [INFO] [LiveNames] Worker: listening
+11:28:01.801 [INFO] hud: names toggled -> off
+11:28:01.802 [INFO] [LiveNames] TurnOff: stopping
+11:28:01.802 [INFO] [LiveNames] Worker: every queued piece transcribed
+11:28:01.803 [INFO] [WhisperLiveSpeechToText] Dispose
+11:28:01.816 [INFO] [LiveNames] stopped (turned off): session 1, dropped pieces=0
+11:28:03.547 [INFO] [DevThrottleClient] PostChatAsync: status=200, elapsed=914ms
+11:28:04.842 [INFO] [LiveNames] TurnOn: starting (session 2) at 4.4s
+11:28:04.842 [INFO] [LiveNames] EnsureKnownNamesAsync: current=D:\Personal\OneDrive\Videos\AgentEyes\2026-12-05_112800_video
+11:28:04.843 [INFO] [WhisperLiveSpeechToText] LoadAsync: model=base.en cached=True
+11:28:04.843 [INFO] [LiveNames] state -> loading
+11:28:04.852 [INFO] [LiveNames] tap You: first buffer, 48000 Hz, 1 ch, 16-bit PCM, at 4.4s
+11:28:04.853 [INFO] [LiveNames] tap Them: first buffer, 48000 Hz, 2 ch, 32-bit float, at 4.4s
+11:28:04.989 [INFO] [WhisperLiveSpeechToText] LoadAsync: loaded C:\Users\<user>\AppData\Local\AgentEyes\models\ggml-baseen.bin, threads=8
+11:28:04.989 [INFO] [LiveNames] state -> listening
+11:28:04.989 [INFO] [LiveNames] Worker: listening
+11:28:05.809 [INFO] [DevThrottleClient] PostChatAsync: status=200, elapsed=895ms
+11:28:05.809 [INFO] [LiveNames] EnsureKnownNamesAsync: 2 known name(s) from 3 earlier recording(s)
+11:28:06.199 [INFO] [LiveNames] EndRecording: dir=D:\Personal\OneDrive\Videos\AgentEyes\2026-12-05_112800_video running=True everOn=True
+11:28:06.200 [INFO] [LiveNames] tap You: flushed the piece in progress (0.3s)
+11:28:06.200 [INFO] [LiveNames] tap Them: flushed the piece in progress (0.4s)
+11:28:06.907 [INFO] [LiveNames] piece 1 you 4.5s+0.3s lag=0.71s chars=0
+11:28:07.747 [INFO] [LiveNames] piece 2 them 4.4s+0.4s lag=1.55s chars=16
+11:28:07.747 [INFO] [LiveNames] Worker: every queued piece transcribed
+11:28:07.748 [INFO] [WhisperLiveSpeechToText] Dispose
+11:28:07.759 [INFO] [LiveNames] stopped (recording stopped): session 2, dropped pieces=0
+11:28:07.760 [INFO] [LiveNamesLog] Write: path=D:\Personal\OneDrive\Videos\AgentEyes\2026-12-05_112800_video\live-names.json pieces=2 candidates=0 cards=0
+11:28:07.761 [INFO] [LiveNamesLog] Write: done
+11:28:07.761 [INFO] [LiveNames] EndRecording: done, log=D:\Personal\OneDrive\Videos\AgentEyes\2026-12-05_112800_video\live-names.json
+11:28:10.886 [INFO] [DevThrottleClient] PostChatAsync: status=200, elapsed=898ms

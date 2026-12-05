@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>QA Report - Issue #270, round 2</title>
+<style>
+  body { font-family: Segoe UI, Arial, sans-serif; max-width: 1100px; margin: 24px auto; padding: 0 16px; color: #222; background: #fff; line-height: 1.45; }
+  h1 { font-size: 1.6em; border-bottom: 2px solid #444; padding-bottom: 6px; }
+  h2 { font-size: 1.25em; margin-top: 28px; border-bottom: 1px solid #bbb; padding-bottom: 4px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 0.93em; }
+  th, td { border: 1px solid #bbb; padding: 6px 8px; vertical-align: top; text-align: left; }
+  th { background: #eee; }
+  code, pre { font-family: Consolas, monospace; font-size: 0.92em; }
+  pre { background: #f5f5f5; border: 1px solid #ddd; padding: 8px; overflow-x: auto; white-space: pre-wrap; }
+  .pass { color: #0a6b0a; font-weight: bold; }
+  .fail { color: #a00; font-weight: bold; }
+  .verdict { font-size: 1.2em; padding: 10px 12px; border: 2px solid #0a6b0a; background: #eef9ee; margin: 16px 0; }
+  .note { border-left: 4px solid #8a5a00; background: #fff8e6; padding: 6px 10px; margin: 10px 0; }
+</style>
+</head>
+<body>
+<h1>QA Report - Issue #270, round 2: Live names in the recording HUD (trial)</h1>
+<p>Repo: thefrederiksen/agenteyes-app. PR #271, branch <code>issue-270-live-names</code>, HEAD <code>9870fd3</code>
+(the developer's fixes for Review Gate round 1). QA session: independent of the developer session and of the round-1 QA
+session, in its own worktree. Machine: &lt;owner workstation&gt; (Windows 11). Date: 2026-12-05.</p>
+
+<div class="verdict">VERIFIED - all acceptance criteria met, with AC3 met except the pre-existing #272 audio gap, which this PR leaves unchanged (decision of the session that started this QA run, 2026-12-05). Blocking defect 1 and follow-ups 1, 2, 3 and 5 from Review Gate round 1 are fixed. The 8 new tests fail on the rejected code. A stop during a chat call writes a complete live-names.json.</div>
+
+<p>This repository is public. The live test played a real recorded meeting. No meeting words, names or company names are in
+any committed file: card names are <code>&lt;name-N&gt;</code>, descriptions and transcript text are replaced by their
+character counts. Counts, timings, states and verdicts are unchanged. The four test recordings were sent to the Recycle Bin
+after they were checked.</p>
+
+<h2>1. Gate: build and tests, run by QA</h2>
+<table>
+<tr><th>Check</th><th>Command</th><th>Actual</th><th>Result</th></tr>
+<tr><td>Build</td><td><code>dotnet build AgentEyes.sln -c Release --no-incremental</code></td>
+<td><code>Build succeeded.</code> <code>26 Warning(s)</code> <code>0 Error(s)</code>. All 26 warnings are xUnit analyzer or existing
+warnings in 11 files this PR does not touch (for example <code>StorageSettingsTests.cs</code>, <code>AlwaysOnEngine.cs</code>).
+None is in <code>LiveNames/</code> or the live-names tests. (Round 1 reported 0 warnings from an incremental build, which
+does not recompile unchanged projects.)</td><td class="pass">PASS</td></tr>
+<tr><td>Tests</td><td><code>dotnet test AgentEyes.sln -c Release</code></td>
+<td>AgentEyes.Tests: <code>Failed: 0, Passed: 2916, Skipped: 25, Total: 2941</code> (35 s). AgentEyes.Tests.DesktopApp:
+<code>Failed: 0, Passed: 58</code>.</td><td class="pass">PASS</td></tr>
+</table>
+
+<h2>2. The Review Gate round-1 items, and whether the new tests can fail</h2>
+<p><b>Mutation run, by QA.</b> In a throwaway worktree at 9870fd3, I replaced <code>LiveNamesController.cs</code> with its
+737e620 version (the code the gate rejected). I added only four unused seam properties so that the new tests compile:
+<code>MaxBatchPieces</code>, <code>StopDrainTimeout</code>, <code>RecordingStopDrainTimeout</code>, <code>StopWait</code>.
+Result: <code>Failed: 8, Passed: 10, Total: 18</code>. Every new test failed on the old code, and every earlier controller
+test still passed (<code>qa-mutation-old-controller.txt</code>). On 9870fd3 all 18 pass.</p>
+<table>
+<tr><th>Gate item</th><th>What has to be true</th><th>Code (9870fd3)</th><th>Test, and its failure on 737e620</th><th>Live evidence</th><th>Result</th></tr>
+<tr><td>Blocking 1: name finding before known names</td>
+<td>No name-finding call before the known-names call has completed or failed. Chat calls never overlap. Text classified
+without the list goes again once the list exists.</td>
+<td><code>FinderLoopAsync</code> awaits <code>EnsureKnownNamesAsync</code> before its loop (LiveNamesController.cs:457). Both calls
+are made one after the other from that one loop. <code>FinderGate</code> allows one finder per recording (:452, :794).
+<code>SentWithoutKnown</code> is added when a batch went without the list (:562) and sent first once <code>Known</code> exists (:531-539).</td>
+<td><code>FindNames_KnownNamesAnswerAfterTheFirstFindIsDue_...</code>: <code>Assert.Equal() Failure: Values differ</code> (a find ran before
+the known names answered). <code>FindNames_KnownNamesLookupFailed_...</code>: <code>timed out waiting for the earlier text, sent again with the list</code>.
+<code>FindNames_SwitchedOffBeforeTheTextWasClassified_...</code>: <code>timed out waiting for the previous run's text, classified by this run</code>.</td>
+<td>Run 2: the known-names call <code>2 known name(s) from 1 earlier recording(s)</code> logged at 11:26:08.696. The first
+<code>FindNamesAsync: 12 piece(s), 2 known, 0 shown</code> came at 11:26:37.728, after it. In every run, the
+<code>EnsureKnownNamesAsync</code> result line comes before the first <code>FindNamesAsync</code> line
+(<code>qa-app-log-livenames.txt</code>).</td><td class="pass">PASS</td></tr>
+<tr><td>Follow-up 1: a long backlog dropped</td><td>Every waiting piece reaches a successful call, oldest first.</td>
+<td><code>TakeBatchLocked</code> takes the oldest pieces up to the cap and the cursor moves only past what was sent (:521-552). With more waiting, the next call goes straight away (:483).</td>
+<td><code>FindNames_BacklogLongerThanOneCall_...</code>: <code>Assert.All() Failure: 1 out of 1 items in the collection did not pass</code>.</td>
+<td>Not staged live (it needs a 20-minute chat outage).</td><td class="pass">PASS (unit + code)</td></tr>
+<tr><td>Follow-up 2: cards held back by a chat call</td><td>A card that falls due during a slow call appears on time.</td>
+<td><code>CardTickLoopAsync</code> ticks the rules on its own loop (:664-692).</td>
+<td><code>Cards_DueWhileAChatCallIsInFlight_...</code>: <code>timed out waiting for the second card during the call</code>.</td>
+<td>Not staged live. Live calls took 0.76-1.0 s.</td><td class="pass">PASS (unit + code)</td></tr>
+<tr><td>Follow-up 3: the piece in progress dropped</td><td>Speech not yet cut at off, stop or discard is transcribed.</td>
+<td><code>BeginStop</code> closes both taps and calls <code>VadPieceCutter.Flush</code> into the queue, then completes the queue (:875-916).</td>
+<td><code>Stop_SpeechStillInProgress_IsFlushedIntoTheTrialLog</code> (both cases): <code>Assert.Single() Failure: The collection was empty</code>.</td>
+<td>Run 1 stop: <code>tap You: flushed the piece in progress (3.5s)</code>, <code>tap Them: ... (1.9s)</code>, then
+<code>piece 92</code> and <code>piece 93</code> were transcribed and are in live-names.json (93 pieces). There were 4 flush lines across the runs.</td><td class="pass">PASS</td></tr>
+<tr><td>Follow-up 5: trial log written too early</td><td>live-names.json never misses its session end or its last pieces.</td>
+<td>The stop cancels the call in flight (the finder runs on the run's <code>Stop</code> token, :442), drains for 3 s and waits up to 15 s for EVERY run (:188-195). A run still going at that point means no file and an ERROR line (:207-214).</td>
+<td><code>EndRecording_RunStillBusyWhenTheWaitRunsOut_WritesNoLogEarlyOrLate</code>: <code>Assert.Null() Failure: Value is not null</code>.</td>
+<td>See section 3: the stop with a call in flight wrote a complete file.</td><td class="pass">PASS</td></tr>
+</table>
+
+<h2>3. The consequence of follow-up 5: no live-names.json when a run outlives the 15 s wait</h2>
+<p><b>The question.</b> The developer reports that a run still going 15 s after the stop means no live-names.json. The brief
+gave a chat call in flight as the example. live-names.json is the owner's trial record, so losing it is a defect unless it is
+rare and clearly surfaced.</p>
+<p><b>A chat call in flight no longer causes it. Measured live:</b></p>
+<table>
+<tr><th>Case</th><th>What happened (app log)</th><th>Result</th></tr>
+<tr><td>Run 1: recording STOP while a name-finding call was in flight</td>
+<td><code>11:22:52.277 FindNamesAsync: 13 piece(s), 0 known, 1 shown</code>. <code>11:22:53.133 EndRecording ... running=True</code>
+(0.86 s into the call). The call never answered: no <code>PostChatAsync: status=</code> line and no <code>candidate(s)</code> line follow it.
+Two flushed pieces were transcribed. <code>11:22:54.592 stopped (recording stopped)</code>. <code>11:22:54.601 EndRecording: done, log=...live-names.json</code>.
+<code>POST /record/stop</code> returned in 2287 ms. The file has <code>endReason</code> "recording stopped", <code>offAtSeconds</code> 325, 93 pieces (<code>qa-run1-stop-during-find-call.json</code>).</td>
+<td class="pass">Complete file, 1.47 s after the stop began</td></tr>
+<tr><td>Run 3: switch-OFF (HUD button) while the KNOWN-NAMES call was in flight</td>
+<td><code>11:28:01.431 EnsureKnownNamesAsync: current=...</code>, <code>11:28:01.801 hud: names toggled -&gt; off</code>, <code>11:28:01.816 stopped (turned off): session 1</code>. That is 15 ms. The look-up never answered.</td>
+<td class="pass">Run ended at once</td></tr>
+<tr><td>Run 2: switch-OFF (HUD button) while a name-finding call was in flight</td>
+<td><code>11:27:39.340 FindNamesAsync: 9 piece(s), 2 known</code>, <code>11:27:39.378 hud: names toggled -&gt; off</code>, <code>11:27:39.393 stopped (turned off)</code>.</td>
+<td class="pass">Run ended in 53 ms</td></tr>
+</table>
+<p>Why this holds: <code>DevThrottleClient.PostChatAsync</code> passes the caller's token into every <code>HttpClient.SendAsync</code>
+(through a linked token, DevThrottleClient.cs:243-251), every retry delay (<code>Task.Delay(delay, ct)</code>, :222) and the 401
+key recovery (:200). So a call that could otherwise take about 2 minutes ends as soon as the stop cancels it.</p>
+<p><b>What can still cause it:</b> local work that ignores the token and runs past 15 s after the stop. That means one of these:
+(a) a Whisper transcription that does not stop on <code>abort</code>. Live, a piece took at most 2.96 s.
+(b) The earlier-transcripts disk read, a synchronous read inside <code>Task.Run</code> (LiveNamesController.cs:629). A recordings folder under
+OneDrive with online-only files could stall there while they download. (c) The synchronous model load. Each needs a hang more than 5 times
+longer than anything measured here.</p>
+<p><b>Judgement: rare, and surfaced only in the app log. Not a defect for this PR.</b> It is rare because the case the brief gave,
+a chat call in flight, is cancelled at once (shown live twice). When it does happen, it writes an ERROR line naming the folder:
+<code>[LiveNames] EndRecording: N run(s) still had not ended after 15s - live-names.json NOT written for &lt;dir&gt;</code>.
+The owner does not see it in the app, because the HUD has closed by then. Writing a partial file instead would be the
+early write the gate rejected. <b>Recommended follow-up issue (not filed by QA):</b> show the missed trial log where the owner
+looks, for example as a note in the recording's manifest or the stop result. Also make the earlier-transcripts read
+honour cancellation, because that is the one plausible route to the 15 s.</p>
+
+<h2>4. Acceptance criteria, re-checked</h2>
+<p>The live runs used the PR build from <code>src\AgentEyes.App\bin\x64\Release\net8.0-windows10.0.19041.0\AgentEyesApp.exe</code>.
+Recordings were started with the owner's "Meetings" preset (video, mic + system) through UIA InvokePattern on the main window: the HUD exists
+only for recordings started from the app's own Record button. Names was switched on through <code>POST /live-names/on</code> (run 1, run 3
+session 2) or the HUD's own Names button through UIA (run 2, run 3 session 1). Meeting audio was played with ffplay through the default
+speakers, from 2700 s of a recorded meeting for 300 s. I chose that stretch because it measured about 205 s of speech in 330 s with
+ffmpeg silencedetect; the round-1 stretch was mostly silence. No window was forced to the foreground and no input was synthesized.</p>
+<table>
+<tr><th>#</th><th>Criterion</th><th>Actual (evidence)</th><th>Result</th></tr>
+<tr><td>1</td><td>"Names" toggle on the HUD, by UIA name, off at the start of each recording</td>
+<td>All 4 recordings: Button <code>Names</code>, HelpText <code>off</code>, <code>/status</code> LiveNames <code>Enabled=false, State=off</code>
+at the start (<code>qa-run1-hud-at-start.json</code>, <code>startButtonHelp</code> in the run 2/3/control files). Run 3 began right after run 2, which had Names on.</td><td class="pass">PASS</td></tr>
+<tr><td>2</td><td>On + 5 min of a meeting through the speakers: listening, numeric lag, at least one card; the HUD shows the same cards</td>
+<td>Run 1: <code>/live-names/on</code> answered in 8 ms (<code>starting</code>), <code>listening</code> 0.8 s later (model cached). At 300.5 s:
+<code>State=listening</code>, <code>LagSeconds=1.43</code>, 1 card, <code>Error=null</code>. HUD over UIA: <code>HudNamesStatus</code> =
+<code>Listening - 1.4 s behind</code>, Names HelpText <code>on</code>, 1 card. Names, abouts and sources equal <code>/status</code>:
+<code>true/true/true</code> (<code>qa-run1-status-vs-hud.redacted.json</code>). The same check returns false when one name is planted in the
+HUD list. 148 <code>/status</code> samples about every 2 s are in <code>qa-run1-status-samples.json</code>: all 148 read <code>listening</code>, and 146 have a numeric lag. The first two came before the first piece. The HUD grew from 489x52 to 489x147.</td><td class="pass">PASS</td></tr>
+<tr><td>3</td><td>The recording is intact: recording.mp4 plays, audio duration matches the recording length within 2 s, transcript produced as today</td>
+<td>Run 1: <code>ffmpeg -v error -i recording.mp4 -f null -</code> gave 0 error lines. h264 325.20 s, aac 322.09 s. The stop reported
+<code>DurationSeconds=324.96</code>, and the manifest says 325.2. <b>The audio is 2.87 s short of the stop length and 3.11 s short of the manifest,
+which is over the 2 s in the criterion.</b> transcript.json (39 segments), transcript.txt and transcript.en.vtt were produced, and the manifest says
+<code>Transcript=transcript.json</code>. All 4 test recordings were transcribed.<br>
+<b>The gap is not caused by this PR.</b> It is pre-existing issue #272.
+<pre>recording (PR build)          Names     manifest  audio    gap vs manifest
+run 1                         on        325.20    322.09   3.11
+control                       NEVER on   71.53     68.97   2.56  (1.95 vs its stop length 70.92)
+run 2                         on        106.07    103.71   2.36
+run 3                         on          5.53      4.28   1.25
+release build, round 1 table  -         591-3337  -        2.75-2.98</pre>
+<b>Decision (from the session that started this QA run): met except the #272 audio gap.</b> Run 1 is 2.87 s short of its stop length and 3.11 s short of its manifest. The control in the same build, with Names never on, is 2.56 s short of its manifest. The gap is <a href="https://github.com/thefrederiksen/agenteyes-app/issues/272">#272</a>, which stays open. The recording itself decodes cleanly and was transcribed as before.</td><td><span class="pass">PASS except #272</span></td></tr>
+<tr><td>4</td><td>Card rules with a fake clock</td>
+<td><code>LiveNamesRulesTests</code> all pass in the gate run: unconfirmed single mention not shown, second piece or known match shown,
+two confirms 60 s apart, sixth drops the oldest, repeated name never twice. <code>NameCardRules.cs</code> is unchanged since round 1, where the gate
+read and accepted it. Live: one candidate heard in 2 pieces was confirmed and shown at 156.7 s. One candidate heard once was not shown
+(<code>qa-run1-live-names.redacted.json</code>).</td><td class="pass">PASS</td></tr>
+<tr><td>5</td><td>Known-names window: 11 h in, 13 h out, current out</td>
+<td><code>LiveNamesKnownWindowTests</code> and <code>ReadEarlier_TwelveHourWindow_...</code> pass. <code>KnownNamesSource.cs</code> is unchanged. Live:
+run 1 found no earlier recording in the window, because the round-1 test recordings had been deleted. Run 2 read 1 earlier recording (run 1).
+Run 3 read 3 (run 1, the control and run 2). The current recording was not counted.</td><td class="pass">PASS</td></tr>
+<tr><td>6</td><td>VAD cutter on synthetic audio</td>
+<td><code>LiveNamesAudioTests</code> pass. <code>VadPieceCutter.cs</code> is unchanged. Live: the longest of 93 pieces in run 1 is 10.0 s.</td><td class="pass">PASS</td></tr>
+<tr><td>7</td><td>live-names.json written on stop when the feature was on, with the fields; not written when never on</td>
+<td>Run 1: top level <code>version, model, settings, sessions, knownNames, pieces, candidates, cards, errors</code>. Pieces <code>id, stream, start, end, text, lag</code>:
+93 pieces, you 53 / them 40, lag 0.69-2.96 s. Candidates <code>name, about, known, knownSource, pieces, firstHeardSeconds, confirmedAtSeconds, shown, shownAtSeconds</code>: 2.
+Cards <code>name, about, source, shownAtSeconds</code>: 1. Errors: 0. Session 1 <code>on=1.5 off=325 "recording stopped"</code>.<br>
+Run 2: session <code>off=93 "turned off"</code>, 32 pieces, 2 known. Run 3: two sessions, <code>[1 off=1.4 "turned off"] [2 off=4.8 "recording stopped"]</code>.<br>
+Control (never on): no live-names.json. The log says <code>EndRecording: done, log not written - never switched on</code>.</td><td class="pass">PASS</td></tr>
+<tr><td>8</td><td>Off, stop and discard end the worker; the log shows the stop and no transcription after it</td>
+<td>4 <code>stopped (...)</code> lines over the runs: 2 turned off and 2 recording stopped. Across 127 piece lines, <b>0</b> come after a
+<code>stopped</code> line before the next <code>TurnOn</code>. The same check reports 1 when one piece line is planted after a stop. In run 2, 12 s of audio
+played after the switch-off and produced no piece. <code>WhisperLiveSpeechToText Dispose</code> is logged on every path. Discard goes through the same
+<code>EndRecording</code>. Round 1 proved discard live, and the stop path is the code that changed. I did not rerun discard live: the HUD Discard
+on a OneDrive folder hits the pre-existing <code>shots</code> access error (round-1 report 5.2).</td><td class="pass">PASS</td></tr>
+<tr><td>9</td><td>UI thread never blocks: "Starting..." within 100 ms; download and load off the UI thread</td>
+<td>Run 2: UIA Invoke of the HUD's Names button returned in 15 ms. The first UIA read of <code>HudNamesStatus</code> showed <code>Starting...</code>
+60 ms after the invoke began. <code>/live-names/on</code> answered in 8 ms. Sign-in, model load, the known-names look-up and every chat call run in
+<code>RunAsync</code> parts started with <code>Task.Run</code> (:368-371). <code>HudResponsivenessTests</code> pass.</td><td class="pass">PASS</td></tr>
+<tr><td>10</td><td>A failure: one line in the panel, logged, never stops or damages the recording; no silent fallback</td>
+<td>Unit tests pass: not signed in, model load failure and retry, failed find sent again, look-up failure (<code>Earlier meetings not used: ...</code>),
+and camera-only. In the new code a failed look-up is a panel line, and its text is sent again later. It is not a silent gap. Runtime failures were not
+induced: signing the owner's account out or cutting the network on their machine is out of bounds.</td><td class="pass">PASS (unit + code)</td></tr>
+<tr><td>11</td><td>New public methods log entry, exit and errors; build and test green</td>
+<td>Section 1. New and changed paths log: <code>EnsureKnownNamesAsync</code> start, result and FAILED; <code>FindNamesAsync</code> start, count and FAILED;
+flush; <code>Worker: every queued piece transcribed</code>; the stop-while-loading warning; the NOT-written error. The shared log holds no live text
+and no names: piece lines carry <code>chars=N</code> only (checked across all 248 live-names lines, <code>qa-app-log-livenames.txt</code>).</td><td class="pass">PASS</td></tr>
+</table>
+
+<h2>5. Review findings (non-blocking)</h2>
+<ul>
+<li><b>Stop latency.</b> With Names on, <code>POST /record/stop</code> took 2287 ms (run 1) and 2542 ms (run 3). The control took 835 ms. That is the
+flushed-piece drain: up to 3 s by design (<code>RecordingStopDrainTimeout</code>), plus up to 15 s in the abnormal case.</li>
+<li><b>Text flushed at the stop is never classified for names.</b> The finder is cancelled at the stop, so the last pieces are in live-names.json
+as text but were never offered to the card rules. For a stop this does not matter; it is said here so that nobody reads the trial log
+expecting otherwise.</li>
+<li><b>A failed look-up is retried only by a later run</b> (switch off and on), not inside the same run. That meets the gate's requirement ("once the
+list exists"). Until then the panel shows the error line.</li>
+<li><b>The known-names wait test uses a 300 ms wall-clock window.</b> The test says so itself. My mutation run shows that it fires.</li>
+<li><b>The HUD redraw lags <code>/status</code> by up to one 200 ms tick.</b> Right after the switch-off, the HUD read <code>Stopping...</code> while
+<code>/status</code> already said <code>off</code>.</li>
+<li>The round-1 gate's follow-ups 4, 6 and 7 are issues #274, #275 and #276, and were not touched, as agreed.</li>
+</ul>
+
+<h2>6. Not proven here</h2>
+<ul>
+<li>A recording STOP while the known-names call was in flight. It was staged, but the 0.9 s look-up answered first. The same token cancels it,
+and that was shown live for the switch-off during the look-up and the stop during a find call.</li>
+<li>Follow-ups 1 and 2 live: they need a long chat outage or a slow call. Unit tests and code cover them, and the mutation run shows those tests fire.</li>
+<li>Runtime failure paths and CPU load, as in round 1.</li>
+</ul>
+
+<h2>7. Evidence files (this folder)</h2>
+<ul>
+<li><code>qa-mutation-old-controller.txt</code>: the 8 new tests failing on the 737e620 controller.</li>
+<li><code>qa-run1-*.json</code>: HUD at start, on timing, /status samples, /status vs HUD (redacted), the stop during a find call, and live-names.json (redacted).</li>
+<li><code>qa-run2-known-then-off-during-find.json</code>, <code>qa-run3-off-and-stop-during-known-call.json</code>, <code>qa-control-names-never-on.json</code>.</li>
+<li><code>qa-app-log-livenames.txt</code>: every live-names, model, chat-status and HUD-toggle line from the PR build in these runs (identity scrubbed).</li>
+<li><code>qa-idle-on-409.txt</code>: <code>POST /live-names/on</code> while idle returns HTTP 409.</li>
+</ul>
+<p>Machine restored: the owner's installed app was idle (state=idle, 0 pending) before it was stopped. It was relaunched with <code>--tray</code>
+and read idle again afterwards. The four test recordings are in the Recycle Bin.</p>
+</body>
+</html>

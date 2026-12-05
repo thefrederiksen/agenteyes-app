@@ -1,0 +1,70 @@
+{
+  "mode": "cancel",
+  "dir": "D:\\Personal\\OneDrive\\Videos\\AgentEyes\\2026-12-05_112800_video",
+  "startLiveNames": {
+    "Enabled": false,
+    "State": "off",
+    "LagSeconds": null,
+    "Error": null,
+    "Cards": []
+  },
+  "startButtonHelp": "off",
+  "s1": {
+    "knownStart": "11:28:01.431 [pid 79096] [INFO] [LiveNames] EnsureKnownNamesAsync: current=D:\\Personal\\OneDrive\\Videos\\AgentEyes\\2026-12-05_112800_video",
+    "completedBeforeOff": false,
+    "offInvokeMs": 5,
+    "stopped": "11:28:01.816 [pid 79096] [INFO] [LiveNames] stopped (turned off): session 1, dropped pieces=0"
+  },
+  "s2": {
+    "knownStart": "11:28:04.842 [pid 79096] [INFO] [LiveNames] EnsureKnownNamesAsync: current=D:\\Personal\\OneDrive\\Videos\\AgentEyes\\2026-12-05_112800_video",
+    "completedBeforeStop": false
+  },
+  "stopMs": 2542,
+  "stopResponse": {
+    "Dir": "D:\\Personal\\OneDrive\\Videos\\AgentEyes\\2026-12-05_112800_video",
+    "File": "D:\\Personal\\OneDrive\\Videos\\AgentEyes\\2026-12-05_112800_video\\recording.mp4",
+    "DurationSeconds": 4.82,
+    "Shots": 0
+  },
+  "log": [
+    "11:28:00.932 [INFO] [LiveNames] BeginRecording: dir=D:\\Personal\\OneDrive\\Videos\\AgentEyes\\2026-12-05_112800_video audioTapped=True",
+    "11:28:01.429 [INFO] hud: names toggled -> on",
+    "11:28:01.430 [INFO] [LiveNames] TurnOn: starting (session 1) at 1.0s",
+    "11:28:01.431 [INFO] [LiveNames] EnsureKnownNamesAsync: current=D:\\Personal\\OneDrive\\Videos\\AgentEyes\\2026-12-05_112800_video",
+    "11:28:01.431 [INFO] [WhisperLiveSpeechToText] LoadAsync: model=base.en cached=True",
+    "11:28:01.432 [INFO] [LiveNames] state -> loading",
+    "11:28:01.450 [INFO] [LiveNames] tap You: first buffer, 48000 Hz, 1 ch, 16-bit PCM, at 1.0s",
+    "11:28:01.460 [INFO] [LiveNames] tap Them: first buffer, 48000 Hz, 2 ch, 32-bit float, at 1.0s",
+    "11:28:01.603 [INFO] [WhisperLiveSpeechToText] LoadAsync: loaded C:\\Users\\<user>\\AppData\\Local\\AgentEyes\\models\\ggml-baseen.bin, threads=8",
+    "11:28:01.603 [INFO] [LiveNames] state -> listening",
+    "11:28:01.603 [INFO] [LiveNames] Worker: listening",
+    "11:28:01.801 [INFO] hud: names toggled -> off",
+    "11:28:01.802 [INFO] [LiveNames] TurnOff: stopping",
+    "11:28:01.802 [INFO] [LiveNames] Worker: every queued piece transcribed",
+    "11:28:01.803 [INFO] [WhisperLiveSpeechToText] Dispose",
+    "11:28:01.816 [INFO] [LiveNames] stopped (turned off): session 1, dropped pieces=0",
+    "11:28:03.547 [INFO] [DevThrottleClient] PostChatAsync: status=200, elapsed=914ms",
+    "11:28:04.842 [INFO] [LiveNames] TurnOn: starting (session 2) at 4.4s",
+    "11:28:04.842 [INFO] [LiveNames] EnsureKnownNamesAsync: current=D:\\Personal\\OneDrive\\Videos\\AgentEyes\\2026-12-05_112800_video",
+    "11:28:04.843 [INFO] [WhisperLiveSpeechToText] LoadAsync: model=base.en cached=True",
+    "11:28:04.843 [INFO] [LiveNames] state -> loading",
+    "11:28:04.852 [INFO] [LiveNames] tap You: first buffer, 48000 Hz, 1 ch, 16-bit PCM, at 4.4s",
+    "11:28:04.853 [INFO] [LiveNames] tap Them: first buffer, 48000 Hz, 2 ch, 32-bit float, at 4.4s",
+    "11:28:04.989 [INFO] [WhisperLiveSpeechToText] LoadAsync: loaded C:\\Users\\<user>\\AppData\\Local\\AgentEyes\\models\\ggml-baseen.bin, threads=8",
+    "11:28:04.989 [INFO] [LiveNames] state -> listening",
+    "11:28:04.989 [INFO] [LiveNames] Worker: listening",
+    "11:28:05.809 [INFO] [DevThrottleClient] PostChatAsync: status=200, elapsed=895ms",
+    "11:28:05.809 [INFO] [LiveNames] EnsureKnownNamesAsync: 2 known name(s) from 3 earlier recording(s)",
+    "11:28:06.199 [INFO] [LiveNames] EndRecording: dir=D:\\Personal\\OneDrive\\Videos\\AgentEyes\\2026-12-05_112800_video running=True everOn=True",
+    "11:28:06.200 [INFO] [LiveNames] tap You: flushed the piece in progress (0.3s)",
+    "11:28:06.200 [INFO] [LiveNames] tap Them: flushed the piece in progress (0.4s)",
+    "11:28:06.907 [INFO] [LiveNames] piece 1 you 4.5s+0.3s lag=0.71s chars=0",
+    "11:28:07.747 [INFO] [LiveNames] piece 2 them 4.4s+0.4s lag=1.55s chars=16",
+    "11:28:07.747 [INFO] [LiveNames] Worker: every queued piece transcribed",
+    "11:28:07.748 [INFO] [WhisperLiveSpeechToText] Dispose",
+    "11:28:07.759 [INFO] [LiveNames] stopped (recording stopped): session 2, dropped pieces=0",
+    "11:28:07.760 [INFO] [LiveNamesLog] Write: path=D:\\Personal\\OneDrive\\Videos\\AgentEyes\\2026-12-05_112800_video\\live-names.json pieces=2 candidates=0 cards=0",
+    "11:28:07.761 [INFO] [LiveNamesLog] Write: done",
+    "11:28:07.761 [INFO] [LiveNames] EndRecording: done, log=D:\\Personal\\OneDrive\\Videos\\AgentEyes\\2026-12-05_112800_video\\live-names.json"
+  ]
+}

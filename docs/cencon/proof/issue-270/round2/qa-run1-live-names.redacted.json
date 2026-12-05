@@ -1,0 +1,807 @@
+{
+  "version": 1,
+  "model": "base.en",
+  "settings": {
+    "pieceSilenceSeconds": 0.5,
+    "maxPieceSeconds": 10,
+    "nameFindIntervalSeconds": 30,
+    "cardSpacingSeconds": 60,
+    "maxVisibleCards": 5,
+    "piecesToConfirm": 2,
+    "knownNamesLookbackHours": 12
+  },
+  "sessions": [
+    {
+      "index": 1,
+      "onAtSeconds": 1.5,
+      "offAtSeconds": 325,
+      "endReason": "recording stopped",
+      "droppedPieces": 0
+    }
+  ],
+  "knownNames": [],
+  "pieces": [
+    {
+      "id": 1,
+      "stream": "you",
+      "start": 3.01,
+      "end": 4.45,
+      "text": "<18 chars>",
+      "lag": 0.82
+    },
+    {
+      "id": 2,
+      "stream": "them",
+      "start": 2.93,
+      "end": 4.55,
+      "text": "<20 chars>",
+      "lag": 1.65
+    },
+    {
+      "id": 3,
+      "stream": "you",
+      "start": 4.97,
+      "end": 11.21,
+      "text": "<87 chars>",
+      "lag": 0.81
+    },
+    {
+      "id": 4,
+      "stream": "them",
+      "start": 4.89,
+      "end": 14.89,
+      "text": "<134 chars>",
+      "lag": 0.88
+    },
+    {
+      "id": 5,
+      "stream": "you",
+      "start": 11.21,
+      "end": 14.99,
+      "text": "<44 chars>",
+      "lag": 1.58
+    },
+    {
+      "id": 6,
+      "stream": "you",
+      "start": 16.21,
+      "end": 20.57,
+      "text": "<69 chars>",
+      "lag": 0.97
+    },
+    {
+      "id": 7,
+      "stream": "them",
+      "start": 16.11,
+      "end": 23.65,
+      "text": "<102 chars>",
+      "lag": 0.95
+    },
+    {
+      "id": 8,
+      "stream": "you",
+      "start": 21.29,
+      "end": 23.69,
+      "text": "<31 chars>",
+      "lag": 1.78
+    },
+    {
+      "id": 9,
+      "stream": "you",
+      "start": 23.85,
+      "end": 26.63,
+      "text": "<42 chars>",
+      "lag": 0.78
+    },
+    {
+      "id": 10,
+      "stream": "them",
+      "start": 23.77,
+      "end": 26.63,
+      "text": "<43 chars>",
+      "lag": 1.58
+    },
+    {
+      "id": 11,
+      "stream": "you",
+      "start": 26.87,
+      "end": 28.79,
+      "text": "<31 chars>",
+      "lag": 0.93
+    },
+    {
+      "id": 12,
+      "stream": "you",
+      "start": 28.93,
+      "end": 35.33,
+      "text": "<80 chars>",
+      "lag": 0.98
+    },
+    {
+      "id": 13,
+      "stream": "you",
+      "start": 35.49,
+      "end": 36.33,
+      "text": "<4 chars>",
+      "lag": 0.77
+    },
+    {
+      "id": 14,
+      "stream": "them",
+      "start": 26.77,
+      "end": 36.77,
+      "text": "<135 chars>",
+      "lag": 1.01
+    },
+    {
+      "id": 15,
+      "stream": "you",
+      "start": 36.51,
+      "end": 37.91,
+      "text": "<30 chars>",
+      "lag": 0.87
+    },
+    {
+      "id": 16,
+      "stream": "you",
+      "start": 38.75,
+      "end": 41.25,
+      "text": "<31 chars>",
+      "lag": 0.83
+    },
+    {
+      "id": 17,
+      "stream": "you",
+      "start": 41.95,
+      "end": 46.23,
+      "text": "<60 chars>",
+      "lag": 0.72
+    },
+    {
+      "id": 18,
+      "stream": "them",
+      "start": 36.77,
+      "end": 46.77,
+      "text": "<170 chars>",
+      "lag": 0.88
+    },
+    {
+      "id": 19,
+      "stream": "you",
+      "start": 46.31,
+      "end": 49.97,
+      "text": "<76 chars>",
+      "lag": 1.14
+    },
+    {
+      "id": 20,
+      "stream": "you",
+      "start": 50.09,
+      "end": 52.97,
+      "text": "<48 chars>",
+      "lag": 0.72
+    },
+    {
+      "id": 21,
+      "stream": "you",
+      "start": 52.97,
+      "end": 54.47,
+      "text": "<30 chars>",
+      "lag": 0.74
+    },
+    {
+      "id": 22,
+      "stream": "them",
+      "start": 46.77,
+      "end": 56.77,
+      "text": "<174 chars>",
+      "lag": 0.9
+    },
+    {
+      "id": 23,
+      "stream": "you",
+      "start": 54.49,
+      "end": 59.99,
+      "text": "<77 chars>",
+      "lag": 0.75
+    },
+    {
+      "id": 24,
+      "stream": "you",
+      "start": 60.23,
+      "end": 65.77,
+      "text": "<91 chars>",
+      "lag": 0.92
+    },
+    {
+      "id": 25,
+      "stream": "you",
+      "start": 65.99,
+      "end": 66.99,
+      "text": "<22 chars>",
+      "lag": 0.69
+    },
+    {
+      "id": 26,
+      "stream": "them",
+      "start": 56.77,
+      "end": 65.81,
+      "text": "<158 chars>",
+      "lag": 0.9
+    },
+    {
+      "id": 27,
+      "stream": "you",
+      "start": 79.27,
+      "end": 82.57,
+      "text": "<23 chars>",
+      "lag": 0.73
+    },
+    {
+      "id": 28,
+      "stream": "them",
+      "start": 75.99,
+      "end": 79.61,
+      "text": "<29 chars>",
+      "lag": 2.96
+    },
+    {
+      "id": 29,
+      "stream": "you",
+      "start": 82.85,
+      "end": 85.01,
+      "text": "<37 chars>",
+      "lag": 1.3
+    },
+    {
+      "id": 30,
+      "stream": "them",
+      "start": 79.61,
+      "end": 82.41,
+      "text": "<37 chars>",
+      "lag": 1.52
+    },
+    {
+      "id": 31,
+      "stream": "you",
+      "start": 86.07,
+      "end": 88.37,
+      "text": "<52 chars>",
+      "lag": 0.75
+    },
+    {
+      "id": 32,
+      "stream": "them",
+      "start": 82.83,
+      "end": 85.79,
+      "text": "<36 chars>",
+      "lag": 0.75
+    },
+    {
+      "id": 33,
+      "stream": "you",
+      "start": 97.55,
+      "end": 99.49,
+      "text": "<24 chars>",
+      "lag": 0.76
+    },
+    {
+      "id": 34,
+      "stream": "them",
+      "start": 93.17,
+      "end": 95.33,
+      "text": "<24 chars>",
+      "lag": 1.34
+    },
+    {
+      "id": 35,
+      "stream": "you",
+      "start": 100.71,
+      "end": 101.53,
+      "text": "<4 chars>",
+      "lag": 0.74
+    },
+    {
+      "id": 36,
+      "stream": "them",
+      "start": 96.07,
+      "end": 97.01,
+      "text": "<4 chars>",
+      "lag": 1.48
+    },
+    {
+      "id": 37,
+      "stream": "you",
+      "start": 101.85,
+      "end": 105.19,
+      "text": "<73 chars>",
+      "lag": 0.77
+    },
+    {
+      "id": 38,
+      "stream": "them",
+      "start": 97.21,
+      "end": 100.45,
+      "text": "<78 chars>",
+      "lag": 1.46
+    },
+    {
+      "id": 39,
+      "stream": "them",
+      "start": 100.73,
+      "end": 103.85,
+      "text": "<58 chars>",
+      "lag": 0.74
+    },
+    {
+      "id": 40,
+      "stream": "you",
+      "start": 105.63,
+      "end": 108.77,
+      "text": "<61 chars>",
+      "lag": 1.67
+    },
+    {
+      "id": 41,
+      "stream": "you",
+      "start": 108.91,
+      "end": 114.99,
+      "text": "<103 chars>",
+      "lag": 0.82
+    },
+    {
+      "id": 42,
+      "stream": "you",
+      "start": 114.99,
+      "end": 115.75,
+      "text": "<3 chars>",
+      "lag": 0.84
+    },
+    {
+      "id": 43,
+      "stream": "them",
+      "start": 103.93,
+      "end": 110.49,
+      "text": "<108 chars>",
+      "lag": 1.47
+    },
+    {
+      "id": 44,
+      "stream": "you",
+      "start": 116.51,
+      "end": 122.87,
+      "text": "<101 chars>",
+      "lag": 0.83
+    },
+    {
+      "id": 45,
+      "stream": "them",
+      "start": 110.89,
+      "end": 116.91,
+      "text": "<106 chars>",
+      "lag": 1.58
+    },
+    {
+      "id": 46,
+      "stream": "them",
+      "start": 116.93,
+      "end": 120.23,
+      "text": "<59 chars>",
+      "lag": 0.85
+    },
+    {
+      "id": 47,
+      "stream": "you",
+      "start": 123.07,
+      "end": 126.31,
+      "text": "<59 chars>",
+      "lag": 1.7
+    },
+    {
+      "id": 48,
+      "stream": "you",
+      "start": 126.77,
+      "end": 129.69,
+      "text": "<54 chars>",
+      "lag": 0.82
+    },
+    {
+      "id": 49,
+      "stream": "them",
+      "start": 120.63,
+      "end": 123.67,
+      "text": "<54 chars>",
+      "lag": 1.62
+    },
+    {
+      "id": 50,
+      "stream": "them",
+      "start": 123.75,
+      "end": 126.31,
+      "text": "<39 chars>",
+      "lag": 0.8
+    },
+    {
+      "id": 51,
+      "stream": "you",
+      "start": 129.93,
+      "end": 132.39,
+      "text": "<34 chars>",
+      "lag": 1.53
+    },
+    {
+      "id": 52,
+      "stream": "you",
+      "start": 132.67,
+      "end": 138.45,
+      "text": "<95 chars>",
+      "lag": 0.77
+    },
+    {
+      "id": 53,
+      "stream": "them",
+      "start": 126.47,
+      "end": 132.65,
+      "text": "<98 chars>",
+      "lag": 1.49
+    },
+    {
+      "id": 54,
+      "stream": "them",
+      "start": 189.47,
+      "end": 190.57,
+      "text": "<13 chars>",
+      "lag": 0.92
+    },
+    {
+      "id": 55,
+      "stream": "them",
+      "start": 190.57,
+      "end": 191.77,
+      "text": "<15 chars>",
+      "lag": 0.7
+    },
+    {
+      "id": 56,
+      "stream": "you",
+      "start": 210.71,
+      "end": 213.35,
+      "text": "<41 chars>",
+      "lag": 0.74
+    },
+    {
+      "id": 57,
+      "stream": "you",
+      "start": 213.63,
+      "end": 216.49,
+      "text": "<48 chars>",
+      "lag": 0.71
+    },
+    {
+      "id": 58,
+      "stream": "you",
+      "start": 216.55,
+      "end": 218.13,
+      "text": "<18 chars>",
+      "lag": 0.96
+    },
+    {
+      "id": 59,
+      "stream": "them",
+      "start": 199.79,
+      "end": 209.79,
+      "text": "<192 chars>",
+      "lag": 0.98
+    },
+    {
+      "id": 60,
+      "stream": "you",
+      "start": 218.31,
+      "end": 224.11,
+      "text": "<115 chars>",
+      "lag": 0.89
+    },
+    {
+      "id": 61,
+      "stream": "them",
+      "start": 209.79,
+      "end": 212.13,
+      "text": "<24 chars>",
+      "lag": 1.63
+    },
+    {
+      "id": 62,
+      "stream": "them",
+      "start": 212.25,
+      "end": 213.77,
+      "text": "<28 chars>",
+      "lag": 0.78
+    },
+    {
+      "id": 63,
+      "stream": "you",
+      "start": 224.37,
+      "end": 225.99,
+      "text": "<28 chars>",
+      "lag": 1.57
+    },
+    {
+      "id": 64,
+      "stream": "them",
+      "start": 233.77,
+      "end": 234.55,
+      "text": "<4 chars>",
+      "lag": 0.69
+    },
+    {
+      "id": 65,
+      "stream": "you",
+      "start": 251.71,
+      "end": 252.73,
+      "text": "<8 chars>",
+      "lag": 0.71
+    },
+    {
+      "id": 66,
+      "stream": "you",
+      "start": 253.15,
+      "end": 256.29,
+      "text": "<44 chars>",
+      "lag": 0.74
+    },
+    {
+      "id": 67,
+      "stream": "them",
+      "start": 237.79,
+      "end": 243.35,
+      "text": "<56 chars>",
+      "lag": 0.77
+    },
+    {
+      "id": 68,
+      "stream": "you",
+      "start": 257.75,
+      "end": 264.43,
+      "text": "<84 chars>",
+      "lag": 0.78
+    },
+    {
+      "id": 69,
+      "stream": "them",
+      "start": 243.45,
+      "end": 249.91,
+      "text": "<72 chars>",
+      "lag": 1.36
+    },
+    {
+      "id": 70,
+      "stream": "them",
+      "start": 250.15,
+      "end": 251.17,
+      "text": "<5 chars>",
+      "lag": 0.8
+    },
+    {
+      "id": 71,
+      "stream": "them",
+      "start": 251.67,
+      "end": 252.53,
+      "text": "<5 chars>",
+      "lag": 0.69
+    },
+    {
+      "id": 72,
+      "stream": "you",
+      "start": 267.59,
+      "end": 269.37,
+      "text": "<34 chars>",
+      "lag": 0.72
+    },
+    {
+      "id": 73,
+      "stream": "them",
+      "start": 252.57,
+      "end": 254.67,
+      "text": "<34 chars>",
+      "lag": 0.91
+    },
+    {
+      "id": 74,
+      "stream": "you",
+      "start": 271.35,
+      "end": 272.55,
+      "text": "<20 chars>",
+      "lag": 0.71
+    },
+    {
+      "id": 75,
+      "stream": "them",
+      "start": 256.09,
+      "end": 257.49,
+      "text": "<20 chars>",
+      "lag": 1.31
+    },
+    {
+      "id": 76,
+      "stream": "you",
+      "start": 281.11,
+      "end": 282.45,
+      "text": "<11 chars>",
+      "lag": 0.75
+    },
+    {
+      "id": 77,
+      "stream": "them",
+      "start": 264.83,
+      "end": 266.57,
+      "text": "<9 chars>",
+      "lag": 1.43
+    },
+    {
+      "id": 78,
+      "stream": "you",
+      "start": 282.89,
+      "end": 292.65,
+      "text": "<157 chars>",
+      "lag": 1.31
+    },
+    {
+      "id": 79,
+      "stream": "them",
+      "start": 266.69,
+      "end": 275.79,
+      "text": "<154 chars>",
+      "lag": 2.46
+    },
+    {
+      "id": 80,
+      "stream": "you",
+      "start": 293.23,
+      "end": 296.47,
+      "text": "<53 chars>",
+      "lag": 0.83
+    },
+    {
+      "id": 81,
+      "stream": "them",
+      "start": 275.97,
+      "end": 279.61,
+      "text": "<54 chars>",
+      "lag": 1.43
+    },
+    {
+      "id": 82,
+      "stream": "them",
+      "start": 279.77,
+      "end": 284.01,
+      "text": "<57 chars>",
+      "lag": 0.82
+    },
+    {
+      "id": 83,
+      "stream": "you",
+      "start": 296.93,
+      "end": 301.35,
+      "text": "<57 chars>",
+      "lag": 1.61
+    },
+    {
+      "id": 84,
+      "stream": "you",
+      "start": 301.63,
+      "end": 302.65,
+      "text": "<4 chars>",
+      "lag": 1.14
+    },
+    {
+      "id": 85,
+      "stream": "you",
+      "start": 302.65,
+      "end": 308.01,
+      "text": "<98 chars>",
+      "lag": 0.82
+    },
+    {
+      "id": 86,
+      "stream": "them",
+      "start": 284.21,
+      "end": 294.21,
+      "text": "<166 chars>",
+      "lag": 0.89
+    },
+    {
+      "id": 87,
+      "stream": "you",
+      "start": 308.07,
+      "end": 311.73,
+      "text": "<64 chars>",
+      "lag": 1.53
+    },
+    {
+      "id": 88,
+      "stream": "you",
+      "start": 312.61,
+      "end": 313.95,
+      "text": "<21 chars>",
+      "lag": 0.74
+    },
+    {
+      "id": 89,
+      "stream": "you",
+      "start": 314.09,
+      "end": 315.97,
+      "text": "<20 chars>",
+      "lag": 0.73
+    },
+    {
+      "id": 90,
+      "stream": "you",
+      "start": 317.71,
+      "end": 321.43,
+      "text": "<55 chars>",
+      "lag": 0.82
+    },
+    {
+      "id": 91,
+      "stream": "them",
+      "start": 294.53,
+      "end": 304.53,
+      "text": "<119 chars>",
+      "lag": 0.89
+    },
+    {
+      "id": 92,
+      "stream": "you",
+      "start": 321.53,
+      "end": 325.01,
+      "text": "<38 chars>",
+      "lag": 0.69
+    },
+    {
+      "id": 93,
+      "stream": "them",
+      "start": 304.53,
+      "end": 306.43,
+      "text": "<21 chars>",
+      "lag": 1.44
+    }
+  ],
+  "candidates": [
+    {
+      "name": "<name-1>",
+      "about": "<59 chars>",
+      "known": false,
+      "knownSource": null,
+      "pieces": [
+        44,
+        45
+      ],
+      "firstHeardSeconds": 110.89,
+      "confirmedAtSeconds": 156.7,
+      "shown": true,
+      "shownAtSeconds": 156.7
+    },
+    {
+      "name": "<name-2>",
+      "about": "<18 chars>",
+      "known": false,
+      "knownSource": null,
+      "pieces": [
+        78
+      ],
+      "firstHeardSeconds": 282.89,
+      "confirmedAtSeconds": null,
+      "shown": false,
+      "shownAtSeconds": null
+    }
+  ],
+  "cards": [
+    {
+      "name": "<name-1>",
+      "about": "<59 chars>",
+      "source": "this meeting",
+      "shownAtSeconds": 156.7
+    }
+  ],
+  "errors": []
+}

@@ -1,0 +1,39 @@
+{
+  "at": "11:22:29.395",
+  "tSinceOn": 300.5,
+  "status": {
+    "Enabled": true,
+    "State": "listening",
+    "LagSeconds": 1.43,
+    "Error": null,
+    "Cards": [
+      {
+        "Name": "<name-1>",
+        "About": "<59 chars>",
+        "Source": "this meeting",
+        "ShownAtSeconds": 156.7
+      }
+    ]
+  },
+  "hud": {
+    "namesButton": {
+      "name": "Names",
+      "helpText": "on"
+    },
+    "status": "Listening - 1.4 s behind",
+    "error": null,
+    "cardNames": [
+      "<name-1>"
+    ],
+    "cardAbouts": [
+      "<59 chars>"
+    ],
+    "cardSources": [
+      "this meeting"
+    ],
+    "hudBounds": "1447,972,489,147"
+  },
+  "namesMatch": true,
+  "aboutsMatch": true,
+  "sourcesMatch": true
+}

@@ -1,0 +1,20 @@
+QA mutation run, issue #270 round 2. Worktree at 9870fd3 with src/AgentEyes.Core/LiveNames/LiveNamesController.cs replaced by its 737e620 version, plus four unused seam stubs (MaxBatchPieces, StopDrainTimeout, RecordingStopDrainTimeout, StopWait) so the new tests compile.
+Command: dotnet test tests\AgentEyes.Tests\AgentEyes.Tests.csproj -c Release --filter FullyQualifiedName~LiveNamesControllerTests
+
+Failed AgentEyes.Tests.LiveNamesControllerTests.FindNames_BacklogLongerThanOneCall_EveryPieceReachesASuccessfulCall [275 ms]
+Assert.All() Failure: 1 out of 1 items in the collection did not pass.
+Failed AgentEyes.Tests.LiveNamesControllerTests.Stop_SpeechStillInProgress_IsFlushedIntoTheTrialLog(turnOffFirst: False) [145 ms]
+Assert.Single() Failure: The collection was empty
+Failed AgentEyes.Tests.LiveNamesControllerTests.Stop_SpeechStillInProgress_IsFlushedIntoTheTrialLog(turnOffFirst: True) [136 ms]
+Assert.Single() Failure: The collection was empty
+Failed AgentEyes.Tests.LiveNamesControllerTests.FindNames_SwitchedOffBeforeTheTextWasClassified_TheNextRunClassifiesIt [10 s]
+timed out waiting for the previous run's text, classified by this run
+Failed AgentEyes.Tests.LiveNamesControllerTests.EndRecording_RunStillBusyWhenTheWaitRunsOut_WritesNoLogEarlyOrLate [15 s]
+Assert.Null() Failure: Value is not null
+Failed AgentEyes.Tests.LiveNamesControllerTests.FindNames_KnownNamesAnswerAfterTheFirstFindIsDue_WaitsAndAKnownNameSaidOnceBecomesACard [325 ms]
+Assert.Equal() Failure: Values differ
+Failed AgentEyes.Tests.LiveNamesControllerTests.Cards_DueWhileAChatCallIsInFlight_AppearWithoutWaitingForIt [10 s]
+timed out waiting for the second card during the call
+Failed AgentEyes.Tests.LiveNamesControllerTests.FindNames_KnownNamesLookupFailed_TextIsSentAgainOnceALaterRunHasTheList [10 s]
+timed out waiting for the earlier text, sent again with the list
+Failed!  - Failed:     8, Passed:    10, Skipped:     0, Total:    18, Duration: 47 s - AgentEyes.Tests.dll (net8.0)
