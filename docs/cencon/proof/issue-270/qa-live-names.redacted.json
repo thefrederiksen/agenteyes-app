@@ -1,0 +1,326 @@
+{
+  "version": 1,
+  "model": "base.en",
+  "settings": {
+    "pieceSilenceSeconds": 0.5,
+    "maxPieceSeconds": 10,
+    "nameFindIntervalSeconds": 30,
+    "cardSpacingSeconds": 60,
+    "maxVisibleCards": 5,
+    "piecesToConfirm": 2,
+    "knownNamesLookbackHours": 12
+  },
+  "sessions": [
+    {
+      "index": 1,
+      "onAtSeconds": 3.3,
+      "offAtSeconds": 360.7,
+      "endReason": "recording stopped",
+      "droppedPieces": 0
+    }
+  ],
+  "knownNames": 0,
+  "pieces": [
+    {
+      "id": 1,
+      "stream": "them",
+      "start": 26.62,
+      "end": 27.68,
+      "lag": 0.73,
+      "text": "<redacted, 14 chars>"
+    },
+    {
+      "id": 2,
+      "stream": "them",
+      "start": 150.56,
+      "end": 151.54,
+      "lag": 0.79,
+      "text": "<redacted, 11 chars>"
+    },
+    {
+      "id": 3,
+      "stream": "them",
+      "start": 159.44,
+      "end": 160.7,
+      "lag": 0.81,
+      "text": "<redacted, 0 chars>"
+    },
+    {
+      "id": 4,
+      "stream": "you",
+      "start": 162.75,
+      "end": 163.93,
+      "lag": 1.61,
+      "text": "<redacted, 0 chars>"
+    },
+    {
+      "id": 5,
+      "stream": "them",
+      "start": 161,
+      "end": 161.78,
+      "lag": 1.37,
+      "text": "<redacted, 6 chars>"
+    },
+    {
+      "id": 6,
+      "stream": "you",
+      "start": 164.29,
+      "end": 165.05,
+      "lag": 2.25,
+      "text": "<redacted, 6 chars>"
+    },
+    {
+      "id": 7,
+      "stream": "you",
+      "start": 178.03,
+      "end": 179.93,
+      "lag": 0.74,
+      "text": "<redacted, 44 chars>"
+    },
+    {
+      "id": 8,
+      "stream": "them",
+      "start": 173.96,
+      "end": 176.98,
+      "lag": 1.58,
+      "text": "<redacted, 48 chars>"
+    },
+    {
+      "id": 9,
+      "stream": "you",
+      "start": 203.73,
+      "end": 206.03,
+      "lag": 1.04,
+      "text": "<redacted, 43 chars>"
+    },
+    {
+      "id": 10,
+      "stream": "them",
+      "start": 200.42,
+      "end": 203.6,
+      "lag": 1.33,
+      "text": "<redacted, 43 chars>"
+    },
+    {
+      "id": 11,
+      "stream": "you",
+      "start": 209.07,
+      "end": 212.47,
+      "lag": 1.44,
+      "text": "<redacted, 49 chars>"
+    },
+    {
+      "id": 12,
+      "stream": "them",
+      "start": 205.76,
+      "end": 209.34,
+      "lag": 2.34,
+      "text": "<redacted, 58 chars>"
+    },
+    {
+      "id": 13,
+      "stream": "you",
+      "start": 212.83,
+      "end": 216.31,
+      "lag": 1.01,
+      "text": "<redacted, 34 chars>"
+    },
+    {
+      "id": 14,
+      "stream": "them",
+      "start": 209.54,
+      "end": 213.3,
+      "lag": 2.02,
+      "text": "<redacted, 45 chars>"
+    },
+    {
+      "id": 15,
+      "stream": "you",
+      "start": 216.63,
+      "end": 217.55,
+      "lag": 1.82,
+      "text": "<redacted, 11 chars>"
+    },
+    {
+      "id": 16,
+      "stream": "you",
+      "start": 217.59,
+      "end": 221.01,
+      "lag": 1.25,
+      "text": "<redacted, 38 chars>"
+    },
+    {
+      "id": 17,
+      "stream": "them",
+      "start": 213.34,
+      "end": 220.12,
+      "lag": 1.39,
+      "text": "<redacted, 73 chars>"
+    },
+    {
+      "id": 18,
+      "stream": "you",
+      "start": 221.07,
+      "end": 223.33,
+      "lag": 2.76,
+      "text": "<redacted, 33 chars>"
+    },
+    {
+      "id": 19,
+      "stream": "them",
+      "start": 220.7,
+      "end": 221.54,
+      "lag": 2.59,
+      "text": "<redacted, 9 chars>"
+    },
+    {
+      "id": 20,
+      "stream": "you",
+      "start": 223.99,
+      "end": 224.79,
+      "lag": 3.73,
+      "text": "<redacted, 9 chars>"
+    },
+    {
+      "id": 21,
+      "stream": "them",
+      "start": 237.04,
+      "end": 237.86,
+      "lag": 1.43,
+      "text": "<redacted, 4 chars>"
+    },
+    {
+      "id": 22,
+      "stream": "you",
+      "start": 241.41,
+      "end": 245.89,
+      "lag": 1.29,
+      "text": "<redacted, 105 chars>"
+    },
+    {
+      "id": 23,
+      "stream": "you",
+      "start": 246.29,
+      "end": 247.11,
+      "lag": 0.97,
+      "text": "<redacted, 4 chars>"
+    },
+    {
+      "id": 24,
+      "stream": "them",
+      "start": 238.14,
+      "end": 244.78,
+      "lag": 1.16,
+      "text": "<redacted, 113 chars>"
+    },
+    {
+      "id": 25,
+      "stream": "you",
+      "start": 248.85,
+      "end": 256.19,
+      "lag": 1.32,
+      "text": "<redacted, 127 chars>"
+    },
+    {
+      "id": 26,
+      "stream": "them",
+      "start": 245.22,
+      "end": 252.98,
+      "lag": 2.6,
+      "text": "<redacted, 129 chars>"
+    },
+    {
+      "id": 27,
+      "stream": "them",
+      "start": 257.36,
+      "end": 258.34,
+      "lag": 1.04,
+      "text": "<redacted, 5 chars>"
+    },
+    {
+      "id": 28,
+      "stream": "you",
+      "start": 263.49,
+      "end": 264.27,
+      "lag": 0.99,
+      "text": "<redacted, 5 chars>"
+    },
+    {
+      "id": 29,
+      "stream": "them",
+      "start": 259.32,
+      "end": 261.14,
+      "lag": 1.78,
+      "text": "<redacted, 5 chars>"
+    },
+    {
+      "id": 30,
+      "stream": "them",
+      "start": 261.66,
+      "end": 262.62,
+      "lag": 1.1,
+      "text": "<redacted, 7 chars>"
+    },
+    {
+      "id": 31,
+      "stream": "you",
+      "start": 266.35,
+      "end": 271.07,
+      "lag": 1.32,
+      "text": "<redacted, 105 chars>"
+    },
+    {
+      "id": 32,
+      "stream": "them",
+      "start": 263.06,
+      "end": 267.86,
+      "lag": 2.36,
+      "text": "<redacted, 105 chars>"
+    }
+  ],
+  "candidates": [
+    {
+      "name": "<name-1>",
+      "about": "<redacted about, 32 chars>",
+      "known": false,
+      "knownSource": null,
+      "pieces": [
+        25,
+        26
+      ],
+      "firstHeardSeconds": 245.22,
+      "confirmedAtSeconds": 280.4,
+      "shown": true,
+      "shownAtSeconds": 280.9
+    },
+    {
+      "name": "<name-2>",
+      "about": "<redacted about, 43 chars>",
+      "known": false,
+      "knownSource": null,
+      "pieces": [
+        31,
+        32
+      ],
+      "firstHeardSeconds": 263.06,
+      "confirmedAtSeconds": 280.4,
+      "shown": true,
+      "shownAtSeconds": 341
+    }
+  ],
+  "cards": [
+    {
+      "name": "<name-1>",
+      "about": "<redacted about, 32 chars>",
+      "source": "this meeting",
+      "shownAtSeconds": 280.9
+    },
+    {
+      "name": "<name-2>",
+      "about": "<redacted about, 43 chars>",
+      "source": "this meeting",
+      "shownAtSeconds": 341
+    }
+  ],
+  "errors": []
+}

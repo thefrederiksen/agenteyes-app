@@ -1,0 +1,11 @@
+{
+  "toggleFound": true,
+  "toggleType": "ControlType.Button",
+  "toggleHelpText": "off",
+  "status": "",
+  "error": "",
+  "cardNames": [],
+  "cardAbouts": [],
+  "cardSources": [],
+  "hudBounds": "1447,972,489,52"
+}
