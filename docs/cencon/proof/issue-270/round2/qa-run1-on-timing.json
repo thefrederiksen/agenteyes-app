@@ -1,0 +1,15 @@
+{
+  "onMs": 8,
+  "response": {
+    "Enabled": true,
+    "State": "starting",
+    "LagSeconds": null,
+    "Error": null,
+    "Cards": []
+  },
+  "hudStatusRightAfter": null,
+  "hudButtonRightAfter": {
+    "name": "Names",
+    "helpText": "off"
+  }
+}

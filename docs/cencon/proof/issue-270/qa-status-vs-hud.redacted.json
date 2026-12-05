@@ -1,0 +1,48 @@
+{
+  "status_liveNames": {
+    "Enabled": true,
+    "State": "listening",
+    "LagSeconds": 2.36,
+    "Error": null,
+    "Cards": [
+      {
+        "Name": "<name-2>",
+        "About": "<redacted about, 43 chars>",
+        "Source": "this meeting",
+        "ShownAtSeconds": 341
+      },
+      {
+        "Name": "<name-1>",
+        "About": "<redacted about, 32 chars>",
+        "Source": "this meeting",
+        "ShownAtSeconds": 280.9
+      }
+    ]
+  },
+  "hud_uia": {
+    "toggle_Name": "Names",
+    "toggleFound": true,
+    "toggleType": "ControlType.Button",
+    "toggleHelpText": "on",
+    "HudNamesStatus": "Listening - 2.4 s behind",
+    "HudNamesError": "",
+    "hudBounds": "1447,972,489,212",
+    "HudNameCardName": [
+      "<name-2>",
+      "<name-1>"
+    ],
+    "HudNameCardAbout": [
+      "<redacted about, 43 chars>",
+      "<redacted about, 32 chars>"
+    ],
+    "HudNameCardSource": [
+      "this meeting",
+      "this meeting"
+    ]
+  },
+  "hud_matches_status": {
+    "names_in_order": true,
+    "abouts_in_order": true,
+    "sources_in_order": true
+  }
+}

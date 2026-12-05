@@ -1,0 +1,25 @@
+{
+  "at": "11:17:28.756",
+  "hud": {
+    "namesButton": {
+      "name": "Names",
+      "helpText": "off"
+    },
+    "status": null,
+    "error": null,
+    "cardNames": [],
+    "cardAbouts": [],
+    "cardSources": [],
+    "hudBounds": "1447,972,489,52"
+  },
+  "statusLiveNames": {
+    "Enabled": false,
+    "State": "off",
+    "LagSeconds": null,
+    "Error": null,
+    "Cards": []
+  },
+  "mode": "video",
+  "source": "mixed",
+  "dir": "D:\\Personal\\OneDrive\\Videos\\AgentEyes\\2026-12-05_111727_video"
+}

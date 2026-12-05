@@ -9,6 +9,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using AgentEyes;
+using AgentEyes.LiveNames;
 using AgentEyes.Preview;
 
 namespace AgentEyes.App
@@ -89,6 +90,15 @@ namespace AgentEyes.App
         private readonly TextBlock _previewStatus;
         private readonly Button[] _modeButtons;
         private readonly Button[] _cornerButtons;
+
+        // ---- live names (issue #270) ----------------------------------------
+        private readonly Button _namesToggle;
+        private readonly Border _namesPanel;
+        private readonly TextBlock _namesStatus;
+        private readonly TextBlock _namesError;
+        private readonly StackPanel _namesCards;
+        private bool _namesOn;
+        private int _namesVersion = -1;
 
         /// <summary>
         /// The size this HUD was last given while it was manually sized, i.e. while the preview
@@ -180,6 +190,22 @@ namespace AgentEyes.App
             AutomationName(_previewToggle, "Show preview");
             _previewToggle.Click += (_, _) => TogglePreview();
             row.Children.Add(_previewToggle);
+
+            // Issue #270: live names - the names said in this meeting, shown privately on this HUD
+            // (which screen capture cannot see). Off at the start of every recording; not persisted.
+            // The UI Automation name is fixed at "Names" in both states; the help text says which.
+            _namesToggle = new Button
+            {
+                Style = Res<Style>("DkMini"),
+                Height = 30, FontSize = 12,
+                Margin = new Thickness(0, 0, 6, 0),
+                Content = "Names",
+                ToolTip = "Show the names said in this meeting, privately on this indicator",
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            AutomationName(_namesToggle, "Names");
+            _namesToggle.Click += (_, _) => ToggleNames();
+            row.Children.Add(_namesToggle);
 
             // Issue #98: take the HUD off the screen (a one-screen person sharing it in a meeting)
             // while the recording carries on. Grey and apart from the red STOP so it is never hit
@@ -349,12 +375,46 @@ namespace AgentEyes.App
             _previewPanel.Children.Add(controls);
             _previewPanel.Children.Add(surfaceHost);
 
+            // ---- the live names panel (issue #270) ---------------------------
+            _namesStatus = new TextBlock
+            {
+                Foreground = Res<Brush>("RdDim"),
+                FontSize = 11,
+                Margin = new Thickness(0, 0, 0, 4),
+            };
+            AutomationId(_namesStatus, "HudNamesStatus");
+            _namesError = new TextBlock
+            {
+                Foreground = Res<Brush>("DkRed"),
+                FontSize = 11,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 4),
+                Visibility = Visibility.Collapsed,
+            };
+            AutomationId(_namesError, "HudNamesError");
+            _namesCards = new StackPanel();
+            var namesBody = new StackPanel();
+            namesBody.Children.Add(_namesStatus);
+            namesBody.Children.Add(_namesError);
+            namesBody.Children.Add(_namesCards);
+            _namesPanel = new Border
+            {
+                Margin = new Thickness(14, 0, 12, 10),
+                MaxWidth = 380,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Child = namesBody,
+                Visibility = Visibility.Collapsed,
+            };
+
             var body = new Grid();
+            body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             Grid.SetRow(row, 0);
-            Grid.SetRow(_previewPanel, 1);
+            Grid.SetRow(_namesPanel, 1);
+            Grid.SetRow(_previewPanel, 2);
             body.Children.Add(row);
+            body.Children.Add(_namesPanel);
             body.Children.Add(_previewPanel);
 
             Content = new Border
@@ -388,6 +448,9 @@ namespace AgentEyes.App
             // taps whether to publish; only remembering the choice belongs to a person.
             ApplyPreviewState();
 
+            // A HUD put back on screen (issue #98) shows live names as they are, not as off.
+            RenderNames(_svc.LiveNames.Snapshot());
+
             _timer.Tick += (_, _) => OnTick();
             _timer.Start();
         }
@@ -403,6 +466,9 @@ namespace AgentEyes.App
         private static void AutomationName(UIElement e, string name) =>
             System.Windows.Automation.AutomationProperties.SetName(e, name);
 
+        private static void AutomationId(UIElement e, string id) =>
+            System.Windows.Automation.AutomationProperties.SetAutomationId(e, id);
+
         private void OnTick()
         {
             // Once we show a Saving.../processing label, the stop flow owns the close - don't
@@ -413,6 +479,7 @@ namespace AgentEyes.App
             _elapsed.Text = t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t.Minutes:D2}:{t.Seconds:D2}" : $"{t.Minutes:D2}:{t.Seconds:D2}";
             _mic.Value = Math.Min(100, _svc.MicLevel * 180);
             _sys.Value = Math.Min(100, _svc.SystemLevel * 180);
+            RenderNames(_svc.LiveNames.Snapshot());
         }
 
         private async Task RunOnce(Func<Task> action, string busyLabel)
@@ -442,6 +509,8 @@ namespace AgentEyes.App
             _stopButton.Visibility = Visibility.Collapsed;
             _discardButton.Visibility = Visibility.Collapsed;
             _previewToggle.Visibility = Visibility.Collapsed;
+            _namesToggle.Visibility = Visibility.Collapsed;
+            _namesPanel.Visibility = Visibility.Collapsed;
             _hideButton.Visibility = Visibility.Collapsed;
             // The recording is over, so there is nothing live left to preview. Taking the panel down
             // here also means the HUD is back to its pill size for the save, and the person is not
@@ -468,6 +537,114 @@ namespace AgentEyes.App
                     "AgentEyes", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                 return;
             await RunOnce(_discard, "Discarding...");
+        }
+
+        // ---- live names (issue #270) ---------------------------------------
+
+        /// <summary>
+        /// Switch live names on or off. The feedback is immediate - the toggle and "Starting..." are
+        /// set before the service is told - and the service call itself only flips state and queues
+        /// background work: the model download and load, the earlier-meeting look-up and every chat
+        /// call run off this thread, so the STOP button this dispatcher also serves never waits.
+        /// </summary>
+        private void ToggleNames()
+        {
+            bool on = !_namesOn;
+            Log.Info($"hud: names toggled -> {(on ? "on" : "off")}");
+            _namesOn = on;
+            ApplyNamesToggle();
+            _namesPanel.Visibility = Visibility.Visible;
+            _namesStatus.Text = on ? "Starting..." : "Stopping...";
+            _namesError.Visibility = Visibility.Collapsed;
+            try
+            {
+                RenderNames(on ? _svc.LiveNames.TurnOn() : _svc.LiveNames.TurnOff());
+            }
+            catch (UsageException ex)
+            {
+                // The recording ended between the click and the call. Say so; nothing else to do.
+                Log.Warn($"hud: names {(on ? "on" : "off")} refused: {ex.Message}");
+                _namesOn = false;
+                ApplyNamesToggle();
+                ShowNamesError(ex.Message);
+            }
+        }
+
+        /// <summary>Draw the live-names state. Cheap when nothing changed: it compares a version number.</summary>
+        private void RenderNames(LiveNamesStatus st)
+        {
+            if (st.Version == _namesVersion && st.Enabled == _namesOn) return;
+            _namesVersion = st.Version;
+            _namesOn = st.Enabled;
+            ApplyNamesToggle();
+
+            bool show = st.Enabled || st.State is LiveNamesState.Stopping or LiveNamesState.Failed;
+            _namesPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            _namesStatus.Text = LiveNamesText.StatusLine(st.State, st.LagSeconds);
+            if (st.Error != null) ShowNamesError(st.Error);
+            else _namesError.Visibility = Visibility.Collapsed;
+
+            _namesCards.Children.Clear();
+            foreach (var card in st.Cards) _namesCards.Children.Add(NameCardView(card));
+        }
+
+        private void ShowNamesError(string message)
+        {
+            _namesPanel.Visibility = Visibility.Visible;
+            _namesError.Text = message;
+            _namesError.Visibility = Visibility.Visible;
+        }
+
+        private void ApplyNamesToggle()
+        {
+            if (_namesOn) _namesToggle.Background = Res<Brush>("RdAccent");
+            else _namesToggle.ClearValue(BackgroundProperty);
+            System.Windows.Automation.AutomationProperties.SetHelpText(_namesToggle, _namesOn ? "on" : "off");
+        }
+
+        /// <summary>One card: bold name, one line of who/what, and where it came from.</summary>
+        private static UIElement NameCardView(NameCard card)
+        {
+            var name = new TextBlock
+            {
+                Text = card.Name,
+                FontWeight = FontWeights.Bold,
+                FontSize = 13,
+                Foreground = Res<Brush>("RdText"),
+                TextWrapping = TextWrapping.Wrap,
+            };
+            AutomationId(name, "HudNameCardName");
+            var about = new TextBlock
+            {
+                Text = card.About,
+                FontSize = 12,
+                Foreground = Res<Brush>("RdText"),
+                TextWrapping = TextWrapping.Wrap,
+            };
+            AutomationId(about, "HudNameCardAbout");
+            var source = new TextBlock
+            {
+                Text = card.Source,
+                FontSize = 10,
+                Foreground = Res<Brush>("RdMuted"),
+                Margin = new Thickness(0, 2, 0, 0),
+            };
+            AutomationId(source, "HudNameCardSource");
+
+            var stack = new StackPanel();
+            stack.Children.Add(name);
+            if (card.About.Length > 0) stack.Children.Add(about);
+            stack.Children.Add(source);
+            return new Border
+            {
+                Background = Res<Brush>("RdSurface"),
+                BorderBrush = Res<Brush>("RdStroke"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(8, 5, 8, 6),
+                Margin = new Thickness(0, 0, 0, 4),
+                Child = stack,
+            };
         }
 
         // ---- live preview (issue #33) --------------------------------------

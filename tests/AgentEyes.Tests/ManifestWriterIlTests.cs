@@ -214,6 +214,8 @@ namespace AgentEyes.Tests
             "agenteyes.dll!AgentEyes.Housekeeping.Housekeeper::TruncateToTail -> System.IO.FileStream::.ctor x2",
             "agenteyes.dll!AgentEyes.Video.VideoFrame::ExtractJpeg -> System.IO.File::Delete x1",                      // the on-demand frame's temp file (issue #59), deleted in a finally
             "agenteyes.dll!AgentEyes.Housekeeping.PreservedAudioTranscode::TryDeletePartial -> System.IO.File::Delete x1",
+            "agenteyes.dll!AgentEyes.LiveNames.LiveNamesLog::Write -> System.IO.File::Move x1",           // live-names.json renamed into place (#270)
+            "agenteyes.dll!AgentEyes.LiveNames.LiveNamesLog::Write -> System.IO.File::WriteAllText x1",   // live-names.json, the live-names trial log (#270)
             "agenteyes.dll!AgentEyes.Log::Write -> System.IO.File::AppendAllText x1",                        // the app log
             "agenteyes.dll!AgentEyes.ManifestStore::WriteAtomic -> System.IO.File::Delete x1",               // THE manifest path: temp cleanup after a failed rename
             "agenteyes.dll!AgentEyes.ManifestStore::WriteAtomic -> System.IO.File::Move x1",                 // THE manifest path: the atomic rename
@@ -232,8 +234,9 @@ namespace AgentEyes.Tests
             "agenteyes.dll!AgentEyes.Package::RunAsync -> System.IO.File::WriteAllText x1",                  // walkthrough.html
             "agenteyes.dll!AgentEyes.Package::WriteTranscript -> System.IO.File::WriteAllText x2",           // transcript.json, transcript.<lang>.vtt
             "agenteyes.dll!AgentEyes.Package::WriteTranscript -> System.IO.StreamWriter::.ctor x1",          // transcript.txt
-            "agenteyes.dll!AgentEyes.Packaging.ModelStore::EnsureAsync -> System.IO.File::Delete x1",        // a partial Whisper model download
-            "agenteyes.dll!AgentEyes.Packaging.ModelStore::EnsureAsync -> System.IO.File::OpenWrite x1",     // the Whisper model download
+            "agenteyes.dll!AgentEyes.Packaging.ModelStore::DeletePart -> System.IO.File::Delete x1",         // a partial Whisper model download (.part)
+            "agenteyes.dll!AgentEyes.Packaging.ModelStore::EnsureAsync -> System.IO.File::Create x1",        // the Whisper model download, to .part
+            "agenteyes.dll!AgentEyes.Packaging.ModelStore::EnsureAsync -> System.IO.File::Move x1",          // the completed download renamed into place (#270)
             "agenteyes.dll!AgentEyes.Plugins.PluginPackage::CopyDir -> System.IO.File::Copy x1",             // installing a plugin's files
             "agenteyes.dll!AgentEyes.Plugins.PluginPackage::InstallZip -> System.IO.Compression.ZipFileExtensions::ExtractToDirectory x1", // a plugin zip unpacked into its folder
             "agenteyes.dll!AgentEyes.Plugins.PluginPackage::Remove -> System.IO.File::Delete x1",            // a removed plugin's settings

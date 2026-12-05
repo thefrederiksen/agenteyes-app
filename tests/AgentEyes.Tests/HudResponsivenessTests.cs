@@ -248,6 +248,8 @@ namespace AgentEyes.Tests
             "AgentEyes.App.HudWindow::ClosePreview",
             "AgentEyes.App.HudWindow::OnTick",
             "AgentEyes.App.HudWindow::ShowFrames",
+            "AgentEyes.App.HudWindow::ToggleNames",
+            "AgentEyes.App.HudWindow::RenderNames",
             "AgentEyes.App.HudUserResize::OnWindowMessage",
             "AgentEyes.App.HudUserResize::ByWindowState",
             "AgentEyes.App.HudUserResize::ByGrip",

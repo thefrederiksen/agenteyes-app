@@ -1,0 +1,25 @@
+{
+  "inflightSeen": true,
+  "inflightLine": "11:22:52.277 [pid 79096] [INFO] [LiveNames] FindNamesAsync: 13 piece(s), 0 known, 1 shown",
+  "stopMs": 2287,
+  "stopResponse": {
+    "Dir": "D:\\Personal\\OneDrive\\Videos\\AgentEyes\\2026-12-05_111727_video",
+    "File": "D:\\Personal\\OneDrive\\Videos\\AgentEyes\\2026-12-05_111727_video\\recording.mp4",
+    "DurationSeconds": 324.96,
+    "Shots": 0
+  },
+  "logAfter": [
+    "11:22:52.277 [pid 79096] [INFO] [LiveNames] FindNamesAsync: 13 piece(s), 0 known, 1 shown",
+    "11:22:53.133 [pid 79096] [INFO] [LiveNames] EndRecording: dir=D:\\Personal\\OneDrive\\Videos\\AgentEyes\\2026-12-05_111727_video running=True everOn=True",
+    "11:22:53.134 [pid 79096] [INFO] [LiveNames] tap You: flushed the piece in progress (3.5s)",
+    "11:22:53.134 [pid 79096] [INFO] [LiveNames] tap Them: flushed the piece in progress (1.9s)",
+    "11:22:53.827 [pid 79096] [INFO] [LiveNames] piece 92 you 321.5s+3.5s lag=0.69s chars=38",
+    "11:22:54.577 [pid 79096] [INFO] [LiveNames] piece 93 them 304.5s+1.9s lag=1.44s chars=21",
+    "11:22:54.577 [pid 79096] [INFO] [LiveNames] Worker: every queued piece transcribed",
+    "11:22:54.577 [pid 79096] [INFO] [WhisperLiveSpeechToText] Dispose",
+    "11:22:54.592 [pid 79096] [INFO] [LiveNames] stopped (recording stopped): session 1, dropped pieces=0",
+    "11:22:54.594 [pid 79096] [INFO] [LiveNamesLog] Write: path=D:\\Personal\\OneDrive\\Videos\\AgentEyes\\2026-12-05_111727_video\\live-names.json pieces=93 candidates=2 cards=1",
+    "11:22:54.600 [pid 79096] [INFO] [LiveNamesLog] Write: done",
+    "11:22:54.601 [pid 79096] [INFO] [LiveNames] EndRecording: done, log=D:\\Personal\\OneDrive\\Videos\\AgentEyes\\2026-12-05_111727_video\\live-names.json"
+  ]
+}

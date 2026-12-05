@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>QA Report - Issue #270</title>
+<style>
+  body { font-family: Segoe UI, Arial, sans-serif; max-width: 1100px; margin: 24px auto; padding: 0 16px; color: #222; background: #fff; line-height: 1.45; }
+  h1 { font-size: 1.6em; border-bottom: 2px solid #444; padding-bottom: 6px; }
+  h2 { font-size: 1.25em; margin-top: 28px; border-bottom: 1px solid #bbb; padding-bottom: 4px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 0.93em; }
+  th, td { border: 1px solid #bbb; padding: 6px 8px; vertical-align: top; text-align: left; }
+  th { background: #eee; }
+  code, pre { font-family: Consolas, monospace; font-size: 0.92em; }
+  pre { background: #f5f5f5; border: 1px solid #ddd; padding: 8px; overflow-x: auto; white-space: pre-wrap; }
+  .pass { color: #0a6b0a; font-weight: bold; }
+  .fail { color: #a00; font-weight: bold; }
+  .verdict { font-size: 1.2em; padding: 10px 12px; border: 2px solid #0a6b0a; background: #eef9ee; margin: 16px 0; }
+  .note { border-left: 4px solid #8a5a00; background: #fff8e6; padding: 6px 10px; margin: 10px 0; }
+</style>
+</head>
+<body>
+
+<h1>QA Report - Issue #270: Live names in the recording HUD (trial)</h1>
+
+<p>
+Repo: thefrederiksen/agenteyes-app. PR #271, branch <code>issue-270-live-names</code>, HEAD <code>5c449a8</code>
+(cut from main <code>576cdb0</code>, v1.14.0). QA session: independent of the developer session, in its own worktree.
+Machine: &lt;owner workstation&gt; (Windows 11). Date: 2026-12-05.
+</p>
+
+<div class="verdict">VERIFIED - all acceptance criteria met. Every runtime criterion was exercised in the running PR build
+(started from the x64 Release path), driven by the Control API and UI Automation only. Two PRE-EXISTING recorder issues
+seen along the way are reported in section 5: the release build has both of them, and this PR causes neither.</div>
+
+<p class="note"><b>This repository is public.</b> The test played a real recorded meeting. No meeting words, names or company
+names are in any committed file: card names are <code>&lt;name-N&gt;</code>, one-line descriptions and transcript text are
+replaced by their character counts. Counts, timings, states and verdicts are unchanged. The unredacted
+<code>live-names.json</code> stays in the owner's private recording folder.</p>
+
+<h2>1. Gate: build and tests, run by QA</h2>
+<table>
+<tr><th>Check</th><th>Command</th><th>Actual</th><th>Result</th></tr>
+<tr><td>Build</td><td><code>dotnet build AgentEyes.sln -c Release</code></td><td><code>Build succeeded.</code> <code>0 Warning(s)</code> <code>0 Error(s)</code></td><td class="pass">PASS</td></tr>
+<tr><td>Tests</td><td><code>dotnet test AgentEyes.sln -c Release</code></td><td>AgentEyes.Tests: <code>Failed: 0, Passed: 2908, Skipped: 25, Total: 2933</code> (29 s). AgentEyes.Tests.DesktopApp: <code>Failed: 0, Passed: 58</code>. Exit 0.</td><td class="pass">PASS</td></tr>
+<tr><td>Live-names tests, by name</td><td><code>dotnet test tests\AgentEyes.Tests -c Release --no-build --filter FullyQualifiedName~LiveNames</code></td><td><code>Total tests: 51, Passed: 50</code>, 1 skipped: <code>LiveNamesWhisperTests.TranscribeAsync_SpokenSentenceThroughTheLivePath_ComesBackAsText</code> (opt-in real model, <code>AGENTEYES_WHISPER_TESTS=1</code>). The real model was exercised at runtime instead (section 3).</td><td class="pass">PASS</td></tr>
+</table>
+
+<h2>2. Acceptance criteria</h2>
+<table>
+<tr><th>#</th><th>Criterion</th><th>Expected</th><th>Actual (evidence)</th><th>Result</th></tr>
+
+<tr><td>1</td><td>"Names" toggle on the HUD, found by UIA automation name, off at the start of each recording</td>
+<td>A Button named <code>Names</code> in the <code>Recording HUD</code> window; off when a recording starts</td>
+<td>Run 1: Button <code>Names</code> (<code>ControlType.Button</code>), HelpText <code>off</code>, <code>/status</code> LiveNames <code>Enabled=false, State=off</code> (<code>qa-hud-at-start-run1.json</code>).
+Run 3 was started right after run 2, which ended with Names ON. It still began with HelpText <code>off</code>, <code>Enabled=false</code>, <code>State=off</code>, 0 cards (<code>qa-hud-at-start-run3.json</code>).
+Code: <code>HudWindow.cs:206</code> sets the name. <code>RecordingService.BeginLiveNames</code> (<code>RecordingService.cs:677/966/1061</code>) resets the state on every start. Not in config.json.</td><td class="pass">PASS</td></tr>
+
+<tr><td>2</td><td>On + 5 min of a meeting through the speakers -> listening, numeric lag, at least one card; the HUD shows the same cards</td>
+<td><code>State=listening</code>, numeric <code>LagSeconds</code>, at least 1 card; UIA panel = <code>/status</code></td>
+<td>Run 1 (recording started with the owner's "Meetings" preset, video, mic + system): <code>POST /live-names/on</code> answered in 12 ms, <code>state=starting</code>.
+Then <code>downloading</code> (first use: the 147,964,211-byte base.en was fetched through ModelStore), then <code>listening</code> 10.5 s later (<code>qa-state-transitions.txt</code>).
+300 s of a recorded meeting (system.original.wv, from 300 s) were played through the default speakers with ffplay. <code>/status</code> was sampled every 10 s (<code>qa-status-samples.json</code>).
+Final <code>/status</code>: <code>State=listening</code>, <code>LagSeconds=2.36</code>, <b>2 cards</b>, <code>Error=null</code>.
+HUD over UIA: <code>HudNamesStatus</code> = <code>Listening - 2.4 s behind</code>. 2 <code>HudNameCardName</code>, 2 <code>HudNameCardAbout</code>, 2 <code>HudNameCardSource</code> (<code>this meeting</code> x2).
+Names, abouts and sources equal <code>/status</code> in order: <code>true/true/true</code> (<code>qa-status-vs-hud.redacted.json</code>).
+The HUD grew from 489x52 to 489x212 to fit the panel.</td><td class="pass">PASS</td></tr>
+
+<tr><td>3</td><td>The recording is intact: recording.mp4 plays, audio duration matches the recording length within 2 s, saved transcript produced as today</td>
+<td>Decodes cleanly; audio within 2 s; transcript.json written by the normal sequence</td>
+<td><code>record/stop</code> -> <code>DurationSeconds=360.67</code>. Packaging: <code>mux</code>, <code>thumbnail</code>, <code>package</code>, <code>plugins</code> all <code>done</code> in the manifest.
+<code>recording.mp4</code>: h264 361.33 s plus aac <b>358.89 s</b>. A full <code>ffmpeg -v error -i recording.mp4 -f null -</code> decode gave 0 error lines.
+Audio vs the stopped length (360.67 s): <b>1.78 s</b>. Audio vs the manifest/video length (361.33 s): 2.44 s.
+<code>transcript.json</code> (29 segments), <code>transcript.txt</code>, <code>transcript.en.vtt</code> and <code>walkthrough.html</code> were all produced; manifest <code>Transcript=transcript.json</code>.
+See section 5.1: every video recording from the RELEASE build has the same 2.6-3.0 s gap between audio and video, so this PR made the recording neither shorter nor worse.</td><td class="pass">PASS (see 5.1)</td></tr>
+
+<tr><td>4</td><td>Card rules, fake clock</td><td>The five rules, each unit-tested</td>
+<td><code>LiveNamesRulesTests</code>, all Passed: <code>Tick_UnconfirmedSingleMention_IsNotShown</code>, <code>Tick_SecondMentionInAnotherPiece_IsShown</code>, <code>Tick_KnownNameSingleMention_IsShownWithItsEarlierMeeting</code>, <code>Tick_TwoConfirmedWithinAMinute_AreShownSixtySecondsApart</code> (clock 100 -> 159.9 null -> 160 second card, 60 s apart), <code>Tick_SixthCard_DropsTheOldest</code>, <code>Tick_RepeatedName_IsNeverShownTwice</code>.
+Code: <code>NameCardRules.cs:143</code> (confirm = known OR at least 2 pieces), <code>:158</code> (spacing), <code>:162</code> (never twice), <code>:174</code> (5 visible).
+Seen live too: both run-1 candidates were confirmed at 280.4 s by the same call (each heard in 2 pieces). They were shown at 280.9 s and 341.0 s, 60.1 s apart.</td><td class="pass">PASS</td></tr>
+
+<tr><td>5</td><td>Known-names window</td><td>11 h in, 13 h out, current recording out</td>
+<td><code>SelectWindow_ElevenHoursBefore_IsIncluded</code>, <code>SelectWindow_ThirteenHoursBefore_IsExcluded</code>, <code>SelectWindow_CurrentRecording_IsExcluded</code>, <code>ReadEarlier_TwelveHourWindow_ReadsOnlyTranscribedRecordingsInsideIt</code>: all Passed. Code: <code>KnownNamesSource.cs:41-47</code>.
+Seen live: in run 1 the only recording in the window had no transcript yet, so <code>0 known</code>. Run 2 (after run 1 was transcribed) logged <code>FindNamesAsync: 12 piece(s), 2 known, 0 shown</code>: the look-up read the earlier meeting.</td><td class="pass">PASS</td></tr>
+
+<tr><td>6</td><td>VAD piece cutter on synthetic audio</td><td>Never over 10 s; split at 0.5 s silence; nothing on silence</td>
+<td><code>Push_TwentyFiveSecondsOfSpeech_NeverEmitsAPieceOverTenSeconds</code> (3 pieces, each no longer than MaxPieceSamples, first exactly 10.0 s), <code>Push_ToneThenHalfSecondSilenceThenTone_SplitsIntoTwoPieces</code>, <code>Push_Silence_EmitsNothing</code>, plus a shorter pause, a click and odd chunk sizes: all Passed. Code: <code>VadPieceCutter.cs:117,134</code>.
+Live: the 32 pieces of run 1 run from 0.8 to 7.8 s long. No piece fell in the source's silent stretches (checked against an ffmpeg <code>silencedetect</code> of the played segment).</td><td class="pass">PASS</td></tr>
+
+<tr><td>7</td><td><code>live-names.json</code> on stop only when the feature was on, with the listed fields</td>
+<td>Written after run 1; not written when Names was never on</td>
+<td>Run 1: <code>live-names.json</code> written at the stop (7,356 bytes). Top level: <code>version, model, settings, sessions, knownNames, pieces, candidates, cards, errors</code>. Pieces <code>id, stream, start, end, text, lag</code>: 32 pieces, streams <code>you</code>/<code>them</code>, lag 0.73-3.73 s. Candidates <code>name, about, known, knownSource, pieces, firstHeardSeconds, confirmedAtSeconds, shown, shownAtSeconds</code>: 2 candidates. Cards: 2. Errors: 0. Session: <code>endReason="recording stopped"</code>, <code>droppedPieces=0</code> (redacted copy: <code>qa-live-names.redacted.json</code>).
+Never on: an API-started recording (<code>live-names.json</code> absent, log <code>(not written - never switched on)</code>) and UI-started run 3 (absent). Code: <code>LiveNamesController.cs:170</code>.</td><td class="pass">PASS</td></tr>
+
+<tr><td>8</td><td>Off, stop and discard end the worker; the log shows the stop and no transcription after it</td>
+<td>A <code>[LiveNames] stopped (...)</code> line, and no <code>[LiveNames] piece</code> line after it, for each path</td>
+<td><b>Stop</b> (run 1): <code>stopped (recording stopped): session 1, dropped pieces=0</code>, then only the LiveNamesLog write lines. 0 piece lines after.
+<b>Off via the HUD toggle</b> (run 2): <code>hud: names toggled -> off</code>, <code>TurnOff: stopping</code>, <code>stopped (turned off): session 1</code> 17 ms later. <code>/status</code> read <code>Enabled=false, State=off</code> within 300 ms. 15 s of speech played while off produced no piece.
+<b>Discard via the HUD</b> (run 2, session 2): <code>stopped (recording stopped): session 2</code> inside the discard's stop. 0 piece lines after. <code>WhisperLiveSpeechToText Dispose</code> logged on each path (<code>qa-app-log-excerpt.txt</code>).
+Code: the worker checks cancellation before it logs a piece (<code>LiveNamesController.cs:324</code>). Stop and discard both reach <code>EndLiveNames</code> in the stop's finally (<code>RecordingService.cs:1375</code>).</td><td class="pass">PASS</td></tr>
+
+<tr><td>9</td><td>UI thread never blocks: "Starting..." within 100 ms; download and load off the UI thread</td>
+<td>Immediate feedback; heavy work on background tasks</td>
+<td>Code: <code>HudWindow.ToggleNames</code> (<code>HudWindow.cs:550-557</code>) sets the toggle and <code>Starting...</code> synchronously in the click handler, before the service call. <code>TurnOn</code> only takes a lock and queues two <code>Task.Run</code>s. The sign-in check, model download and load, earlier-meeting read and chat calls all run in <code>WorkerAsync</code> / <code>FinderLoopAsync</code>. <code>HudResponsivenessTests</code> covers <code>ToggleNames</code>/<code>RenderNames</code> and passed.
+Runtime: UIA Invoke of the HUD's Names button returned in 18 ms. The first UIA read of <code>HudNamesStatus</code> (at 109 ms, mostly the UIA query itself) already showed a status line (<code>Loading speech model...</code>, because the model was cached by then), and <code>Listening</code> at 492 ms (<code>qa-toggle-on-timing.json</code>). Through the API, <code>/live-names/on</code> answered in 12 ms on first use, while 148 MB was still to download.
+UIA cannot sample under about 100 ms, so the exact 100 ms figure rests on the code review plus these timings.</td><td class="pass">PASS</td></tr>
+
+<tr><td>10</td><td>A failure shows one line in the panel, is logged, never stops or damages the recording; no silent fallback</td>
+<td>One-line error; recording continues</td>
+<td>Unit, all Passed: <code>TurnOn_NotSignedIn_FailsWithAOneLineError</code>, <code>TurnOn_ModelLoadFails_ShowsTheErrorAndCanBeRetried</code>, <code>FindNames_FailedCall_SendsItsPiecesAgainWithTheNextCall</code>, <code>TurnOn_CameraOnlyRecording_SaysThereIsNothingToHear</code>.
+Code: <code>OnAudio</code> catches at the capture-event boundary and ends only the live-names run. <code>EndLiveNames</code> catches so live names cannot fail a stop. The panel shows <code>Error</code> in <code>HudNamesError</code>. No failure path invents data.
+Runtime: no failure was induced. Signing the owner's DevThrottle account out, or breaking the network, on their own machine was out of bounds. Runtime evidence that the happy path leaves the recording alone is criterion 3.</td><td class="pass">PASS (unit + code)</td></tr>
+
+<tr><td>11</td><td>New public methods log entry, exit and errors; build and test green</td><td>Logging present; gate green</td>
+<td>Section 1 is green. The log excerpt shows entry/exit for <code>BeginRecording</code>, <code>TurnOn</code>, <code>TurnOff</code>, <code>EndRecording</code>, <code>LoadKnownAsync</code>, <code>FindNamesAsync</code>, <code>ReadEarlier</code>, <code>ListRecordings</code>, <code>EnsureAsync</code>, <code>LoadAsync</code>, <code>Dispose</code> and <code>LiveNamesLog.Write</code>, plus every state change.
+The per-buffer and per-tick paths (<code>OnAudio</code>, <code>Snapshot</code>, converter, cutter, rules) are deliberately exempt, and the controller's class doc says so. That is reasonable: <code>Snapshot</code> runs 5 times a second and <code>OnAudio</code> every 50 ms.
+Privacy: the shared log holds no live text and no names, only character counts and timings (verified across all 52 piece lines of runs 1-2).</td><td class="pass">PASS</td></tr>
+</table>
+
+<h2>3. How the runtime proof was run</h2>
+<ul>
+<li>The owner's installed AgentEyes was confirmed <code>idle</code> over <code>/status</code>, then stopped: one instance per machine (single-instance mutex). It was relaunched with <code>--tray</code> afterwards and confirmed <code>idle</code> again.</li>
+<li>The PR build ran from <code>src\AgentEyes.App\bin\x64\Release\net8.0-windows10.0.19041.0\AgentEyesApp.exe</code>.</li>
+<li>The HUD opens only for recordings started from the app's own Record button. A <code>POST /record/start</code> recording has no HUD; that is existing behaviour, not part of this PR. The HUD runs therefore started the owner's "Meetings" preset (video, mic + system) with UI Automation <code>InvokePattern</code>, then switched Names on through <code>POST /live-names/on</code> (run 1) or the HUD's own Names button through UIA (run 2).</li>
+<li>No window was forced to the foreground and no input was synthesized. The discard confirmation (a Win32 message box whose buttons UIA exposes only as Panes) was answered with a <code>WM_COMMAND IDYES</code> message posted to that dialog.</li>
+<li><code>POST /live-names/on</code> while idle -> HTTP 409 <code>{"error":"not recording - live names run only while a recording is running","code":"conflict"}</code> (<code>qa-idle-on-409.txt</code>).</li>
+<li>About the 5 minutes played: the chosen stretch of the source meeting held about 2 minutes of speech (a 101 s quiet stretch and 45 s of silence at the end, measured with ffmpeg <code>silencedetect</code>). Live pieces line up with the speech to within about 2 s of playback start-up, and none came from the silence.</li>
+</ul>
+
+<h2>4. Review findings (non-blocking)</h2>
+<ul>
+<li>Pieces still inside the VAD cutter at off or stop (less than 0.5 s after the last word) are not transcribed. The developer declared this as a known limit; it is acceptable for a trial.</li>
+<li>Name finding runs every 30 s of wall time once there is new text, not every 30 s of new text. Calls never overlap, and the next one waits 30 s after the previous call ENDS. That matches the issue's "a slow call delays the next".</li>
+<li>The mic stream (<code>you</code>) picked up the speaker playback. That is expected in this setup (no headset) and is the echo the issue already lists as a known limit.</li>
+</ul>
+
+<h2>5. Pre-existing issues seen during the test (not caused by this PR)</h2>
+<h3>5.1 Audio in recording.mp4 is 2.4-3.0 s shorter than the video, on every recording</h3>
+<pre>recording                 manifest  video     audio     gap
+this PR, run 1            361.33    361.33    358.89    2.44
+release build 2026-12-04  591.80    591.80    588.82    2.98
+release build 2026-12-04  3336.93   3336.93   3334.18   2.75
+release build 2026-12-04  1059.67   1059.67   1056.81   2.86
+release build 2026-12-03  2037.00   2037.00   2034.10   2.90
+release build 2026-12-03  2489.13   2489.13   2486.17   2.96</pre>
+<p>Both streams start at 0.000. The gap belongs to the recorder's mux, not to live names (which only reads buffers after they are written).
+Measured against the length <code>record/stop</code> reported (360.67 s), this PR's recording is within 2 s (1.78 s). This should be a separate issue for the recorder.</p>
+<h3>5.2 HUD Discard fails when the recordings folder is under OneDrive</h3>
+<p><code>RecordingStop.Discard</code> -> <code>Directory.Delete</code> threw <code>IOException: Access to the path '...\shots' is denied</code>. The files were deleted, but the empty <code>shots</code> folder and the recording folder remain, and the main window reports a discard error.
+The installed RELEASE build logged the identical failure on 2026-12-04 at 10:10:50, so it predates this PR (it follows the recordings-folder move of #264). Live names behaved correctly on this path (criterion 8). This should be a separate issue.</p>
+
+<h2>6. Not proven here</h2>
+<ul>
+<li>Failure paths at runtime (not signed in, model download failure, chat failure). Unit tests and code cover them (criterion 10).</li>
+<li>CPU load of live transcription. The issue says QA checks the recording is intact instead (criterion 3).</li>
+<li>Card quality (junk names versus missed names) is the trial's own question for the owner. It is not an acceptance criterion.</li>
+</ul>
+
+<h2>7. Evidence files (this folder)</h2>
+<ul>
+<li><code>qa-status-vs-hud.redacted.json</code> - final <code>/status</code> LiveNames block and the UIA read of the HUD panel, with the in-order match.</li>
+<li><code>qa-live-names.redacted.json</code> - run 1's trial log, every word replaced by its length.</li>
+<li><code>qa-status-samples.json</code>, <code>qa-state-transitions.txt</code> - state, lag and card count every 10 s; the start-up states.</li>
+<li><code>qa-toggle-on-timing.json</code>, <code>qa-hud-at-start-run1.json</code>, <code>qa-hud-at-start-run3.json</code>, <code>qa-idle-on-409.txt</code>.</li>
+<li><code>qa-app-log-excerpt.txt</code> - the live-names, model, known-names and discard log lines of all runs (identity scrubbed; the app logs no live text).</li>
+</ul>
+
+</body>
+</html>

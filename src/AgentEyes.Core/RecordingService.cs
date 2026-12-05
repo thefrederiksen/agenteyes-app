@@ -143,6 +143,11 @@ namespace AgentEyes
         public string? LastCaptureFault { get; set; }
         public DateTime? LastCaptureFaultUtc { get; set; }
         public string? LastCaptureFaultDir { get; set; }
+
+        // Issue #270: live names in the HUD - whether it is on, its state ("off", "starting",
+        // "downloading", "loading", "listening", "stopping", "failed"), the latest lag, one error line,
+        // and the cards the HUD shows. Off with no cards while idle.
+        public global::AgentEyes.LiveNames.LiveNamesStatus LiveNames { get; set; } = new();
     }
 
     internal sealed class RecordResult
@@ -314,6 +319,54 @@ namespace AgentEyes
         public float MicLevel => _peakMic;
         public float SystemLevel => _peakSys;
         public TimeSpan Elapsed => _sw.Elapsed;
+
+        /// <summary>
+        /// Live names in the HUD (issue #270): local live transcription of the audio this recording
+        /// already captures, and the names said in it. Off at the start of every recording.
+        /// </summary>
+        public global::AgentEyes.LiveNames.LiveNamesController LiveNames => _liveNames;
+        private readonly global::AgentEyes.LiveNames.LiveNamesController _liveNames = new();
+
+        /// <summary>Feed a microphone capture's samples to live names. Costs one null check while off.</summary>
+        private void TapLiveNames(AudioCapture capture)
+        {
+#if WINDOWS
+            var shape = AudioCapture.PcmShape;
+            capture.PcmAvailable += (buffer, count) => _liveNames.OnAudio(global::AgentEyes.LiveNames.LiveStream.You, shape, buffer, count);
+#endif
+        }
+
+        /// <summary>Feed the system-sound capture's samples to live names.</summary>
+        private void TapLiveNames(LoopbackCapture capture)
+        {
+#if WINDOWS
+            var shape = capture.PcmShape;
+            capture.PcmAvailable += (buffer, count) => _liveNames.OnAudio(global::AgentEyes.LiveNames.LiveStream.Them, shape, buffer, count);
+#endif
+        }
+
+        /// <summary>The recording is now running: live names start OFF for it.</summary>
+        private void BeginLiveNames()
+        {
+            _liveNames.BeginRecording(_dir!, () => _sw.Elapsed.TotalSeconds, audioTapped: _audio != null || _loop != null);
+        }
+
+        /// <summary>
+        /// End live names for the recording in <paramref name="dir"/> and write its live-names.json
+        /// when the feature was used. A failure here is logged and goes no further: live names never
+        /// fail a stop (issue #270).
+        /// </summary>
+        private void EndLiveNames(string? dir)
+        {
+            try
+            {
+                _liveNames.EndRecording();
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"[RecordingService] EndLiveNames FAILED for {dir ?? "(none)"} - the recording itself is unaffected", ex);
+            }
+        }
 
         /// <summary>
         /// Issue #230 round 3: how many seconds of picture the camera ffmpeg has written so far (its
@@ -490,6 +543,7 @@ namespace AgentEyes
                 LastCaptureFault = captureFault?.ToString(),
                 LastCaptureFaultUtc = captureFault?.DetectedUtc,
                 LastCaptureFaultDir = captureFault == null ? null : _lastCaptureFaultDir,
+                LiveNames = _liveNames.Snapshot(),
             };
         }
 
@@ -576,6 +630,7 @@ namespace AgentEyes
                         {
                             _audio = new AudioCapture(mic);
                             _audio.LevelChanged += p => _peakMic = p;
+                            TapLiveNames(_audio);
                             _audio.Start(Path.Combine(dir, "audio.wav"));
                         }));
                         break;
@@ -584,6 +639,7 @@ namespace AgentEyes
                         {
                             _loop = new LoopbackCapture();
                             _loop.LevelChanged += p => _peakSys = p;
+                            TapLiveNames(_loop);
                             _loop.Start(_sysWav!);
                         }));
                         break;
@@ -592,12 +648,14 @@ namespace AgentEyes
                         {
                             _audio = new AudioCapture(mic);
                             _audio.LevelChanged += p => _peakMic = p;
+                            TapLiveNames(_audio);
                             _audio.Start(_micWav!);
                         }));
                         steps.Add(new RecordingStartStep("system loopback", () =>
                         {
                             _loop = new LoopbackCapture();
                             _loop.LevelChanged += p => _peakSys = p;
+                            TapLiveNames(_loop);
                             _loop.Start(_sysWav!);
                         }));
                         break;
@@ -616,6 +674,7 @@ namespace AgentEyes
                 StartSession(steps);
 
                 _state = "recording";
+                BeginLiveNames();
                 Log.Info($"start audio src={src} dir={_dir}");
             }
         }
@@ -850,6 +909,7 @@ namespace AgentEyes
                         {
                             _audio = new AudioCapture(AudioCapture.ResolveDevice(micFragment!));
                             _audio.LevelChanged += p => _peakMic = p;
+                            TapLiveNames(_audio);
                             _audio.Start(_micWav!);
                             return;
                         }
@@ -858,6 +918,7 @@ namespace AgentEyes
                         {
                             _audio = new AudioCapture(AudioCapture.ResolveDevice(micFragment!));
                             _audio.LevelChanged += p => _peakMic = p;
+                            TapLiveNames(_audio);
                             _audio.StartMonitor();
                         }
                         catch (Exception ex)
@@ -884,6 +945,7 @@ namespace AgentEyes
                     {
                         _loop = new LoopbackCapture();
                         _loop.LevelChanged += p => _peakSys = p;
+                        TapLiveNames(_loop);
                         _loop.Start(_sysWav!);
                     }));
                 }
@@ -901,6 +963,7 @@ namespace AgentEyes
                 StartSession(steps);
 
                 _state = "recording";
+                BeginLiveNames();
                 StartWatchdog(_video!);
                 Log.Info($"start video src={src} dir={_dir} camera={dshowCamera ?? "(none)"}");
             }
@@ -995,6 +1058,7 @@ namespace AgentEyes
                 StartSession(steps);
 
                 _state = "recording";
+                BeginLiveNames();
                 Log.Info($"start {CameraOnlyMode} dir={_dir} camera={dshowCamera} mic={dshowMic} mode={_camera?.Mode?.Describe() ?? "(default)"}");
             }
 #endif
@@ -1304,6 +1368,11 @@ namespace AgentEyes
                 // publisher was already stuck in - so a share that stopped answering left Stop unable
                 // to return and the service reporting "finalizing" forever.
                 DisposePreviewTaps();
+
+                // Live names (issue #270) end HERE too, for the same reason the preview taps do: they
+                // are an auxiliary reader of the capture, not a writer, so they must not be able to
+                // turn a clean recording into a failed stop. Bounded; never on the UI thread.
+                EndLiveNames(dir);
 
                 RecordingClaimTicket claim;
                 lock (_lock)
